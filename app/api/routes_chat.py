@@ -6616,7 +6616,7 @@ Do not produce JSON transport as visible prose.
             )
             # The central planner augments the existing tutor/lesson contract.
             # Provider selection, quota handling and failover remain in ai_gateway.
-            _generation_instructions += "\\n\\n" + build_universal_brain_directive(
+            _generation_instructions += "\n\n" + build_universal_brain_directive(
                 message=message,
                 context={
                     "subject": subject,
