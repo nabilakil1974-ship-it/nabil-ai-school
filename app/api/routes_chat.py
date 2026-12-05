@@ -5161,11 +5161,17 @@ async def voice_chat(
     if image is not None:
  
         try:
-            image_bytes = await image.read()
+            # Bound uploads before buffering or forwarding image bytes to a provider.
+            image_bytes = await image.read(12_000_001)
  
             if not image_bytes:
                 raise ValueError(
                     "ملف الصورة فارغ."
+                )
+            if len(image_bytes) > 12_000_000:
+                raise HTTPException(
+                    status_code=413,
+                    detail="الصورة تتجاوز الحد الأقصى البالغ 12 MB.",
                 )
  
             image_mime_type = (
@@ -5186,6 +5192,8 @@ async def voice_chat(
                     f"نوع الصورة غير مدعوم: {image_mime_type}"
                 )
  
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(
                 status_code=400,
