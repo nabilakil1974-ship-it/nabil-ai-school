@@ -152,7 +152,10 @@ jobs:
           assert retry_payload == {"exercises": []}
           assert provider_calls == ["openrouter", "openai"], provider_calls
           assert hasattr(factory, "_rescue_unverified_exercise")
-          source_text = factory.Path(factory.__file__).read_text(encoding="utf-8")
+          factory_root = factory.Path(factory.__file__).parent
+          source_text = factory.Path(factory.__file__).read_text(encoding="utf-8") + "\\n" + "\\n".join(
+              path.read_text(encoding="utf-8") for path in (factory_root / "nabil_factory").rglob("*.py")
+          )
           assert "excluded_providers=malformed_providers" in source_text
           provider_source_text = (factory.Path(factory.__file__).parent / "nabil_factory" / "factory" / "providers.py").read_text(encoding="utf-8")
           assert 'NABIL_FACTORY_MAX_ALL_PROVIDER_WAIT_SECONDS", "30"' in provider_source_text
@@ -181,7 +184,7 @@ jobs:
           assert "reconstructed_diagram_verified" in source_text
           assert "OPTIONAL_SOURCE_FIGURE_SKIPPED" in source_text
           assert "REMOVED_OUT_OF_SCOPE_GENERATED_CONTENT" in source_text
-          assert "SOURCE_PAGE_LOCAL_OCR_SELECTED" in source_text
+          assert "SOURCE_PAGE_RENDERED_OCR_SELECTED" in source_text
           assert "EXERCISE_SECTION_BOUNDARY_LOCKED" in source_text
           assert "LESSON_CONCEPT_LEAKED_FROM_EXERCISE_SECTION" in source_text
           assert "source_section_kind" in source_text
