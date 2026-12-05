@@ -46,6 +46,7 @@ from app.db.session import get_db
 from app.db.models import Conversation, Message, Student, BookChunk, LessonPackage
 from app.db.student_learning import StudentLearningProfile
 from app.services.ai_gateway import get_ai_gateway
+from app.services.nabil_universal_brain import build_universal_brain_directive
 from app.services.rag_search import search_book_pages, build_context_block, find_nearest_book_exercises
 from app.services.textbook_page_request import (parse_textbook_page_request, indexed_textbook_page_context, parse_textbook_exercise_request, indexed_textbook_exercise_context)
 from app.services.textbook_scope import resolve_textbook_curriculum
@@ -6612,6 +6613,18 @@ Do not produce JSON transport as visible prose.
             _generation_instructions = (
                 (lesson_instructions if lesson_start_from_book else SYSTEM_PROMPT)
                 + _explicit_language_instruction
+            )
+            # The central planner augments the existing tutor/lesson contract.
+            # Provider selection, quota handling and failover remain in ai_gateway.
+            _generation_instructions += "\\n\\n" + build_universal_brain_directive(
+                message=message,
+                context={
+                    "subject": subject,
+                    "grade": grade,
+                    "branch": branch,
+                    "lesson": lesson,
+                },
+                source_backed=bool(lesson_start_from_book),
             )
             try:
                 raw_reply = await run_in_threadpool(
