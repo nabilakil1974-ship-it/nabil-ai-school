@@ -215,6 +215,9 @@ class TutorOwnerContractTests(unittest.TestCase):
             'id="nabilE2ECameraFile"',
             'capture="environment"',
             'sendPayload({file:captured})',
+            'let lessonConversationId=""',
+            'fd.append("conversation_id",lessonConversationId)',
+            'if(data.conversation_id)lessonConversationId=String(data.conversation_id)',
             'fetch("/api/chat"',
         ):
             with self.subTest(lesson_runtime=fragment):
