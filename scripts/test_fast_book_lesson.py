@@ -16,7 +16,7 @@ class BoundedLessonLatencyTests(unittest.TestCase):
         s = GATEWAY.read_text("utf-8")
         ast.parse(s)
         self.assertIn("fast_lesson: bool = False", s)
-        self.assertIn("deadline = time.monotonic() + 58.0 if fast_lesson else None", s)
+        self.assertIn("deadline = time.monotonic() + 50.0 if fast_lesson else None", s)
         self.assertIn("min(15.0, max(2.0, deadline - time.monotonic()))", s)
         self.assertIn("client.with_options(timeout=max(2.0, timeout_seconds), max_retries=0)", s)
         self.assertIn("FAST_LESSON_PROVIDER_BUDGET_EXHAUSTED", s)

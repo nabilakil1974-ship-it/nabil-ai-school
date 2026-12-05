@@ -6652,7 +6652,7 @@ Do not produce JSON transport as visible prose.
                     image_bytes=image_bytes or _source_image,
                     image_mime_type=image_mime_type,
                     max_output_tokens=output_budget,
-                    fast_lesson=bool(lesson_start_from_book),
+                    fast_lesson=True,
                 )
             except Exception as vision_exc:
                 if _source_image is None or not source_chunks:

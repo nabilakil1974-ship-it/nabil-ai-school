@@ -125,7 +125,7 @@ function batchInstruction(items,grade,original){
  "\nتعليمات إلزامية: لا تخلط المواد ولا تغيّر أرقام التمارين أو ترتيبها. ضع عنوانًا واضحًا لكل مادة ورقم تمرين، واستخرج السؤال الحقيقي من كتاب تلك المادة والصف إذا كان متاحًا وموثقًا؛ إذا لم تتمكن من تحديد نص تمرين بعينه فلا تخترع معطياته أو حلًا مفترضًا، بل اطلب صورة التمرين أو اسم الكتاب/الصف عند الحاجة. لا تعتبر الدرس المحدد في واجهة مادة أخرى مصدرًا لجميع التمارين. كل تمرين ببطاقة مستقلة ورسوماته وخطواته العلمية الصحيحة؛ استخدم LaTeX للكسور والجذور والأسس والوحدات. فهم العامية مسموح، أما الأعداد والوحدات العلمية فتُقرأ بلغة الكتاب، والشرح العربي بالفصحى. الصوت لا يقرأ علامات LaTeX أو شرطات أو أوامر تنسيق.\n";
 }
 // PDF/Word exercise upload uses the existing /api/chat conversation and textbook RAG.
-let selectedDocument=null;
+let selectedDocument=null,selectedImage=null;
 function installDocumentUpload(){
  if(document.getElementById("nabilExerciseDocumentInput"))return;
  const input=document.getElementById("messageInput");if(!input)return;
@@ -148,7 +148,24 @@ function installDocumentUpload(){
   selectedDocument=file;label.textContent="📎 "+file.name+" · جاهز للإرسال";
   if(!input.value.trim())input.value="حل تمارين هذا الملف بالمعطيات والمطلوب والقانون وخطوات الحل.";
  };
- row.append(button,picker,label);
+ const cameraPicker=document.createElement("input");cameraPicker.id="nabilExerciseCameraInput";cameraPicker.type="file";
+ cameraPicker.accept="image/*";cameraPicker.setAttribute("capture","environment");cameraPicker.style.display="none";
+ const cameraButton=document.createElement("button");cameraButton.type="button";cameraButton.id="nabilExerciseCameraButton";
+ cameraButton.textContent="📷 الكاميرا";cameraButton.title="التقط صورة السؤال بالكاميرا";
+ cameraButton.style.cssText="background:#245b87;color:#fff;border:2px solid #83c8ff;border-radius:10px;padding:10px;cursor:pointer;min-height:44px";
+ const cameraLabel=document.createElement("span");cameraLabel.id="nabilExerciseCameraStatus";
+ cameraLabel.style.cssText="color:#a6d9ff;font:12px Arial;max-width:200px;overflow-wrap:anywhere";
+ cameraButton.onclick=()=>cameraPicker.click();
+ cameraPicker.onchange=()=>{
+  const file=cameraPicker.files?.[0];if(!file)return;
+  if(!String(file.type||"").startsWith("image/")||file.size>12000000){
+   alert("اختر صورة واضحة لا يتجاوز حجمها 12 MB.");cameraPicker.value="";return;
+  }
+  selectedImage=file;cameraLabel.textContent="📷 "+file.name+" · جاهزة";
+  if(!input.value.trim())input.value="اقرأ صورة السؤال كاملة، ثم حلّه واشرح خطوات الحل.";
+ };
+ row.append(button,picker,label,cameraButton,cameraPicker,cameraLabel);
+}
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",installDocumentUpload);
 else installDocumentUpload();
@@ -183,16 +200,23 @@ window.fetch=async function(input,options){
  const url=typeof input==="string"?input:input?.url||"";
  const body=options?.body;
  if(!/\/api\/chat(?:\?|$)/.test(url)||!(body instanceof FormData)||busy)return originalFetch(input,options);
- if(selectedDocument){
-  body.set("document",selectedDocument,selectedDocument.name);
-  const sent=selectedDocument;selectedDocument=null;
-  document.getElementById("nabilExerciseDocumentStatus").textContent="📄 جارٍ إرسال "+sent.name;
+ const pendingDocument=selectedDocument,pendingImage=selectedImage;
+ if(pendingDocument||pendingImage){
+  if(pendingDocument)body.set("document",pendingDocument,pendingDocument.name);
+  if(pendingImage)body.set("image",pendingImage,pendingImage.name);
+  selectedDocument=null;selectedImage=null;
   try{
    const response=await originalFetch(input,options);
-   if(!response.ok){selectedDocument=sent;document.getElementById("nabilExerciseDocumentStatus").textContent="⚠️ تعذّر الإرسال؛ الملف محفوظ لإعادة المحاولة";}
-   else{document.getElementById("nabilExerciseDocumentStatus").textContent="✓ تم إرسال "+sent.name;document.getElementById("nabilExerciseDocumentInput").value="";}
+   if(!response.ok){
+    selectedDocument=pendingDocument;selectedImage=pendingImage;
+    if(pendingDocument)document.getElementById("nabilExerciseDocumentStatus").textContent="⚠️ تعذّر إرفاق الملف؛ أعد المحاولة";
+    if(pendingImage)document.getElementById("nabilExerciseCameraStatus").textContent="⚠️ تعذّر إرفاق الصورة؛ أعد المحاولة";
+   }else{
+    if(pendingDocument){document.getElementById("nabilExerciseDocumentStatus").textContent="✓ الملف جاهز";document.getElementById("nabilExerciseDocumentInput").value="";}
+    if(pendingImage){document.getElementById("nabilExerciseCameraStatus").textContent="✓ الصورة جاهزة";document.getElementById("nabilExerciseCameraInput").value="";}
+   }
    return response;
-  }catch(error){selectedDocument=sent;throw error;}
+  }catch(error){selectedDocument=pendingDocument;selectedImage=pendingImage;throw error;}
  }
  // Homepage direct chapter request: resolve actual Drive HTML BEFORE AI.
  // The home screen has no grade/subject selectors, so server matches an exact
@@ -200,7 +224,7 @@ window.fetch=async function(input,options){
  const homeText=String(body.get("message")||"").trim();
  const homeTitle=homeText.match(/^\s*(?:chapter|chapitre|الفصل|الدرس)\s*\d+\s*[:.\-–]?\s*(.+?)\s*$/i)?.[1]
    ||homeText.match(/^\s*(?:افتح|اعرض|اشرح|open|show|explain)\s+(?:لي\s+)?(?:درس|الدرس|lesson|chapter)\s*[:.\-–]?\s*(.+?)\s*$/i)?.[1];
- if(homeTitle&&!selectedDocument){
+ if(homeTitle&&!selectedDocument&&!selectedImage){
   try{
    const q=new URLSearchParams({title:homeTitle});
    const chosenGrade=field("gradeSelect")||String(body.get("grade")||"");
@@ -223,7 +247,7 @@ window.fetch=async function(input,options){
   }catch(error){console.warn("[NABIL_HOME_DRIVE] Exact chapter lookup failed",error);}
  }
  const exact=exactRequest(body);
- if(exact&&!selectedDocument){
+ if(exact&&!selectedDocument&&!selectedImage){
   try{
    const query=new FormData();
    for(const key of ["grade","subject","curriculum","language","book_page"])query.set(key,String(body.get(key)||""));

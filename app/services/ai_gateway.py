@@ -931,7 +931,7 @@ class NabilAIGateway:
             image_mime_type=image_mime_type,
         )
 
-        deadline = time.monotonic() + 58.0 if fast_lesson else None
+        deadline = time.monotonic() + 50.0 if fast_lesson else None
 
         debug_errors: list[str] = []
 
