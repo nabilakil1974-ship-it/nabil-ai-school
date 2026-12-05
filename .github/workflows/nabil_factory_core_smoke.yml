@@ -749,12 +749,16 @@ jobs:
           bridge = factory.Path(
               "app/static/nabil_smart_lab_bridge_v1.js"
           ).read_text(encoding="utf-8")
-          assert 'btn.dataset.nabilLabSource="prebuilt"' in bridge
-          assert 'btn.dataset.nabilLabSource="missing-prebuilt"' in bridge
-          assert "runtime-ai-fallback" not in bridge
-          assert "nabil:solution-ready" in bridge
-          assert "buildInlineQuestionLab" in bridge
-          assert "nabil-solution-runtime-lab" in bridge
+          # The current bridge is v2: it reuses indexed lesson labs and only
+          # builds a question lab from the student's actual question when asked.
+          assert "NABIL_SMART_LAB_BRIDGE_V2" in bridge
+          assert "wireConceptLabs" in bridge
+          assert ".nabil-concept-card" in bridge
+          assert ".interactive-lab" in bridge
+          assert "playOneExistingLab" in bridge
+          assert "/api/smart-labs/from-question" in bridge
+          assert "fallbackHtml" in bridge
+          assert "window.NABILSmartLabs" in bridge
           assert "nabil:teach-all" in bridge
           assert "nabil:teach-stop" in bridge
           assert "nabil:teacher-complete" in bridge
