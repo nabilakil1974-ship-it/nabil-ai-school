@@ -282,11 +282,12 @@ function renderResult(result,question,file){
  if(reply)speak(reply,uiLanguageCode()||lang);
 }
 
-async function sendPayload({audio=null}={}){
+async function sendPayload({audio=null,file:providedFile=null}={}){
  if(busy)return;
- const input=qs("#nabilE2EQuestion"),fileInput=qs("#nabilE2EFile"),file=fileInput?.files?.[0]||null;
+ const input=qs("#nabilE2EQuestion"),fileInput=qs("#nabilE2EFile"),file=providedFile||fileInput?.files?.[0]||null;
  const question=String(input?.value||"").trim()||(file?L.uploadPrompt:"");
  if(!question&&!file&&!audio)return;
+ if(file&&file.size>12*1024*1024){setStatus(L.badFile+" (12 MB maximum)",true);return;}
  if(file&&!String(file.type||"").startsWith("image/")&&!/\.(pdf|docx)$/i.test(file.name||"")){setStatus(L.badFile,true);return;}
  const fd=new FormData();
  fd.append("student_id",getStudentId());
@@ -357,6 +358,7 @@ function install(){
   '<textarea id="nabilE2EQuestion" placeholder="'+esc(L.ask)+'"></textarea>'+
   '<div class="nabil-e2e-row">'+
    '<label class="nabil-e2e-btn" id="nabilE2EFileButton">'+esc(L.file)+'<input id="nabilE2EFile" type="file" accept="image/*,.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label>'+
+   '<button id="nabilE2ECamera" type="button" class="nabil-e2e-btn">📷 Camera</button><input id="nabilE2ECameraFile" type="file" accept="image/*" capture="environment" hidden>'+
    '<select id="nabilE2ELanguage" class="nabil-e2e-btn" aria-label="'+esc(L.auto)+'"><option value="">'+esc(L.auto)+'</option><option value="ar">العربية</option><option value="en">English</option><option value="fr">Français</option></select>'+
    '<button id="nabilE2EMic" type="button" class="nabil-e2e-btn">'+esc(L.mic)+'</button>'+
    '<button id="nabilE2ESend" type="button" class="nabil-e2e-btn">'+esc(L.send)+'</button>'+
@@ -366,6 +368,12 @@ function install(){
  const host=qs(".header")||qs(".container")||document.body;
  if(host.classList?.contains("header"))host.insertAdjacentElement("afterend",panel);else host.prepend(panel);
  qs("#nabilE2ESend").addEventListener("click",()=>sendPayload());
+ qs("#nabilE2ECamera").addEventListener("click",()=>qs("#nabilE2ECameraFile").click());
+ qs("#nabilE2ECameraFile").addEventListener("change",()=>{
+   const cameraFile=qs("#nabilE2ECameraFile"),captured=cameraFile.files?.[0];
+   cameraFile.value="";
+   if(captured)sendPayload({file:captured});
+ });
  qs("#nabilE2EMic").addEventListener("click",toggleMic);
  qs("#nabilE2EReadPage").addEventListener("click",()=>speak(currentPageText(),uiLanguageCode()||lang));
  qs("#nabilE2EStop").addEventListener("click",stopSpeech);
