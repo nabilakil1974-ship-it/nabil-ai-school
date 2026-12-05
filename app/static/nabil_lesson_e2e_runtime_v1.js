@@ -81,6 +81,7 @@ const L={
 }[lang];
 
 let recorder=null,micStream=null,micChunks=[],recording=false,busy=false;
+let lessonConversationId="";
 let speechTimer=0,speechToken=0,lastAnswerText="";
 
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -291,6 +292,7 @@ async function sendPayload({audio=null,file:providedFile=null}={}){
  if(file&&!String(file.type||"").startsWith("image/")&&!/\.(pdf|docx)$/i.test(file.name||"")){setStatus(L.badFile,true);return;}
  const fd=new FormData();
  fd.append("student_id",getStudentId());
+ if(lessonConversationId)fd.append("conversation_id",lessonConversationId);
  if(file){
    fd.append("activity_mode","general_exercises");
    fd.append("teaching_mode","home_live_tutor");
@@ -316,6 +318,7 @@ async function sendPayload({audio=null,file:providedFile=null}={}){
    try{response=await fetch("/api/chat",{method:"POST",body:fd,signal:ctl.signal});}finally{clearTimeout(timer);}
    const data=await response.json().catch(()=>({detail:L.noResponse}));
    if(!response.ok)throw Error(String(data.detail||L.network).slice(0,260));
+   if(data.conversation_id)lessonConversationId=String(data.conversation_id);
    renderResult(data,String(data.transcribed_text||question||""),file);
    if(input&&data.transcribed_text)input.value=String(data.transcribed_text);
    setStatus(L.ready);
