@@ -154,7 +154,8 @@ jobs:
           assert hasattr(factory, "_rescue_unverified_exercise")
           source_text = factory.Path(factory.__file__).read_text(encoding="utf-8")
           assert "excluded_providers=malformed_providers" in source_text
-          assert 'NABIL_FACTORY_MAX_ALL_PROVIDER_WAIT_SECONDS", "60"' in source_text
+          provider_source_text = (factory.Path(factory.__file__).parent / "nabil_factory" / "factory" / "providers.py").read_text(encoding="utf-8")
+          assert 'NABIL_FACTORY_MAX_ALL_PROVIDER_WAIT_SECONDS", "30"' in provider_source_text
           assert "EXERCISE_TARGETED_RESCUE_ACCEPTED" in source_text
           assert "SKIPPED_UNVERIFIED_EXERCISE" in source_text
           assert factory.required_ai_practice_count(0) == 3
