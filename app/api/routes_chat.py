@@ -4052,8 +4052,25 @@ async def avatar_chat(
     )
 
     try:
-        reply = ai.generate(
-            instructions=AVATAR_SYSTEM_PROMPT,
+        avatar_instructions = (
+            AVATAR_SYSTEM_PROMPT
+            + "\n\n"
+            + build_universal_brain_directive(
+                message=clean_message,
+                context={
+                    "grade": grade,
+                    "subject": "غير محددة",
+                    "branch": None,
+                    "lesson": None,
+                },
+                source_backed=False,
+            )
+        )
+        # Keep the async API event loop responsive while the existing gateway
+        # performs its bounded provider chain (fast budget + automatic failover).
+        reply = await run_in_threadpool(
+            ai.generate,
+            instructions=avatar_instructions,
             messages=[
                 {
                     "role": "user",
@@ -4066,6 +4083,7 @@ async def avatar_chat(
             image_bytes=None,
             image_mime_type="image/jpeg",
             max_output_tokens=700,
+            fast_lesson=True,
         )
     except Exception as exc:
         raise HTTPException(
