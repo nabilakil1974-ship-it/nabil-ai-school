@@ -16,6 +16,7 @@ on:
       - app/core/platform_support.py
       - scripts/test_platform_self_help.py
       - app/static/nabil_open_tutor_v1.js
+      - app/static/nabil_lesson_e2e_runtime_v1.js
       - app/core/lesson_output_guard.py
       - app/core/textbook_lesson_gate.py
       - scripts/test_textbook_lesson_gate.py
@@ -61,6 +62,7 @@ on:
       - app/core/platform_support.py
       - scripts/test_platform_self_help.py
       - app/static/nabil_open_tutor_v1.js
+      - app/static/nabil_lesson_e2e_runtime_v1.js
       - app/core/lesson_output_guard.py
       - app/core/textbook_lesson_gate.py
       - scripts/test_textbook_lesson_gate.py
@@ -110,6 +112,7 @@ jobs:
       - name: JavaScript syntax build
         run: |
           node --check app/static/nabil_open_tutor_v1.js
+          node --check app/static/nabil_lesson_e2e_runtime_v1.js
           node --check app/static/nabil_learning_v132.js
           node --check app/static/nabil_voice_v133.js
           node --check app/static/nabil_book_first_preview_v1.js
