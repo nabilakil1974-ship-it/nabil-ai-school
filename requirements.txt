@@ -5,3 +5,14 @@ python-docx==1.1.2
 openpyxl==3.1.5
 Pillow==11.1.0
 pytesseract==0.3.13
+# Runtime dependencies imported by the FastAPI application and its AI/RAG routes.
+openai>=1.50,<3
+pydantic-settings>=2.4,<3
+SQLAlchemy>=2.0,<3
+pgvector>=0.3,<1
+psycopg2-binary>=2.9,<3
+sentence-transformers>=3.0,<5
+google-api-python-client>=2.140,<3
+playwright>=1.48,<2
+sympy>=1.12,<2
+python-dotenv>=1,<2
