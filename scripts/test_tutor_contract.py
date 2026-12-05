@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CHAT = (ROOT / "app/api/routes_chat.py").read_text(encoding="utf-8")
 OPEN = (ROOT / "app/static/nabil_open_tutor_v1.js").read_text(encoding="utf-8")
+E2E = (ROOT / "app/static/nabil_lesson_e2e_runtime_v1.js").read_text(encoding="utf-8")
 CSS = (ROOT / "app/static/nabil_reference_theme.css").read_text(encoding="utf-8")
 
 
@@ -209,6 +210,15 @@ class TutorOwnerContractTests(unittest.TestCase):
         self.assertIn('status_code=413', CHAT)
         self.assertIn('transcribed_text = _ai_gateway().transcribe(', CHAT)
         self.assertIn('get_ai_gateway()', CHAT)
+        for fragment in (
+            'id="nabilE2ECamera"',
+            'id="nabilE2ECameraFile"',
+            'capture="environment"',
+            'sendPayload({file:captured})',
+            'fetch("/api/chat"',
+        ):
+            with self.subTest(lesson_runtime=fragment):
+                self.assertIn(fragment, E2E)
 
 
 if __name__ == "__main__":
