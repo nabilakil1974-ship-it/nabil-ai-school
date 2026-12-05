@@ -10,9 +10,9 @@ from typing import Any, Mapping
 
 
 _PART_HEADER = re.compile(
-    r"^\\s*(?:(?:السؤال|التمرين|المسألة|الجزء)\\s*(?:رقم\\s*)?[0-9٠-٩]+"
+    r"^\s*(?:(?:السؤال|التمرين|المسألة|الجزء)\s*(?:رقم\s*)?[0-9٠-٩]+"
     r"|(?:أولاً|اولا|ثانياً|ثانيا|ثالثاً|ثالثا|رابعاً|رابعا|خامساً|خامسا|سادساً|سادسا)"
-    r"|[0-9٠-٩]+\\s*[.)、:-]|[أ-ي]\\s*[.)、:-])\\s*",
+    r"|[0-9٠-٩]+\s*[.)、:-]|[أ-ي]\s*[.)、:-])\s*",
     re.IGNORECASE,
 )
 
@@ -20,7 +20,7 @@ _PART_HEADER = re.compile(
 def _clean(value: Any) -> str:
     if value is None:
         return ""
-    return re.sub(r"\\r\\n?", "\\n", str(value)).strip()
+    return re.sub(r"\r\n?", "\n", str(value)).strip()
 
 
 def analyze_question_structure(question: Any) -> dict[str, Any]:
@@ -35,7 +35,7 @@ def analyze_question_structure(question: Any) -> dict[str, Any]:
 
     def flush() -> None:
         nonlocal current_lines
-        content = "\\n".join(current_lines).strip()
+        content = "\n".join(current_lines).strip()
         if content:
             parts.append({
                 "index": len(parts) + 1,
@@ -44,7 +44,7 @@ def analyze_question_structure(question: Any) -> dict[str, Any]:
             })
         current_lines = []
 
-    for line in text.split("\\n"):
+    for line in text.split("\n"):
         stripped = line.strip()
         if not stripped:
             if current_lines and current_lines[-1] != "":
@@ -108,4 +108,4 @@ def build_universal_brain_directive(
         lines.append(
             "مصدر الدرس/الكتاب مقيّد بالمقاطع والصفحات المسترجعة فعلياً في الطلب؛ لا تضف محتوى منسوباً إلى الكتاب ما لم يظهر في المصدر المتاح."
         )
-    return "\\n".join(lines)
+    return "\n".join(lines)
