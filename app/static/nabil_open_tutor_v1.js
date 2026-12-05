@@ -42,6 +42,10 @@ card.innerHTML=
  '</div>'+
  '<div class="nabil-open-composer">'+
    '<textarea id="nabilOpenInput" rows="2" placeholder="اكتب سؤالك هنا… / Type your question… / Écris ta question…"></textarea>'+
+   '<button id="nabilOpenCamera" type="button" title="صوّر السؤال بالكاميرا">📷 تصوير</button>'+
+   '<input id="nabilOpenCameraFile" type="file" accept="image/*" capture="environment" hidden aria-label="التقط صورة السؤال">'+
+   '<button id="nabilOpenAttach" type="button" title="أرفق صورة أو PDF أو Word">📎 صورة / PDF / Word</button>'+
+   '<input id="nabilOpenAttachmentFile" type="file" accept="image/*,.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden aria-label="اختر صورة أو ملف PDF أو Word">'+
    '<button id="nabilOpenTalk" type="button" title="سؤال صوتي">🎙️ سؤال صوتي</button>'+
    '<button id="nabilOpenVoiceUpload" type="button" title="رفع رسالة صوتية من واتساب أو الجهاز">📎 فويس واتساب</button>'+
    '<input id="nabilOpenVoiceFile" type="file" accept=".ogg,.oga,.opus,.mp3,.m4a,.mp4,.wav,.webm,audio/*" hidden aria-label="اختر تسجيلًا صوتيًا">'+
@@ -56,6 +60,8 @@ homeHost.replaceChildren(card);
 
 const status=el("nabilOpenStatus"), board=el("nabilOpenAnswer"), convo=el("nabilOpenConversation"),
       input=el("nabilOpenInput"), talk=el("nabilOpenTalk"), send=el("nabilOpenSend"),
+      cameraBtn=el("nabilOpenCamera"), cameraFile=el("nabilOpenCameraFile"),
+      attachBtn=el("nabilOpenAttach"), attachFile=el("nabilOpenAttachmentFile"),
       voiceUpload=el("nabilOpenVoiceUpload"), voiceFile=el("nabilOpenVoiceFile"),
       nav=el("nabilOpenAnswerNav"), explainBtn=el("nabilOpenExplainBtn"), visualBtn=el("nabilOpenVisualBtn"),
       explanation=el("nabilOpenExplanation"), visuals=el("nabilOpenVisuals"), toolsHost=el("nabilOpenTools"), liveType=el("nabilOpenLiveType");
@@ -460,7 +466,7 @@ function getStudent(){
  try{return typeof getStudentId==="function"?getStudentId():(localStorage.getItem("nabil_student_id")||"nabil_open_student")}
  catch(_e){return "nabil_open_student"}
 }
-async function request({question="",audio=null}){
+async function request({question="",audio=null,attachment=null}={}){
  if(busy)return;
  const command=String(question||"").trim();
  const isVisualCommand=/^(?:اعرض|ورجيني|فرجيني|اريني|بدي|show|display|affiche|montre).{0,35}(?:رسم|رسمة|الشكل|graph|figure|drawing|schéma|schema|courbe)/i.test(command);
@@ -471,8 +477,8 @@ async function request({question="",audio=null}){
  if(!audio&&board.classList.contains("has-answer")&&isVisualCommand&&!visualBtn.hidden){
    visualBtn.click();setStatus("📐 الرسمة ظاهرة ببطاقة الأستاذ نبيل.");return;
  }
- if(!audio&&!String(question).trim())return;
- setBusy(true);setStatus(audio?"🧠 عم بفهم التسجيل وبحضّر الجواب…":"🧠 عم بفهم سؤالك وبحضّر الجواب والرسم إذا لازم…");
+ if(!audio&&!attachment&&!String(question).trim())return;
+ setBusy(true);setStatus(audio?"🧠 عم بفهم التسجيل وبحضّر الجواب…":attachment?"📎 عم بقرأ المرفق وبحضّر الجواب…":"🧠 عم بفهم سؤالك وبحضّر الجواب والرسم إذا لازم…");
  try{
    const data=new FormData();
    data.append("student_id",getStudent());
@@ -484,9 +490,19 @@ async function request({question="",audio=null}){
      const mime=audio.type||"audio/webm",ext=/mp4|m4a/.test(mime)?"m4a":/ogg/.test(mime)?"ogg":/mpeg|mp3/.test(mime)?"mp3":/wav/.test(mime)?"wav":"webm";
      const originalName=String(audio.name||"").replace(/[^a-zA-Z0-9_.-]/g,"_");
      data.append("audio",audio,originalName||"student_voice."+ext);
-   }else{
-     data.append("message",String(question).trim());
-     addLine("student",String(question).trim());
+   }
+   const typedQuestion=String(question||"").trim();
+   if(typedQuestion){
+     data.append("message",typedQuestion);
+     addLine("student",typedQuestion);
+   }
+   if(attachment){
+     const fileName=String(attachment.name||"student-upload").replace(/[\\/]/g,"_");
+     if(String(attachment.type||"").startsWith("image/")||/\\.(?:png|jpe?g|webp|gif|bmp|heic)$/i.test(fileName)){
+       data.append("image",attachment,fileName);
+     }else{
+       data.append("document",attachment,fileName);
+     }
    }
    // Reveal the in-progress state in the actual answer card immediately.
    board.classList.add("is-waiting");
@@ -498,8 +514,8 @@ async function request({question="",audio=null}){
    const result=await response.json().catch(()=>({detail:"الخادم لم يرجع JSON صالحًا"}));
    if(!response.ok)throw Error(String(result.detail||"تعذّر إرسال السؤال").slice(0,200));
    if(result.conversation_id)openConversationId=result.conversation_id;
-   const heard=String(result.transcribed_text||question||"").trim();
-   if(audio&&heard)addLine("student",heard);
+   const heard=String(result.transcribed_text||question||(attachment?"أرفقت "+attachment.name:"")).trim();
+   if((audio||attachment)&&heard)addLine("student",heard);
    setStatus("✅ وصل الجواب؛ عم بعرض الشرح والرسومات…");
    const shown=renderAnswer(result,heard);
    if(result.student_profile&&window.NABIL130?.mergeProfile)window.NABIL130.mergeProfile(result.student_profile);
@@ -529,6 +545,22 @@ async function startRecording(){
 }
 function stopRecording(){if(!recording||!recorder)return;talk.textContent="⏳ جارٍ الإرسال";setStatus("⏳ عم برسل التسجيل…");try{recorder.stop()}catch(_e){recording=false;setStatus("تعذّر إنهاء التسجيل.",true)}}
 talk.addEventListener("click",()=>{recording?stopRecording():startRecording()});
+async function submitTutorAttachment(fileInput){
+ const file=fileInput?.files?.[0];if(fileInput)fileInput.value="";
+ if(!file||busy||recording)return;
+ const name=String(file.name||"").toLowerCase();
+ const isImage=String(file.type||"").startsWith("image/")||/\\.(?:png|jpe?g|webp|gif|bmp|heic)$/i.test(name);
+ const isDocument=/\\.(?:pdf|docx)$/i.test(name)||file.type==="application/pdf"||file.type==="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+ if(!isImage&&!isDocument){setStatus("⚠️ الصيغ المقبولة: صورة أو PDF أو Word (DOCX).",true);return}
+ if(file.size>12*1024*1024){setStatus("⚠️ الحد الأقصى للمرفق 12 MB.",true);return}
+ const question=input.value.trim();
+ const ok=await request({question,attachment:file});
+ if(ok&&question)input.value="";
+}
+cameraBtn?.addEventListener("click",()=>{if(!busy&&!recording)cameraFile?.click()});
+attachBtn?.addEventListener("click",()=>{if(!busy&&!recording)attachFile?.click()});
+cameraFile?.addEventListener("change",()=>submitTutorAttachment(cameraFile));
+attachFile?.addEventListener("change",()=>submitTutorAttachment(attachFile));
 // WhatsApp OGG voice messages use the SAME verified /api/chat transcription,
 // tutor reply, scientific renderer and existing read-aloud voice as the mic.
 voiceUpload.addEventListener("click",()=>{
