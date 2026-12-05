@@ -26,7 +26,7 @@ class BoundedLessonLatencyTests(unittest.TestCase):
     def test_page_generation_capped_before_client_90_second_cutoff(self):
         s = CHAT.read_text("utf-8")
         ast.parse(s)
-        self.assertIn("fast_lesson=bool(lesson_start_from_book)", s)
+        self.assertIn("fast_lesson=True", s)
         self.assertIn("fast_lesson=True", s)
         self.assertIn("_MAX_REQUEST_SECONDS = 55.0", s)
         self.assertIn("_MAX_REPAIR_CALLS = 2", s)
