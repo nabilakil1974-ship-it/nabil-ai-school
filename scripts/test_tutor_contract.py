@@ -187,5 +187,29 @@ class TutorOwnerContractTests(unittest.TestCase):
                 self.assertIn(fragment, CSS)
 
 
+    def test_open_tutor_uses_one_multimodal_chat_intake(self):
+        # The home tutor must not create parallel AI endpoints for camera/files.
+        for fragment in (
+            'id="nabilOpenCamera"',
+            'capture="environment"',
+            'id="nabilOpenAttach"',
+            'accept="image/*,.pdf,.docx',
+            'async function request({question="",audio=null,attachment=null}={})',
+            'data.append("audio",audio',
+            'data.append("image",attachment,fileName)',
+            'data.append("document",attachment,fileName)',
+            'fetch("/api/chat"',
+        ):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, OPEN)
+        self.assertIn('audio: Optional[UploadFile] = File(None)', CHAT)
+        self.assertIn('image: Optional[UploadFile] = File(None)', CHAT)
+        self.assertIn('document: Optional[UploadFile] = File(None)', CHAT)
+        self.assertIn('image_bytes = await image.read(12_000_001)', CHAT)
+        self.assertIn('status_code=413', CHAT)
+        self.assertIn('transcribed_text = _ai_gateway().transcribe(', CHAT)
+        self.assertIn('get_ai_gateway()', CHAT)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
