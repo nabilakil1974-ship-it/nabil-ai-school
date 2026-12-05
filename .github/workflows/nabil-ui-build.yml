@@ -123,6 +123,8 @@ jobs:
         run: python -m scripts.test_platform_self_help
       - name: Bounded textbook AI provider latency regression
         run: python -m scripts.test_fast_book_lesson
+      - name: Unified student text, voice, camera, image and document intake regression
+        run: python -m scripts.test_unified_student_intake
       - name: Nonblocking textbook lesson AI regression
         run: python -m scripts.test_nonblocking_lesson_generation
       - name: Direct official-book printed-page start regressions
