@@ -515,7 +515,7 @@ async function request({question="",audio=null,attachment=null}={}){
    if(!response.ok)throw Error(String(result.detail||"تعذّر إرسال السؤال").slice(0,200));
    if(result.conversation_id)openConversationId=result.conversation_id;
    const heard=String(result.transcribed_text||question||(attachment?"أرفقت "+attachment.name:"")).trim();
-   if((audio||attachment)&&heard)addLine("student",heard);
+   if((audio||(attachment&&!String(question||"").trim()))&&heard)addLine("student",heard);
    setStatus("✅ وصل الجواب؛ عم بعرض الشرح والرسومات…");
    const shown=renderAnswer(result,heard);
    if(result.student_profile&&window.NABIL130?.mergeProfile)window.NABIL130.mergeProfile(result.student_profile);
@@ -549,9 +549,10 @@ async function submitTutorAttachment(fileInput){
  const file=fileInput?.files?.[0];if(fileInput)fileInput.value="";
  if(!file||busy||recording)return;
  const name=String(file.name||"").toLowerCase();
- const isImage=String(file.type||"").startsWith("image/")||/\\.(?:png|jpe?g|webp|gif|bmp|heic)$/i.test(name);
- const isDocument=/\\.(?:pdf|docx)$/i.test(name)||file.type==="application/pdf"||file.type==="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
- if(!isImage&&!isDocument){setStatus("⚠️ الصيغ المقبولة: صورة أو PDF أو Word (DOCX).",true);return}
+ const mime=String(file.type||"").toLowerCase();
+ const isImage=["image/jpeg","image/jpg","image/png","image/webp","image/gif"].includes(mime)||/\.(?:png|jpe?g|webp|gif)$/i.test(name);
+ const isDocument=/\.(?:pdf|docx)$/i.test(name)||mime==="application/pdf"||mime==="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+ if(!isImage&&!isDocument){setStatus("⚠️ الصيغ المقبولة: JPG أو PNG أو WebP أو GIF أو PDF أو Word (DOCX).",true);return}
  if(file.size>12*1024*1024){setStatus("⚠️ الحد الأقصى للمرفق 12 MB.",true);return}
  const question=input.value.trim();
  const ok=await request({question,attachment:file});
