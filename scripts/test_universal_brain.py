@@ -20,7 +20,7 @@ class UniversalBrainTests(unittest.TestCase):
         self.assertIn("2x = 8", result["parts"][0]["content"])
 
     def test_arabic_numbered_parts_are_preserved_in_order(self):
-        result = analyze_question_structure("السؤال 1: احسب x\\nالسؤال 2: استنتج y")
+        result = analyze_question_structure("السؤال 1: احسب x\nالسؤال 2: استنتج y")
         self.assertTrue(result["is_multi_part"])
         self.assertEqual(result["parts_count"], 2)
         self.assertIn("احسب x", result["parts"][0]["content"])
