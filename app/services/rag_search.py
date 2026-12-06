@@ -11,7 +11,6 @@ sentence-transformers) - بدون أي اتصال بأي API خارجي. هيك 
 3. كل نتيجة مرجعة معها رقم الصفحة المطبوع الحقيقي.
 """
 from functools import lru_cache
-from sentence_transformers import SentenceTransformer
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from app.db.models import Book, BookChunk, BookPage
@@ -20,7 +19,11 @@ MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"  # يدعم العربي و
 
 
 @lru_cache(maxsize=1)
-def get_model() -> SentenceTransformer:
+def get_model():
+    # Imported here, not at module level: importing sentence-transformers pulls in
+    # PyTorch (hundreds of MB). A service whose database holds no indexed books
+    # (e.g. a fresh free-tier instance) must be able to start and answer without it.
+    from sentence_transformers import SentenceTransformer
     # يتحمّل مرة وحدة بس ويضل بالذاكرة (lru_cache) بدل ما يعاد تحميله كل استدعاء
     return SentenceTransformer(MODEL_NAME)
 
@@ -55,6 +58,10 @@ def search_book_pages(
         .count()
     )
     print(f"🔍 عدد المقاطع المطابقة للفلترة (قبل البحث الدلالي): {matching_count}", flush=True)
+
+    if matching_count == 0:
+        # Nothing to rank: skip loading the embedding model entirely.
+        return []
 
     query_vector = embed_text(query, task_type="retrieval_query")
     results = (

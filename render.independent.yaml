@@ -8,25 +8,21 @@
 #   Render dashboard -> New -> Blueprint -> choose this repo/branch ->
 #   "Blueprint file path" = render.independent.yaml
 #
-# RESOURCES AND MONTHLY COST (Render list prices, USD; verify in the dashboard before approving):
-#   1. Postgres "nabil-intake-db", plan basic-256mb ....... about $6 / month
-#      + storage diskSizeGB: 1 ........................... about $0.30 / month
-#   2. Web service "nabil-student-intake", plan starter ... about $7 / month (512 MB RAM)
-#      Total with these defaults ......................... about $13.30 / month, billed by the second
-#   Not included: a paid Render workspace plan if the account is not on Hobby (Pro is $25/user/month),
-#   outbound bandwidth above the included amount, build minutes above the included amount, and
-#   every AI provider's own usage.
-#   WARNING: the image installs PyTorch + a multilingual embedding model + Chromium. 512 MB (starter)
-#   will probably run out of memory. If the first boot is killed for memory, the next size is
-#   "standard" (2 GB, about $25 / month) - change `plan` below; do not guess before the first boot log.
-#   The new database starts EMPTY: indexed textbooks (RAG) are NOT copied and must be indexed again.
+# FREE PLAN (decision of Ustaz Nabil, 2026-12-06). Resources and limits:
+#   1. Postgres "nabil-intake-db", plan free ............. $0, 1 GB, EXPIRES 30 DAYS after creation
+#      (Render deletes it unless upgraded; export the data or upgrade before then).
+#   2. Web service "nabil-student-intake", plan free ..... $0, 512 MB RAM, sleeps after ~15 min idle
+#      (first question after a pause waits for a cold start), limited monthly free instance hours.
+#   The database starts EMPTY: indexed textbooks (RAG) are not copied and must be indexed again.
+#   The embedding library (PyTorch) is loaded only when the database actually holds indexed
+#   books, so an empty free instance starts with about 230 MB (measured locally, not yet on Render).
+#   Not free regardless of plan: the AI providers' own usage if their free quotas are exceeded.
 # Secrets (sync: false) are typed once in the dashboard; they are never stored in git.
 databases:
   - name: nabil-intake-db
     databaseName: nabil_intake
     user: nabil_intake
-    plan: basic-256mb
-    diskSizeGB: 1
+    plan: free
     postgresMajorVersion: "16"
     ipAllowList: []          # private network only; no public access
 
@@ -35,7 +31,7 @@ services:
     name: nabil-student-intake
     runtime: docker
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     autoDeploy: false        # deploys only when a person presses Deploy
     healthCheckPath: /api/health
     envVars:
