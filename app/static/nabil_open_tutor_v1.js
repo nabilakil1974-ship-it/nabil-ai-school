@@ -513,12 +513,13 @@ async function request({question="",audio=null,attachment=null}={}){
    activeAborter=aborter;
    const timeout=setTimeout(()=>aborter.abort(),90000);
    let response;
+   const clientRequestId=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2));
    try{
      // One bounded retry for transient transport failures (network drop, 502/503/504).
      // The server keeps the conversation, so the retry continues the same conversation.
      for(let attempt=0;;attempt++){
        try{
-         response=await fetch("/api/chat",{method:"POST",body:data,signal:aborter.signal});
+         response=await fetch("/api/chat",{method:"POST",body:data,signal:aborter.signal,headers:{"X-Client-Request-Id":clientRequestId}});
          if(attempt===0&&[502,503,504].includes(response.status)){await new Promise(r=>setTimeout(r,1500));continue}
          break;
        }catch(netError){

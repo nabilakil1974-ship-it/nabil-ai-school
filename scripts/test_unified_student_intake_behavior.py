@@ -11,6 +11,7 @@ warnings.filterwarnings("ignore")
 _TMP = tempfile.mkdtemp(prefix="nabil_intake_")
 os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(_TMP, "intake.db")
 os.environ["NABIL_CONTROL_DB"] = os.path.join(_TMP, "control.db")
+os.environ["NABIL_MESSAGES_PER_MINUTE"] = "1000"  # the rate limiter itself is not under test here
 sys.path.insert(0, os.getcwd())
 try:  # the multilingual embedding model is irrelevant here and very large
     import sentence_transformers  # noqa: F401
@@ -133,6 +134,27 @@ class UnifiedIntakeBehaviour(unittest.TestCase):
         self.assertEqual(keep, "التسجيل طويل جدًا.")
         self.assertEqual(routes_chat._student_safe_error(RuntimeError(SECRET_LEAK), "عام"), "عام")
         self.assertEqual(routes_chat._student_safe_error(RuntimeError("خطأ http 500 من groq"), "عام"), "عام")
+
+    def test_retry_with_same_request_id_does_not_call_the_model_twice(self):
+        FakeGateway.seen = []
+        headers = {"X-Client-Request-Id": "retry-test-1"}
+        form = {"student_id": "intake-student", "grade": "9", "subject": "physics", "message": "سؤال مع إعادة محاولة"}
+        first = client.post("/api/chat", data=form, headers=headers)
+        again = client.post("/api/chat", data=form, headers=headers)
+        self.assertEqual((first.status_code, again.status_code), (200, 200))
+        self.assertEqual(first.json()["reply"], again.json()["reply"])
+        self.assertEqual(again.headers.get("x-nabil-replayed"), "1")
+        self.assertEqual(len(FakeGateway.seen), 1, "second attempt must be answered from the stored reply")
+
+    def test_failed_request_with_request_id_stays_retryable(self):
+        headers = {"X-Client-Request-Id": "retry-test-2"}
+        form = {"student_id": "intake-student", "grade": "9", "subject": "physics", "message": "سؤال سيفشل ثم ينجح"}
+        FakeGateway.mode = "fail"
+        self.assertNotEqual(client.post("/api/chat", data=form, headers=headers).status_code, 200)
+        FakeGateway.mode = "ok"
+        ok = client.post("/api/chat", data=form, headers=headers)
+        self.assertEqual(ok.status_code, 200, ok.text)
+        self.assertIn("جواب الأستاذ نبيل", ok.json()["reply"])
 
     def test_every_static_script_parses(self):
         node = shutil.which("node")

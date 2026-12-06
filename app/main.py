@@ -327,6 +327,8 @@ app.add_middleware(
 # The large legacy lesson HTML is several MB: compress the delivered page and
 # JSON lessons on capable browsers without changing their semantics.
 app.add_middleware(GZipMiddleware, minimum_size=4096, compresslevel=4)
+from app.services.request_guard import ChatRequestGuard  # noqa: E402
+app.add_middleware(ChatRequestGuard)
 
 
 # ==========================================================
