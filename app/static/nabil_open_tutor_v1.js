@@ -108,7 +108,8 @@ function speakGreetingOnce(){
 }
 
 const setStatus=(t,error=false)=>{status.textContent=t;status.classList.toggle("error",!!error)};
-const setBusy=x=>{busy=x;send.disabled=x;talk.disabled=x&&!recording;card.classList.toggle("is-busy",x)};
+let activeAborter=null,requestSeq=0;
+const setBusy=x=>{busy=x;send.disabled=false;talk.disabled=x&&!recording;card.classList.toggle("is-busy",x)};
 const escapeHTML=t=>String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 /* A data-faithful, scalable 3D-perspective SVG if the legacy renderer does not
@@ -467,7 +468,6 @@ function getStudent(){
  catch(_e){return "nabil_open_student"}
 }
 async function request({question="",audio=null,attachment=null}={}){
- if(busy)return;
  const command=String(question||"").trim();
  const isVisualCommand=/^(?:اعرض|ورجيني|فرجيني|اريني|بدي|show|display|affiche|montre).{0,35}(?:رسم|رسمة|الشكل|graph|figure|drawing|schéma|schema|courbe)/i.test(command);
  const isExplanationCommand=/^(?:اعرض|ورجيني|فرجيني|اريني|بدي|show|display|affiche|montre).{0,35}(?:شرح|حل|explanation|solution|explication)/i.test(command);
@@ -478,6 +478,9 @@ async function request({question="",audio=null,attachment=null}={}){
    visualBtn.click();setStatus("📐 الرسمة ظاهرة ببطاقة الأستاذ نبيل.");return;
  }
  if(!audio&&!attachment&&!String(question).trim())return;
+ // A newer question supersedes the one still waiting: cancel it, never queue or duplicate.
+ if(activeAborter){try{activeAborter.superseded=true;activeAborter.abort()}catch(_e){}}
+ const myRequest=++requestSeq;
  setBusy(true);setStatus(audio?"🧠 عم بفهم التسجيل وبحضّر الجواب…":attachment?"📎 عم بقرأ المرفق وبحضّر الجواب…":"🧠 عم بفهم سؤالك وبحضّر الجواب والرسم إذا لازم…");
  try{
    const data=new FormData();
@@ -507,10 +510,25 @@ async function request({question="",audio=null,attachment=null}={}){
    // Reveal the in-progress state in the actual answer card immediately.
    board.classList.add("is-waiting");
    const aborter=new AbortController();
+   activeAborter=aborter;
    const timeout=setTimeout(()=>aborter.abort(),90000);
    let response;
-   try{response=await fetch("/api/chat",{method:"POST",body:data,signal:aborter.signal})}
+   try{
+     // One bounded retry for transient transport failures (network drop, 502/503/504).
+     // The server keeps the conversation, so the retry continues the same conversation.
+     for(let attempt=0;;attempt++){
+       try{
+         response=await fetch("/api/chat",{method:"POST",body:data,signal:aborter.signal});
+         if(attempt===0&&[502,503,504].includes(response.status)){await new Promise(r=>setTimeout(r,1500));continue}
+         break;
+       }catch(netError){
+         if(attempt===0&&netError?.name!=="AbortError"&&!aborter.signal.aborted){await new Promise(r=>setTimeout(r,1500));continue}
+         throw netError;
+       }
+     }
+   }
    finally{clearTimeout(timeout)}
+   if(myRequest!==requestSeq)return null; // superseded while the answer was arriving
    const result=await response.json().catch(()=>({detail:"الخادم لم يرجع JSON صالحًا"}));
    if(!response.ok)throw Error(String(result.detail||"تعذّر إرسال السؤال").slice(0,200));
    if(result.conversation_id)openConversationId=result.conversation_id;
@@ -524,11 +542,12 @@ async function request({question="",audio=null,attachment=null}={}){
    return true;
  }catch(e){
    const aborted=e?.name==="AbortError";
+   if(myRequest!==requestSeq)return null; // cancelled on purpose by a newer question
    if(!audio&&String(question||"").trim()&&!input.value.trim())input.value=String(question).trim();
    setStatus("⚠️ "+(aborted?"تأخر الجواب أكثر من المتوقع. جرّب إرسال السؤال مرة ثانية.":String(e?.message||"تعذّر الاتصال").slice(0,180)),true)
    return false;
  }
- finally{board.classList.remove("is-waiting");setBusy(false);send.disabled=false;talk.disabled=false;if(!recording)talk.textContent="🎙️ سؤال صوتي"}
+ finally{if(myRequest===requestSeq){activeAborter=null;board.classList.remove("is-waiting");setBusy(false);send.disabled=false;talk.disabled=false;if(!recording)talk.textContent="🎙️ سؤال صوتي"}}
 }
 async function startRecording(){
  if(busy||recording)return;
@@ -579,7 +598,7 @@ voiceFile.addEventListener("change",async()=>{
  setStatus("📎 وصل التسجيل "+file.name+"؛ عم أفرّغه وبحضّر رد الأستاذ نبيل…");
  await request({audio:file});
 });
-send.addEventListener("click",()=>{if(recording||busy)return; // Do not duplicate pending requests.
+send.addEventListener("click",()=>{if(recording)return; // A new question cancels the pending one (see request()).
  const q=input.value.trim();if(!q)return;
  input.value="";
  Promise.resolve(request({question:q})).then(ok=>{
