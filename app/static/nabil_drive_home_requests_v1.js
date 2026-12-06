@@ -166,7 +166,6 @@ function installDocumentUpload(){
  };
  row.append(button,picker,label,cameraButton,cameraPicker,cameraLabel);
 }
-}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",installDocumentUpload);
 else installDocumentUpload();
 function renderExactBook(data){

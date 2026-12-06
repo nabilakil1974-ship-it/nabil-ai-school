@@ -1,0 +1,43 @@
+# PREPARED ONLY - nothing here has been applied to Render.
+# This file is deliberately NOT named render.yaml, so Render will not pick it up
+# automatically. It describes a NEW, independent database and web service for the
+# unified student intake. It must never point at the existing Render service or at
+# the school-directors archive database.
+#
+# To use it (only after explicit approval from Ustaz Nabil):
+#   Render dashboard -> New -> Blueprint -> choose this repo/branch ->
+#   "Blueprint file path" = render.independent.yaml
+# Secrets (sync: false) are typed once in the dashboard; they are never stored in git.
+databases:
+  - name: nabil-intake-db
+    databaseName: nabil_intake
+    user: nabil_intake
+    plan: basic-256mb
+    postgresMajorVersion: "16"
+    ipAllowList: []          # private network only; no public access
+
+services:
+  - type: web
+    name: nabil-student-intake
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    autoDeploy: false        # deploys only when a person presses Deploy
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL    # the NEW database above, never the directors archive
+        fromDatabase:
+          name: nabil-intake-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: NABIL_MAX_UPLOAD_BYTES
+        value: "12582912"
+      - key: NABIL_CONTROL_DB
+        value: /tmp/nabil_control.db   # rate-limit counters only; safe to lose on restart

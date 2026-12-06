@@ -43,9 +43,10 @@ from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
  
 from app.db.session import get_db
-from app.db.models import Conversation, Message, Student, BookChunk, LessonPackage
+from app.db.models import Conversation, Message, Student, BookChunk, LessonPackage, StudentAttachment
 from app.db.student_learning import StudentLearningProfile
 from app.services.ai_gateway import get_ai_gateway
+from app.services.nabil_protection import MAX_UPLOAD_BYTES as _NABIL_MAX_UPLOAD_BYTES
 from app.services.nabil_universal_brain import build_universal_brain_directive
 from app.services.rag_search import search_book_pages, build_context_block, find_nearest_book_exercises
 from app.services.textbook_page_request import (parse_textbook_page_request, indexed_textbook_page_context, parse_textbook_exercise_request, indexed_textbook_exercise_context)
@@ -5098,6 +5099,43 @@ This block is internal and will be removed before display.
 """
 
 
+_INTERNAL_ERROR_MARKERS = (
+    "http", "api", "key", "token", "groq", "openrouter", "openai", "gemini",
+    "google", "anthropic", "traceback", "sqlalchemy", "psycopg", "postgres",
+    "sk-", "bearer", "render", "railway", "localhost", "127.0.0.1", ".py",
+    "file \"", "errno",
+)
+
+
+def _student_safe_error(exc: BaseException, fallback: str) -> str:
+    """Return a message that is safe to show a student.
+
+    Our own validation errors are short Arabic sentences and are kept. Any text
+    that mentions providers, keys, URLs, file paths or database internals is
+    replaced by ``fallback`` and the real error is only written to the log.
+    """
+    text = str(exc or "").strip()
+    lesson_generation_logger.warning("student-facing error hidden: %s: %s", type(exc).__name__, text[:300])
+    low = text.lower()
+    has_arabic = any("\u0600" <= ch <= "\u06ff" for ch in text)
+    if (not text or len(text) > 240 or not has_arabic
+            or any(marker in low for marker in _INTERNAL_ERROR_MARKERS)):
+        return fallback
+    return text
+
+
+def _attachment_record(kind: str, name: str | None, mime: str | None, data: bytes, extracted_chars: int = 0) -> dict:
+    import hashlib as _hashlib
+    return {
+        "kind": kind,
+        "filename": (name or "")[:200],
+        "mime_type": (mime or "")[:120],
+        "size_bytes": len(data),
+        "sha256": _hashlib.sha256(data).hexdigest(),
+        "extracted_chars": int(extracted_chars or 0),
+    }
+
+
 @router.post(
     "/chat",
     response_model=ChatResponse,
@@ -5143,13 +5181,14 @@ async def voice_chat(
             except Exception as exc:
                 raise HTTPException(
                     status_code=500,
-                    detail=f"خطأ في إعداد NABIL AI: {exc}",
+                    detail=_student_safe_error(exc, "الأستاذ نبيل مشغول مؤقتًا. أعد المحاولة بعد قليل."),
                 ) from exc
         return ai
 
     image_bytes = None
     image_mime_type = "image/jpeg"
     transcribed_text = None
+    _intake_attachments: list[dict] = []
  
     # ==========================================
     # AUDIO
@@ -5157,20 +5196,28 @@ async def voice_chat(
  
     if audio is not None:
  
+        # Bound the upload before buffering it or forwarding it to a provider.
+        audio_bytes = await audio.read(_NABIL_MAX_UPLOAD_BYTES + 1)
+        if not audio_bytes:
+            raise HTTPException(status_code=400, detail="التسجيل الصوتي فارغ. جرّب التسجيل من جديد.")
+        if len(audio_bytes) > _NABIL_MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="التسجيل الصوتي أكبر من الحد المسموح. أرسل سؤالًا أقصر.")
         try:
-            audio_bytes = await audio.read()
- 
             transcribed_text = _ai_gateway().transcribe(
                 audio_bytes=audio_bytes,
                 filename=audio.filename or "voice.webm",
             )
  
             message = transcribed_text
+            _intake_attachments.append(_attachment_record(
+                "audio", audio.filename, audio.content_type, audio_bytes, len(transcribed_text or "")))
  
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(
                 status_code=500,
-                detail=f"خطأ في معالجة الصوت: {exc}",
+                detail=_student_safe_error(exc, "تعذّرت معالجة التسجيل الصوتي. جرّب مرة ثانية أو اكتب السؤال."),
             ) from exc
  
     # ==========================================
@@ -5216,8 +5263,9 @@ async def voice_chat(
         except Exception as exc:
             raise HTTPException(
                 status_code=400,
-                detail=f"خطأ في قراءة الصورة: {exc}",
+                detail=_student_safe_error(exc, "تعذّرت قراءة الصورة. التقط صورة أوضح أو اكتب السؤال."),
             ) from exc
+        _intake_attachments.append(_attachment_record("image", image.filename, image_mime_type, image_bytes))
  
     # ==========================================
     # STUDENT PDF / WORD DOCUMENT
@@ -5253,6 +5301,8 @@ async def voice_chat(
                 raise ValueError("لم أجد نصًا قابلًا للاستخراج؛ أرسل صورًا واضحة للصفحات المصوّرة.")
             if len(extracted) > 45_000:
                 raise ValueError("المحتوى طويل جدًا؛ ارفع التمارين أو الصفحات المطلوبة فقط.")
+            _intake_attachments.append(_attachment_record(
+                "document", name, document.content_type, raw, len(extracted)))
             message = ((message or "").strip() or "حل التمارين الموجودة في الملف مع المعطيات والمطلوب والقوانين وخطوات الحل والتحقق.") + (
                 "\n\n[STUDENT-UPLOADED DOCUMENT: " + name + "]\n" + extracted +
                 "\n[END STUDENT-UPLOADED DOCUMENT]\n"
@@ -5264,7 +5314,10 @@ async def voice_chat(
         except HTTPException:
             raise
         except Exception as exc:
-            raise HTTPException(status_code=422, detail=f"تعذّرت قراءة الملف: {exc}") from exc
+            raise HTTPException(
+                status_code=422,
+                detail="تعذّرت قراءة الملف: " + _student_safe_error(exc, "الملف تالف أو غير مدعوم. أرسل صورة للصفحة."),
+            ) from exc
 
     # ==========================================
     # ACTIVITY MODE
@@ -5498,13 +5551,20 @@ async def voice_chat(
     # 20 the assistant loses the immediately preceding question/figure.
     previous_messages.reverse()
  
-    db.add(
-        Message(
-            conversation_id=conversation.id,
-            role="student",
-            content=message,
-        )
+    _student_message = Message(
+        conversation_id=conversation.id,
+        role="student",
+        content=message,
     )
+    db.add(_student_message)
+    db.flush()
+    for _att in _intake_attachments:
+        db.add(StudentAttachment(
+            conversation_id=conversation.id,
+            message_id=_student_message.id,
+            student_id=student_id,
+            **_att,
+        ))
  
     db.commit()
  

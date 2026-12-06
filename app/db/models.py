@@ -380,3 +380,28 @@ class BookChunk(Base):
     )
 
     book = relationship("Book")
+
+
+class StudentAttachment(Base):
+    """Metadata for every file a student sends through the unified intake.
+
+    The bytes are NOT stored here: only the kind, original name, MIME type,
+    size and SHA-256 are kept, so a conversation can be audited and a repeated
+    upload recognised without putting 12 MB blobs in the database. The
+    extracted text of PDF/Word files and the transcription of a voice message
+    are already saved as the student's Message content.
+    """
+
+    __tablename__ = "student_attachments"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    conversation_id = Column(String, ForeignKey("conversations.id"), nullable=False, index=True)
+    message_id = Column(String, ForeignKey("messages.id"), nullable=True)
+    student_id = Column(String, nullable=False, index=True)
+    kind = Column(String, nullable=False)  # audio | image | document
+    filename = Column(String)
+    mime_type = Column(String)
+    size_bytes = Column(Integer, nullable=False, default=0)
+    sha256 = Column(String(64), nullable=False)
+    extracted_chars = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
