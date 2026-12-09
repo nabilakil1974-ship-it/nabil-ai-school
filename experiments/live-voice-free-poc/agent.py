@@ -32,8 +32,9 @@ class NabilTeacher(Agent):
             "لكل سؤال عن المدرسة أو التعليم استدعِ أداة قبل أن تجيب: "
             "ask_nabil_brain للنظام الداخلي للمدارس الرسمية (القرار 1130)، صناديق المدارس (1845)، "
             "نظام الموظفين (112)، واجبات المدير والمعلمين والتلاميذ، الدوام والغياب، الرواتب والتعويضات، "
-            "أنظمة الامتحانات، المنصة، وشرح الدروس؛ وask_nabil_platform للتمارين وحلولها ونماذج الامتحانات "
-            "والدورات الرسمية المحلولة. إذا لم تكفِ أداة فجرّب الأخرى. اذكر المرجع ورقم المادة أو اسم الدرس "
+            "أنظمة الامتحانات، المنصة، وشرح الدروس؛ وopen_nabil_library فوراً لأي دورة رسمية (مثل «دورة 2017 رقم 1»: year=2017, session=1) "
+            "أو نموذج امتحان أو سؤال برقمه من درس، ثم حلّ السؤال المطلوب بنفسك خطوة خطوة؛ لا تطلب من الطالب أن يرسل الورقة قبل أن تجرّب هذه الأداة؛ "
+            "وask_nabil_platform لأي تمرين آخر. إذا لم تكفِ أداة فجرّب الأخرى. اذكر المرجع ورقم المادة أو اسم الدرس "
             "عندما يتوفر. اشرح الطريقة خطوة خطوة، ولا تخترع. إذا لم تجد الأداة جواباً فقل ذلك بصراحة. "
             "في الرياضيات والعلوم اشرح المعطيات والطريقة وسبب اختيارها والحل والأخطاء الشائعة."
         ))
@@ -91,6 +92,8 @@ class NabilTeacher(Agent):
         or a lesson with its explanation and numbered questions and solutions (kind="lesson": grade, lesson title, question number).
         Use it when the student asks for a precise exam, session, lesson or question number.
         "دورة 2017 رقم 1" / "الدورة العادية 2017" means kind="exam", year=2017, session=1 ("استثنائية" or "رقم 2" = session 2).
+        Before calling it for an official session say one short sentence like "لحظة، عم افتح الدورة" (it can take up to a minute).
+        Never answer that the platform has no access or that the student must send the paper before calling this tool.
         Call it immediately, even if subject or branch is missing: if several sessions match, it returns the options to ask about.
         When it returns the exam text, solve the requested question yourself step by step; never ask the student to send it.
 
@@ -108,7 +111,7 @@ class NabilTeacher(Agent):
         payload = {"kind": kind, "subject": subject, "grade": grade or self.grade, "branch": branch, "model": model,
                    "year": year, "session": session, "title": title, "number": number}
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as http:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=80)) as http:
                 async with http.post(NABIL_LIBRARY, json=payload) as response:
                     data = await response.json(content_type=None)
         except Exception as e:
