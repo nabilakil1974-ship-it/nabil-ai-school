@@ -1,0 +1,71 @@
+name: NABIL Live Voice Agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Create the LiveKit agent once, or deploy an update
+        required: true
+        type: choice
+        options:
+          - create
+          - deploy
+        default: create
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nabil-livekit-agent-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-agent:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: experiments/live-voice-free-poc
+    env:
+      LIVEKIT_URL: ${{ secrets.LIVEKIT_URL }}
+      LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+      LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+    steps:
+      - name: Checkout the experiment branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check required secrets
+        shell: bash
+        run: |
+          test -n "$LIVEKIT_URL" || (echo "Missing LIVEKIT_URL GitHub Actions secret" && exit 1)
+          test -n "$LIVEKIT_API_KEY" || (echo "Missing LIVEKIT_API_KEY GitHub Actions secret" && exit 1)
+          test -n "$LIVEKIT_API_SECRET" || (echo "Missing LIVEKIT_API_SECRET GitHub Actions secret" && exit 1)
+
+      - name: Install LiveKit CLI
+        run: |
+          curl -sSL https://get.livekit.io/cli | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Create the LiveKit agent
+        if: inputs.operation == 'create'
+        run: lk agent create --region eu-west
+
+      - name: Deploy agent update
+        if: inputs.operation == 'deploy'
+        run: lk agent deploy
+
+      - name: Save generated LiveKit agent configuration on this branch
+        if: inputs.operation == 'create'
+        shell: bash
+        run: |
+          cd ../..
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add experiments/live-voice-free-poc/livekit.toml experiments/live-voice-free-poc/Dockerfile experiments/live-voice-free-poc/.dockerignore
+          if ! git diff --cached --quiet; then
+            git commit -m "Add LiveKit cloud agent configuration"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
