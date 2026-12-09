@@ -4,7 +4,7 @@ import aiohttp
 
 from livekit import agents
 from livekit.agents import (
-    Agent, AgentServer, AgentSession, RunContext, TurnHandlingOptions,
+    Agent, AgentServer, ChatContext, ChatMessage, AgentSession, RunContext, TurnHandlingOptions,
     function_tool, inference,
 )
 
@@ -38,6 +38,11 @@ class NabilTeacher(Agent):
         ))
         self.grade = 0
         self.session_id = ""
+        self.screen = ""  # what the pupil sees now on the NABIL page (lesson, exam, board step)
+
+    async def on_user_turn_completed(self, turn_ctx: ChatContext, new_message: ChatMessage) -> None:
+        if self.screen:
+            turn_ctx.add_message(role="assistant", content="(سياق: هذا ما يراه الطالب الآن على شاشة منصة نبيل، وسؤاله عنه غالباً: " + self.screen[:2500] + ")")
 
     @function_tool()
     async def ask_nabil_brain(self, context: RunContext, question: str) -> str:
@@ -125,6 +130,20 @@ async def nabil_live_voice(ctx: agents.JobContext):
     )
     teacher = NabilTeacher()
     teacher.session_id = ctx.room.name
+
+    def on_data(packet):
+        # the NABIL page sends what is on the pupil's screen (topic "nabil-context")
+        try:
+            if getattr(packet, "topic", "") == "nabil-context":
+                d = json.loads(bytes(packet.data).decode("utf-8"))
+                teacher.screen = (str(d.get("title", "")) + " — " + str(d.get("text", "")))[:3000]
+                g = int(d.get("grade") or 0)
+                if g:
+                    teacher.grade = g
+        except Exception:
+            pass
+
+    ctx.room.on("data_received", on_data)
     await session.start(room=ctx.room, agent=teacher)
     await session.generate_reply(
         instructions="عرّف عن نفسك بالاسم الكامل وابدأ بالتحية الافتتاحية المحددة، ثم اسأل الطالب عن صفّه وما يريد تعلمه."
