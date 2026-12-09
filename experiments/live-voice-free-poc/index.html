@@ -32,14 +32,14 @@
     <div id="transcript">بعد الاتصال، تحدث مع الأستاذ نبيل بالعربية.</div>
     <button id="start">ابدأ المحادثة المباشرة</button>
     <button id="stop" class="stop" disabled>إنهاء المحادثة</button>
-    <div class="notice">يتطلب HTTPS وإذن الميكروفون واتصالاً بخدمة LiveKit التجريبية. لا تضع مفاتيح API في هذه الصفحة. النموذج تجريبي ولا يتصل بعد بذاكرة NABIL أو محركاته التعليمية.</div>
+    <div class="notice">هذه نسخة اختبار منفصلة. المحادثة الصوتية لا تبدأ قبل ربط مشروع LiveKit ونشر وكيل الصوت. لا تضع أي مفاتيح في هذه الصفحة. لا تتصل هذه النسخة بذاكرة NABIL أو محركاته التعليمية بعد.</div>
   </section>
 </main>
 <script type="module">
   import { Room, RoomEvent, Track } from "https://cdn.jsdelivr.net/npm/livekit-client@2.15.6/dist/livekit-client.esm.mjs";
 
   // Set this to the HTTPS URL of token_server.py after deployment.
-  const TOKEN_ENDPOINT = "/api/live-voice/token";
+  const TOKEN_ENDPOINT = "/token";
   const startButton = document.querySelector("#start");
   const stopButton = document.querySelector("#stop");
   const statusNode = document.querySelector("#status");
