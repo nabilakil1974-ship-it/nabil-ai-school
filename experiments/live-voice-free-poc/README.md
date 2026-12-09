@@ -1,58 +1,63 @@
-# NABIL Live Voice — Free-tier proof of concept
+# NABIL Live Voice — isolated proof of concept
 
-This is an **isolated experiment**. It does not change the production app, existing AI engines, Render services, or deployment settings.
+This experiment is isolated from every production NABIL service. It uses LiveKit Cloud Build and LiveKit Inference, without separate Gemini, Claude, OpenAI, or DeepSeek API keys.
 
-## What this tests
+## Implemented in this branch
+- Android-friendly HTTPS page served by Render.
+- Short-lived student token minted server-side; the API secret never reaches the browser.
+- The token explicitly dispatches the nabil-live-voice agent when the room is created.
+- Python LiveKit agent: multilingual Arabic/French/English speech recognition, Gemma 4 31B responses, Arabic-capable speech synthesis.
+- Manual-only GitHub Actions workflow to create or deploy the LiveKit agent on this branch. It never runs on push.
 
-A real browser microphone/speaker conversation with a server-side NABIL voice agent:
+## Selected models
+- STT: assemblyai/assemblyai-stt-3-7-realtime-agent, language multi.
+- LLM: google/gemma-4-31b-it.
+- TTS: xai/tts-1, voice ara, language auto. Arabic is supported, but the exact Lebanese accent must be judged in the phone test; this is not a clone of the teacher's voice.
+The existing NABIL lesson memory and solver are not connected yet.
 
-- LiveKit WebRTC transports microphone audio and generated speech.
-- LiveKit Agents handles turn-taking and interruptions.
-- LiveKit Inference supplies speech-to-text, an LLM, and text-to-speech without separate provider API keys.
-- The first test uses Gemma 4 31B as the language model, AssemblyAI realtime STT, and Fish Audio TTS through LiveKit Inference.
-- The assistant persona is a preliminary NABIL teacher prompt. The existing NABIL lesson memory/solver is **not yet connected**.
+## Free plan limits
+LiveKit Build currently lists 1,000 agent session minutes/month, 5 concurrent agent sessions, and $2.50 of inference credits (about 50 minutes depending on models). This is suitable for a controlled trial, not unlimited free operation or 500 concurrent voice agents. Check https://livekit.com/pricing before use because quotas can change.
 
-## Important: free, not unlimited
+## Owner setup — Android only
 
-LiveKit's current Build plan advertises:
-- $0/month and no credit card required.
-- 1,000 agent session minutes per month.
-- 5 concurrent agent sessions.
-- Included, limited LiveKit Inference credits.
+### A. Create a LiveKit project
+1. Open https://cloud.livekit.io/ and sign in or create an account.
+2. Create one project on the free Build plan. Do not add a payment method or upgrade.
+3. Open the project's Settings / API Keys page. Copy the project URL (starts with wss://), API Key, and API Secret.
+4. Treat API Secret like a password. Never put it in chat, HTML, or a GitHub file.
 
-This is enough for a short proof-of-concept, not a promise of permanent unlimited service or 500 simultaneous students. Inference credits and service quotas are finite and may change. This experiment must stop when the free allowance is exhausted; do not add a payment method or upgrade.
+### B. Add GitHub Actions secrets
+1. Open https://github.com/nabilakil1974-ship-it/nabil-ai-school/settings/secrets/actions
+2. Add repository secrets with these exact names: LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET.
+3. Paste the matching values from LiveKit and save each one.
 
-Official pricing: https://livekit.com/pricing
-Inference models: https://docs.livekit.io/agents/models/inference/
-Voice quickstart: https://docs.livekit.io/agents/start/voice-ai/
+### C. Create the hosted agent
+1. Open https://github.com/nabilakil1974-ship-it/nabil-ai-school/actions
+2. Select NABIL Live Voice Agent, then Run workflow.
+3. Confirm branch feat/nabil-live-voice-free-poc.
+4. Choose operation create and run it. Wait for completion. This creates the LiveKit agent and commits its livekit.toml to this experiment branch.
+5. Do not run create again. For future code updates, choose deploy.
+6. If it fails, share the error text only — never the secrets.
 
-## Required setup (account owner)
+### D. Add credentials to Render
+Open https://dashboard.render.com/web/srv-dccruet6e07s73fmporg and select Environment. Add these three variables:
+- LIVEKIT_URL = the same project URL
+- LIVEKIT_API_KEY = the same API Key
+- LIVEKIT_API_SECRET = the same API Secret
+Save changes and wait for Render to deploy. The page and token endpoint share one origin, so no CORS setting is required. Never paste the secret into a message.
 
-1. Create a free LiveKit Cloud Build project: https://cloud.livekit.io/
-2. Deploy this agent as `nabil-live-voice` using LiveKit Cloud agent deployment. Use the included `agent.py` and `requirements.txt`.
-3. Set server secrets only:
-   - `LIVEKIT_URL`
-   - `LIVEKIT_API_KEY`
-   - `LIVEKIT_API_SECRET`
-4. Host `token_server.py` as a small HTTPS service and set the same three secrets there. It only mints short-lived room tokens; never expose the API secret in browser code.
-5. Serve `index.html` over HTTPS and set `TOKEN_ENDPOINT` in its script to the token service URL.
-6. Configure the LiveKit agent deployment/dispatch so joining a room starts agent name `nabil-live-voice`.
+### E. Test on Android
+1. Open https://nabil-live-voice-poc.onrender.com/ in Chrome.
+2. Tap ابدأ المحادثة المباشرة and allow microphone access.
+3. Ask: مين أنت؟
+4. Then ask: اشرح لي مساحة المعين.
+5. Interrupt the reply with a follow-up and confirm the agent stops and listens.
+6. Check LiveKit session and inference usage after the test.
 
-No provider API keys (Gemini, Claude, OpenAI, DeepSeek) are required for the selected Inference pipeline. LiveKit Cloud itself and its inference credits are the free-tier dependency.
-
-## Acceptance test
-
-On an Android phone in Chrome:
-1. Open the HTTPS test page.
-2. Tap **Start live conversation** and allow microphone access.
-3. Say in Arabic: "أستاذ نبيل، اشرح لي مساحة المعين".
-4. Confirm that a newly generated answer is spoken aloud, not prerecorded.
-5. Interrupt the answer and ask a follow-up.
-6. Confirm the agent hears and responds in the same session.
-7. Check LiveKit usage before and after. Record consumed session minutes and inference credits.
-
-Test one session first, then two or three. Do not claim 500-user capacity from this test.
-
-## Honest status
-
-This branch contains the prototype source only. It is **not deployed or connected yet**. A working live voice conversation requires the free LiveKit project, agent deployment, token service, and HTTPS page. No production service has been changed and nothing has been deployed by this commit.
+## Acceptance checks
+- Render /health returns configured: true.
+- GitHub workflow created the agent and its status is Running.
+- Browser connects, publishes microphone audio, and receives generated audio.
+- Arabic first response and interruption/follow-up work.
+- Actual free usage consumed is checked.
+Never describe a green Render page alone as a successful voice test.
