@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <title>تجربة الصوت المباشر — الأستاذ نبيل</title>
+  <style>
+    :root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 15%,#18365e,#101827 58%);color:#f5f7fb;display:grid;place-items:center;padding:18px}
+    main{width:min(100%,520px);text-align:center}
+    .panel{background:#172337;border:1px solid #2b3e59;border-radius:26px;padding:26px 20px;box-shadow:0 18px 60px #0005}
+    h1{font-size:27px;margin:4px 0}.sub{color:#aebbd0;font-size:14px;line-height:1.8}
+    .orb{width:142px;height:142px;border-radius:50%;margin:28px auto 18px;background:radial-gradient(circle at 35% 30%,#8fc4ff,#3178ed 55%,#17449b);box-shadow:0 0 0 12px #347ee522,0 0 55px #347ee566;display:grid;place-items:center;transition:.2s}
+    .orb.active{animation:pulse 1.5s infinite}.orb span{font-size:45px}
+    @keyframes pulse{50%{box-shadow:0 0 0 24px #347ee511,0 0 75px #347ee599;transform:scale(1.03)}}
+    button{width:100%;border:0;border-radius:14px;padding:16px;font-size:17px;font-weight:700;background:#347ee5;color:white;margin-top:12px}
+    button:disabled{opacity:.45}button.stop{background:#394b63}
+    #status{margin:16px 0 8px;font-weight:650}#transcript{min-height:70px;background:#0e1827;border-radius:14px;padding:14px;text-align:right;line-height:1.8;color:#dce7f7}
+    .notice{font-size:12px;color:#9aabc3;line-height:1.8;margin-top:18px}
+  </style>
+</head>
+<body>
+<main>
+  <section class="panel">
+    <div style="font-size:13px;color:#86b8ff">NABIL AI · اختبار مستقل</div>
+    <h1>الأستاذ نبيل</h1>
+    <div class="sub">محادثة صوتية مباشرة — Live Voice</div>
+    <div id="orb" class="orb"><span>🎙️</span></div>
+    <div id="status">جاهز لبدء الاختبار</div>
+    <div id="transcript">بعد الاتصال، تحدث مع الأستاذ نبيل بالعربية.</div>
+    <button id="start">ابدأ المحادثة المباشرة</button>
+    <button id="stop" class="stop" disabled>إنهاء المحادثة</button>
+    <div class="notice">يتطلب HTTPS وإذن الميكروفون واتصالاً بخدمة LiveKit التجريبية. لا تضع مفاتيح API في هذه الصفحة. النموذج تجريبي ولا يتصل بعد بذاكرة NABIL أو محركاته التعليمية.</div>
+  </section>
+</main>
+<script type="module">
+  import { Room, RoomEvent, Track } from "https://cdn.jsdelivr.net/npm/livekit-client@2.15.6/dist/livekit-client.esm.mjs";
+
+  // Set this to the HTTPS URL of token_server.py after deployment.
+  const TOKEN_ENDPOINT = "/api/live-voice/token";
+  const startButton = document.querySelector("#start");
+  const stopButton = document.querySelector("#stop");
+  const statusNode = document.querySelector("#status");
+  const transcriptNode = document.querySelector("#transcript");
+  const orb = document.querySelector("#orb");
+  let room = null;
+
+  function status(message, active=false) {
+    statusNode.textContent = message;
+    orb.classList.toggle("active", active);
+  }
+
+  startButton.addEventListener("click", async () => {
+    startButton.disabled = true;
+    status("جارٍ الاتصال...");
+    try {
+      const roomName = "nabil-live-" + crypto.randomUUID().slice(0, 12);
+      const response = await fetch(TOKEN_ENDPOINT, {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({room: roomName})
+      });
+      if (!response.ok) throw new Error("تعذر الحصول على رمز اتصال. تحقق من إعداد الخادم.");
+      const credentials = await response.json();
+      room = new Room({adaptiveStream:true,dynacast:true});
+      room.on(RoomEvent.TrackSubscribed, (track) => {
+        if (track.kind === Track.Kind.Audio) {
+          const audio = track.attach();
+          audio.autoplay = true;
+          document.body.appendChild(audio);
+        }
+      });
+      room.on(RoomEvent.Disconnected, () => {
+        status("انتهى الاتصال");
+        startButton.disabled = false;
+        stopButton.disabled = true;
+        orb.classList.remove("active");
+      });
+      await room.connect(credentials.url, credentials.token);
+      await room.localParticipant.setMicrophoneEnabled(true);
+      status("متصل — تحدث الآن مع الأستاذ نبيل", true);
+      transcriptNode.textContent = "الميكروفون يعمل. اطرح سؤالك بصوت واضح.";
+      stopButton.disabled = false;
+    } catch (error) {
+      status(error.message || "فشل الاتصال");
+      startButton.disabled = false;
+      if (room) { room.disconnect(); room = null; }
+    }
+  });
+
+  stopButton.addEventListener("click", async () => {
+    if (room) room.disconnect();
+    room = null;
+    status("تم إنهاء المحادثة");
+    startButton.disabled = false;
+    stopButton.disabled = true;
+  });
+</script>
+</body>
+</html>
