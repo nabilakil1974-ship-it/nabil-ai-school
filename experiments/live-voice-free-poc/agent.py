@@ -90,6 +90,9 @@ class NabilTeacher(Agent):
         (kind="exam": subject, grade 9 or 12, branch LS/GS/SE/LH, model number or official year and session),
         or a lesson with its explanation and numbered questions and solutions (kind="lesson": grade, lesson title, question number).
         Use it when the student asks for a precise exam, session, lesson or question number.
+        "دورة 2017 رقم 1" / "الدورة العادية 2017" means kind="exam", year=2017, session=1 ("استثنائية" or "رقم 2" = session 2).
+        Call it immediately, even if subject or branch is missing: if several sessions match, it returns the options to ask about.
+        When it returns the exam text, solve the requested question yourself step by step; never ask the student to send it.
 
         Args:
             kind: "exam" or "lesson".
@@ -111,8 +114,12 @@ class NabilTeacher(Agent):
         except Exception as e:
             return "تعذّر فتح مكتبة المنصة الآن (" + type(e).__name__ + ")."
         if not data.get("ok"):
+            if data.get("options"):
+                return (data.get("note") or "في أكثر من دورة، اسأل التلميذ أي وحدة:") + "\n" + "\n".join(map(str, data["options"][:20]))
+            if data.get("note"):
+                return data["note"]
             return "ما لقيت هالمستند. المتوفر: " + ", ".join(map(str, (data.get("available") or [])[:40]))
-        head = (data.get("title") or data.get("id") or "") + "\n"
+        head = (data.get("title") or data.get("id") or "") + "\n" + ((data.get("note") or "") + "\n" if data.get("note") else "")
         if data.get("question"):
             return head + "السؤال المطلوب: " + data["question"] + "\n\n" + data.get("text", "")[:4000]
         return head + data.get("text", "")[:8000]
