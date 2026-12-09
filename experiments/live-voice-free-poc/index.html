@@ -36,6 +36,7 @@
     button:disabled{opacity:.45}
     #stop{background:#c0394b;display:none}
     body.live #start{display:none} body.live #stop{display:block}
+    body.embed{padding:8px;place-items:start center}body.embed h1{display:none}body.embed .sub,body.embed .brand{display:none}body.embed .stage{width:110px;margin:4px auto 2px}body.embed.live .stage{width:120px}body.embed button{padding:11px;margin-top:8px}body.embed #status{margin:4px 0}body.embed .notice{display:none}body.embed #hint{font-size:14px;min-height:0}
     .notice{font-size:12px;color:#93a4bd;line-height:1.8;margin-top:14px}
   </style>
 </head>
@@ -61,6 +62,17 @@
   const $ = (s) => document.querySelector(s);
   const stage = $("#stage"), mouth = $("#mouth"), st = $("#st"), hint = $("#hint");
   const LABEL = {idle: "جاهز", connecting: "عم نتّصل…", listening: "نبيل عم يسمعك", thinking: "نبيل عم يفكّر…", speaking: "نبيل عم يحكي"};
+  const EMBED = new URLSearchParams(location.search).get("embed") === "1";
+  if (EMBED) document.body.classList.add("embed");
+  let screenCtx = null;  // what the pupil sees on the NABIL page (sent by nabil-live.js)
+  async function sendScreen() {
+    if (!room || !screenCtx) return;
+    try { await room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(screenCtx)), {reliable: true, topic: "nabil-context"}); } catch (e) {}
+  }
+  window.addEventListener("message", (e) => {
+    if (!/^https:\/\/nabil-ai-tutor-preview\.onrender\.com$|^http:\/\/localhost(:\d+)?$/.test(e.origin)) return;
+    if (e.data && e.data.nabil === "context") { screenCtx = {title: String(e.data.title || "").slice(0, 200), grade: Number(e.data.grade) || 0, text: String(e.data.text || "").slice(0, 2600)}; sendScreen(); }
+  });
   let lastLocal = 0, simLevel = null, room = null, analyser = null, actx = null, raf = 0, remoteSpeaking = false, localSpeaking = false, lastHeard = 0;
 
   function setState(s) {
@@ -124,6 +136,8 @@
       await room.connect(c.url, c.token);
       await room.localParticipant.setMicrophoneEnabled(true);
       setState("listening"); hint.textContent = "احكي بصوت واضح، ونبيل بيجاوبك.";
+      sendScreen(); if (EMBED && window.parent !== window) window.parent.postMessage({nabil: "need-context"}, "*");
+      if (EMBED) hint.textContent = "نبيل شايف شو عالشاشة. اسأله عنه بصوتك.";
       if (!raf) loop();
     } catch (e) {
       if (room) { room.disconnect(); room = null; }
