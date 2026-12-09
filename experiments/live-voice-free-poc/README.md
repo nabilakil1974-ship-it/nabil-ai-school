@@ -10,7 +10,7 @@ This experiment is isolated from every production NABIL service. It uses LiveKit
 - Manual-only GitHub Actions workflow to create or deploy the LiveKit agent on this branch. It never runs on push.
 
 ## Selected models
-- STT: assemblyai/assemblyai-stt-3-7-realtime-agent, language multi.
+- STT: assemblyai/assemblyai-stt-3-7-realtime-agent with automatic language detection and code-switching (Arabic/French/English).
 - LLM: google/gemma-4-31b-it.
 - TTS: xai/tts-1, voice ara, language auto. Arabic is supported, but the exact Lebanese accent must be judged in the phone test; this is not a clone of the teacher's voice.
 The existing NABIL lesson memory and solver are not connected yet.
