@@ -13,7 +13,7 @@ server = AgentServer()
 @server.rtc_session(agent_name="nabil-live-voice")
 async def nabil_live_voice(ctx: agents.JobContext):
     session = AgentSession(
-        stt=inference.STT(model="assemblyai/assemblyai-stt-3-7-realtime-agent", language="multi"),
+        stt=inference.STT(model="assemblyai/assemblyai-stt-3-7-realtime-agent"),
         llm=inference.LLM(model="google/gemma-4-31b-it"),
         tts=inference.TTS(model="xai/tts-1", voice="ara", language="auto"),
         turn_handling=TurnHandlingOptions(turn_detection=inference.TurnDetector()),
