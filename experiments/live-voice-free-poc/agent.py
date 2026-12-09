@@ -13,6 +13,7 @@ NABIL_BASE = os.environ.get(
 ).rstrip("/")
 NABIL_API = NABIL_BASE + "/api/ask"
 NABIL_BRAIN = NABIL_BASE + "/api/voice/ask"
+NABIL_LIBRARY = NABIL_BASE + "/api/voice/library"
 
 
 class NabilTeacher(Agent):
@@ -61,19 +62,53 @@ class NabilTeacher(Agent):
             self.grade = grade
         payload = {"q": question[:1200], "grade": grade or self.grade, "voice": True}
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=40)) as http:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as http:
                 async with http.post(NABIL_API, json=payload) as response:
                     data = await response.json(content_type=None)
         except Exception:
-            return "تعذّر الوصول إلى منصة نبيل الآن. اعتذر واقترح المحاولة بعد قليل."
+            return "تعذّر الوصول إلى منصة نبيل الآن. جرّب open_nabil_library للدروس والامتحانات."
         if not data.get("ok"):
-            return "لم تُرجع المنصة جواباً موثقاً عن هذا السؤال."
+            return "لم تُرجع المنصة جواباً (" + str(data.get("error", ""))[:120] + "). جرّب open_nabil_library."
         sources = ", ".join(
             item.get("title", "") for item in (data.get("sources") or [])[:2]
             if item.get("title")
         )
         answer = str(data.get("answer", ""))[:3000]
         return answer + (("\nالمصدر: " + sources) if sources else "")
+
+    @function_tool()
+    async def open_nabil_library(self, context: RunContext, kind: str, subject: str = "", grade: int = 0, branch: str = "",
+                                 model: int = 0, year: int = 0, session: int = 0, title: str = "", number: int = 0) -> str:
+        """Open a specific document of the NABIL platform and read it: a model exam or a solved official session
+        (kind="exam": subject, grade 9 or 12, branch LS/GS/SE/LH, model number or official year and session),
+        or a lesson with its explanation and numbered questions and solutions (kind="lesson": grade, lesson title, question number).
+        Use it when the student asks for a precise exam, session, lesson or question number.
+
+        Args:
+            kind: "exam" or "lesson".
+            subject: math, physics, chemistry or life sciences (Arabic or English).
+            grade: school grade, 1-12.
+            branch: for grade 12: LS, GS, SE or LH.
+            model: model exam number (1-5).
+            year: year of an official session, e.g. 2024.
+            session: 1 for the ordinary session, 2 for the second.
+            title: lesson title, e.g. "Angles and lines" or "الزوايا والمستقيمات".
+            number: question number inside the lesson.
+        """
+        payload = {"kind": kind, "subject": subject, "grade": grade or self.grade, "branch": branch, "model": model,
+                   "year": year, "session": session, "title": title, "number": number}
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as http:
+                async with http.post(NABIL_LIBRARY, json=payload) as response:
+                    data = await response.json(content_type=None)
+        except Exception as e:
+            return "تعذّر فتح مكتبة المنصة الآن (" + type(e).__name__ + ")."
+        if not data.get("ok"):
+            return "ما لقيت هالمستند. المتوفر: " + ", ".join(map(str, (data.get("available") or [])[:40]))
+        head = (data.get("title") or data.get("id") or "") + "\n"
+        if data.get("question"):
+            return head + "السؤال المطلوب: " + data["question"] + "\n\n" + data.get("text", "")[:4000]
+        return head + data.get("text", "")[:8000]
 
 
 server = AgentServer()
