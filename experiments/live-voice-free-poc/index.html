@@ -71,6 +71,7 @@
   }
   window.addEventListener("message", (e) => {
     if (!/^https:\/\/nabil-ai-tutor-preview\.onrender\.com$|^http:\/\/localhost(:\d+)?$/.test(e.origin)) return;
+    if (e.data && e.data.nabil === "stop") { if (room) room.disconnect(); room = null; reset(); return; }
     if (e.data && e.data.nabil === "context") { screenCtx = {title: String(e.data.title || "").slice(0, 200), grade: Number(e.data.grade) || 0, text: String(e.data.text || "").slice(0, 2600)}; sendScreen(); }
   });
   let lastLocal = 0, simLevel = null, room = null, analyser = null, actx = null, raf = 0, remoteSpeaking = false, localSpeaking = false, lastHeard = 0;
