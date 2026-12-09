@@ -55,8 +55,8 @@ jobs:
 
       - name: Create LiveKit agent
         if: inputs.operation == 'create'
-        run: lk agent create --region eu-west
-
+        
+        run: lk agent create --region eu-central
       - name: Deploy LiveKit agent update
         if: inputs.operation == 'deploy'
         run: lk agent deploy
