@@ -133,6 +133,8 @@
         localSpeaking = speakers.some((p) => p.isLocal);
         remoteSpeaking = speakers.some((p) => !p.isLocal);
       });
+      // Nabil's agent joins a moment after us: data sent before that is lost, so send again when he arrives.
+      room.on(RoomEvent.ParticipantConnected, () => { sendScreen(); setTimeout(sendScreen, 1500); });
       room.on(RoomEvent.Disconnected, () => { room = null; reset("انتهت المحادثة. فيك تبلّش وحدة جديدة."); });
       await room.connect(c.url, c.token);
       await room.localParticipant.setMicrophoneEnabled(true);
@@ -140,6 +142,7 @@
       sendScreen(); if (EMBED && window.parent !== window) window.parent.postMessage({nabil: "need-context"}, "*");
       if (EMBED) hint.textContent = "نبيل شايف شو عالشاشة. اسأله عنه بصوتك.";
       if (!raf) loop();
+      clearInterval(window.__ctxTimer); window.__ctxTimer = setInterval(sendScreen, 5000);
     } catch (e) {
       if (room) { room.disconnect(); room = null; }
       reset(e.message || "ما قدرنا نتّصل.");
