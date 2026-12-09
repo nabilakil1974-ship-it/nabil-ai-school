@@ -1,6 +1,7 @@
 """Secure token service and explicit NABIL agent dispatch."""
 import os
 import secrets
+from datetime import timedelta
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from livekit import api
@@ -29,7 +30,7 @@ async def create_token(body: TokenRequest):
         api.AccessToken(api_key, api_secret)
         .with_identity(identity)
         .with_name("NABIL Student")
-        .with_ttl(10 * 60)
+        .with_ttl(timedelta(minutes=10))
         .with_grants(api.VideoGrants(room_join=True, room=body.room, can_publish=True, can_subscribe=True, can_publish_data=True))
         .with_room_config(room_config)
     )
