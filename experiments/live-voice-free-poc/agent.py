@@ -1,11 +1,12 @@
 """NABIL live voice agent connected to the NABIL platform brain and solved-exam library."""
+import asyncio
 import json
 import os
 import aiohttp
 
 from livekit import agents
 from livekit.agents import (
-    Agent, AgentServer, ChatContext, ChatMessage, AgentSession, RunContext, TurnHandlingOptions,
+    Agent, AgentServer, ChatContext, ChatMessage, AgentSession, RunContext,
     function_tool, inference,
 )
 
@@ -191,23 +192,35 @@ server = AgentServer()
 @server.rtc_session(agent_name="nabil-live-voice")
 async def nabil_live_voice(ctx: agents.JobContext):
     session = AgentSession(
-        stt=inference.STT(model="assemblyai/assemblyai-stt-3-7-realtime-agent"),
         llm=inference.LLM(model="google/gemma-4-31b-it"),
         tts=inference.TTS(model="xai/tts-1", voice="rex", language="auto"),
-        turn_handling=TurnHandlingOptions(turn_detection=inference.TurnDetector()),
     )
     teacher = NabilTeacher()
     teacher.session_id = ctx.room.name
 
-    def on_data(packet):
-        # the NABIL page sends what is on the pupil's screen (topic "nabil-context")
+    async def handle_browser_text(question: str):
+        question = question.strip()
+        if not question:
+            return
         try:
-            if getattr(packet, "topic", "") == "nabil-context":
-                d = json.loads(bytes(packet.data).decode("utf-8"))
+            await session.generate_reply(user_input=question)
+        except Exception:
+            # Keep the live session and all teacher tools available after a failed turn.
+            pass
+
+    def on_data(packet):
+        # Preserve screen/board context and accept speech recognized by the browser.
+        try:
+            topic = getattr(packet, "topic", "")
+            raw = bytes(packet.data).decode("utf-8").strip()
+            if topic == "nabil-context":
+                d = json.loads(raw)
                 teacher.screen = (str(d.get("title", "")) + " — " + str(d.get("text", "")))[:3000]
                 g = int(d.get("grade") or 0)
                 if g:
                     teacher.grade = g
+            elif topic == "nabil-user-text":
+                asyncio.create_task(handle_browser_text(raw))
         except Exception:
             pass
 
