@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import AsyncIterator
+from typing import AsyncIterator, List
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
@@ -21,9 +21,15 @@ app = FastAPI(title="NABIL Gemini Direct Voice")
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 
+class Turn(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    text: str = Field(min_length=1, max_length=5000)
+
+
 class MessageRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2500)
     language: str = Field(default="ar", max_length=12)
+    history: List[Turn] = Field(default_factory=list, max_length=8)
 
 
 SYSTEM_INSTRUCTIONS = """
@@ -55,12 +61,19 @@ async def chat_stream(payload: MessageRequest):
         raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
 
     client = genai.Client(api_key=API_KEY)
+    contents = []
+    for turn in payload.history[-8:]:
+        contents.append(types.Content(
+            role="user" if turn.role == "user" else "model",
+            parts=[types.Part(text=turn.text)],
+        ))
+    contents.append(types.Content(role="user", parts=[types.Part(text=payload.message.strip())]))
 
     async def generate() -> AsyncIterator[str]:
         try:
             stream = await client.aio.models.generate_content_stream(
                 model=MODEL,
-                contents=payload.message.strip(),
+                contents=contents,
                 config=types.GenerateContentConfig(
                     system_instruction=SYSTEM_INSTRUCTIONS,
                     temperature=0.45,
@@ -78,7 +91,6 @@ async def chat_stream(payload: MessageRequest):
             else:
                 yield ndjson({"type": "done"})
         except Exception as exc:
-            # Do not expose credentials, prompts, or raw provider request data.
             yield ndjson({"type": "error", "message": f"تعذّر الاتصال بـ Gemini ({type(exc).__name__})."})
 
     return StreamingResponse(
