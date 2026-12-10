@@ -92,7 +92,7 @@ class NabilTeacher(Agent):
         or a lesson with its explanation and numbered questions and solutions (kind="lesson": grade, lesson title, question number).
         Use it when the student asks for a precise exam, session, lesson or question number.
         "دورة 2017 رقم 1" / "الدورة العادية 2017" means kind="exam", year=2017, session=1 ("استثنائية" or "رقم 2" = session 2).
-        Before calling it for an official session say one short sentence like "لحظة، عم افتح الدورة" (it can take up to a minute).
+        Before calling it for an official session say one short sentence like "لحظة، عم افتح الدورة" (it can take up to two minutes when the paper is searched on crdp.org).
         Never answer that the platform has no access or that the student must send the paper before calling this tool.
         Call it immediately, even if subject or branch is missing: if several sessions match, it returns the options to ask about.
         When it returns the exam text, solve the requested question yourself step by step; never ask the student to send it.
@@ -111,7 +111,7 @@ class NabilTeacher(Agent):
         payload = {"kind": kind, "subject": subject, "grade": grade or self.grade, "branch": branch, "model": model,
                    "year": year, "session": session, "title": title, "number": number}
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=80)) as http:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as http:
                 async with http.post(NABIL_LIBRARY, json=payload) as response:
                     data = await response.json(content_type=None)
         except Exception as e:
