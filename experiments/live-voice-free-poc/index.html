@@ -122,7 +122,7 @@
     hint.textContent = "لحظة…";
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)(); await actx.resume();
-      const r = await fetch(TOKEN_ENDPOINT, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({room: "nabil-live-" + crypto.randomUUID().slice(0, 12)})});
+      const r = await fetch(TOKEN_ENDPOINT, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({room: "nabil-live-" + ((new URLSearchParams(location.search).get("sid") || "").replace(/[^a-z0-9]/g, "").slice(0, 20) || "x") + "-" + crypto.randomUUID().replace(/-/g, "").slice(0, 8)})});
       if (!r.ok) throw new Error("ما قدرنا نتّصل هلّق. جرّب بعد شوي.");
       const c = await r.json();
       room = new Room({adaptiveStream: true, dynacast: true});
