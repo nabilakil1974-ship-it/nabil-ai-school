@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#101827">
-  <title>تجربة الصوت المباشر — الأستاذ نبيل</title>
+  <title>نبيل — اختبار تحويل الصوت إلى نص</title>
   <style>
     :root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
     *{box-sizing:border-box}
@@ -17,72 +17,154 @@
     @keyframes pulse{50%{box-shadow:0 0 0 24px #347ee511,0 0 75px #347ee599;transform:scale(1.03)}}
     button{width:100%;border:0;border-radius:14px;padding:16px;font-size:17px;font-weight:700;background:#347ee5;color:white;margin-top:12px}
     button:disabled{opacity:.45}button.stop{background:#394b63}
-    #status{margin:16px 0 8px;font-weight:650}#transcript{min-height:70px;background:#0e1827;border-radius:14px;padding:14px;text-align:right;line-height:1.8;color:#dce7f7}
+    #status{margin:16px 0 8px;font-weight:650}#transcript{min-height:90px;background:#0e1827;border-radius:14px;padding:14px;text-align:right;line-height:1.8;color:#dce7f7;white-space:pre-wrap}
     .notice{font-size:12px;color:#9aabc3;line-height:1.8;margin-top:18px}
   </style>
 </head>
 <body>
 <main>
   <section class="panel">
-    <div style="font-size:13px;color:#86b8ff">NABIL AI · اختبار مستقل</div>
+    <div style="font-size:13px;color:#86b8ff">NABIL AI · تجربة مستقلة</div>
     <h1>الأستاذ نبيل</h1>
-    <div class="sub">محادثة صوتية مباشرة — Live Voice</div>
+    <div class="sub">الميكروفون يحوّل كلامك إلى نص، وعقل نبيل يجيب، والهاتف ينطق الجواب.</div>
     <div id="orb" class="orb"><span>🎙️</span></div>
     <div id="status">جاهز لبدء الاختبار</div>
-    <div id="transcript">بعد الاتصال، تحدث مع الأستاذ نبيل بالعربية.</div>
-    <button id="start">ابدأ المحادثة المباشرة</button>
+    <div id="transcript">اضغط ابدأ، واسمح باستخدام الميكروفون، ثم تحدث.</div>
+    <button id="start">ابدأ المحادثة</button>
     <button id="stop" class="stop" disabled>إنهاء المحادثة</button>
-    <div class="notice">هذه نسخة اختبار منفصلة. المحادثة الصوتية لا تبدأ قبل ربط مشروع LiveKit ونشر وكيل الصوت. لا تضع أي مفاتيح في هذه الصفحة. لا تتصل هذه النسخة بذاكرة NABIL أو محركاته التعليمية بعد.</div>
+    <div class="notice">نسخة اختبار منفصلة. LiveKit للاتصال وتبادل النص فقط. تحويل الكلام والنطق يتمان من المتصفح/الهاتف. الإجابات تأتي من عقل منصة نبيل الحالي. يتطلب متصفحاً يدعم التعرف على الكلام؛ جودة العربية واللهجة اللبنانية تختلف حسب الجهاز.</div>
   </section>
 </main>
 <script type="module">
-  import { Room, RoomEvent, Track } from "https://cdn.jsdelivr.net/npm/livekit-client@2.15.6/dist/livekit-client.esm.mjs";
+  import { Room, RoomEvent } from "https://cdn.jsdelivr.net/npm/livekit-client@2.15.6/dist/livekit-client.esm.mjs";
 
-  // Set this to the HTTPS URL of token_server.py after deployment.
   const TOKEN_ENDPOINT = "/token";
   const startButton = document.querySelector("#start");
   const stopButton = document.querySelector("#stop");
   const statusNode = document.querySelector("#status");
   const transcriptNode = document.querySelector("#transcript");
   const orb = document.querySelector("#orb");
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let room = null;
+  let recognition = null;
+  let active = false;
+  let speaking = false;
+  let restarting = false;
+  let lastFinalText = "";
 
-  function status(message, active=false) {
+  function status(message, listening=false) {
     statusNode.textContent = message;
-    orb.classList.toggle("active", active);
+    orb.classList.toggle("active", listening);
+  }
+
+  function speak(text) {
+    if (!("speechSynthesis" in window) || !text) {
+      status("وصل الجواب، لكن النطق غير مدعوم في هذا المتصفح.");
+      return;
+    }
+    speaking = true;
+    if (recognition) { try { recognition.stop(); } catch (_) {} }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "ar";
+    utterance.rate = 1;
+    utterance.onend = () => {
+      speaking = false;
+      if (active) startRecognition();
+    };
+    utterance.onerror = () => {
+      speaking = false;
+      if (active) startRecognition();
+    };
+    status("الأستاذ نبيل يجيب...", false);
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function sendRecognizedText(text) {
+    const clean = (text || "").trim();
+    if (!clean || !room || !active) return;
+    transcriptNode.textContent = "أنت: " + clean + "\n\nبانتظار جواب عقل نبيل...";
+    status("وصل السؤال إلى نبيل — جارٍ تجهيز الجواب");
+    room.localParticipant.sendText(clean, {topic:"nabil-user-text", reliable:true})
+      .catch(() => status("تعذّر إرسال السؤال. تحقق من الاتصال."));
+  }
+
+  function startRecognition() {
+    if (!active || speaking || !recognition || restarting) return;
+    restarting = true;
+    try { recognition.start(); }
+    catch (_) { restarting = false; }
+  }
+
+  function buildRecognition() {
+    if (!SpeechRecognition) return null;
+    const rec = new SpeechRecognition();
+    rec.lang = "ar-LB";
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.onstart = () => { restarting = false; status("أنا أسمعك — تحدث الآن", true); };
+    rec.onresult = (event) => {
+      let interim = "";
+      let finalText = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const phrase = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalText += phrase;
+        else interim += phrase;
+      }
+      if (interim) transcriptNode.textContent = "أنت تقول: " + interim;
+      if (finalText.trim()) {
+        lastFinalText = finalText.trim();
+        sendRecognizedText(lastFinalText);
+      }
+    };
+    rec.onerror = (event) => {
+      restarting = false;
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        status("المتصفح منع الميكروفون أو خدمة التعرف على الكلام.");
+        active = false;
+        startButton.disabled = false;
+        stopButton.disabled = true;
+      } else if (event.error !== "no-speech" && active) {
+        status("مشكلة في تحويل الصوت: " + event.error);
+      }
+    };
+    rec.onend = () => {
+      restarting = false;
+      if (active && !speaking) setTimeout(() => startRecognition(), 250);
+    };
+    return rec;
   }
 
   startButton.addEventListener("click", async () => {
     startButton.disabled = true;
     status("جارٍ الاتصال...");
     try {
+      if (!SpeechRecognition) throw new Error("هذا المتصفح لا يدعم تحويل الكلام إلى نص. جرّب Chrome على Android.");
       const roomName = "nabil-live-" + crypto.randomUUID().slice(0, 12);
       const response = await fetch(TOKEN_ENDPOINT, {
         method: "POST",
         headers: {"Content-Type":"application/json"},
         body: JSON.stringify({room: roomName})
       });
-      if (!response.ok) throw new Error("تعذر الحصول على رمز اتصال. تحقق من إعداد الخادم.");
+      if (!response.ok) throw new Error("تعذّر الحصول على رمز اتصال LiveKit.");
       const credentials = await response.json();
       room = new Room({adaptiveStream:true,dynacast:true});
-      room.on(RoomEvent.TrackSubscribed, (track) => {
-        if (track.kind === Track.Kind.Audio) {
-          const audio = track.attach();
-          audio.autoplay = true;
-          document.body.appendChild(audio);
-        }
+      room.on(RoomEvent.DataReceived, (payload, participant, kind, topic) => {
+        if (topic !== "nabil-assistant-text") return;
+        const answer = new TextDecoder().decode(payload).trim();
+        if (!answer) return;
+        transcriptNode.textContent += "\n\nالأستاذ نبيل: " + answer;
+        speak(answer);
       });
-      room.on(RoomEvent.Disconnected, () => {
-        status("انتهى الاتصال");
-        startButton.disabled = false;
-        stopButton.disabled = true;
-        orb.classList.remove("active");
-      });
+      room.on(RoomEvent.Disconnected, () => stopConversation(false));
       await room.connect(credentials.url, credentials.token);
-      await room.localParticipant.setMicrophoneEnabled(true);
-      status("متصل — تحدث الآن مع الأستاذ نبيل", true);
-      transcriptNode.textContent = "الميكروفون يعمل. اطرح سؤالك بصوت واضح.";
+      active = true;
+      recognition = buildRecognition();
       stopButton.disabled = false;
+      status("متصل — ابدأ كلامك", true);
+      transcriptNode.textContent = "تم الاتصال. تحدث الآن؛ لن نرسل صوتك إلى LiveKit، بل النص الناتج فقط.";
+      startRecognition();
     } catch (error) {
       status(error.message || "فشل الاتصال");
       startButton.disabled = false;
@@ -90,13 +172,21 @@
     }
   });
 
-  stopButton.addEventListener("click", async () => {
-    if (room) room.disconnect();
+  function stopConversation(disconnect=true) {
+    active = false;
+    speaking = false;
+    restarting = false;
+    if (recognition) { try { recognition.stop(); } catch (_) {} }
+    recognition = null;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (disconnect && room) room.disconnect();
     room = null;
     status("تم إنهاء المحادثة");
     startButton.disabled = false;
     stopButton.disabled = true;
-  });
+  }
+
+  stopButton.addEventListener("click", () => stopConversation(true));
 </script>
 </body>
 </html>
