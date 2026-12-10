@@ -1,0 +1,73 @@
+name: NABIL Browser STT Test Agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Create the separate test agent once, or deploy an update to it
+        required: true
+        type: choice
+        options:
+          - create
+          - deploy
+        default: create
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nabil-browser-stt-test-agent
+  cancel-in-progress: false
+
+jobs:
+  deploy-agent:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: experiments/live-voice-free-poc
+    env:
+      LIVEKIT_URL: ${{ secrets.LIVEKIT_URL }}
+      LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+      LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+      LIVEKIT_LEGACY_AUTH: "1"
+
+    steps:
+      - name: Checkout isolated browser-STT test branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/nabil-live-voice-browser-stt-test
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify required secrets
+        shell: bash
+        run: |
+          test -n "$LIVEKIT_URL" || (echo "Missing LIVEKIT_URL GitHub Actions secret" && exit 1)
+          test -n "$LIVEKIT_API_KEY" || (echo "Missing LIVEKIT_API_KEY GitHub Actions secret" && exit 1)
+          test -n "$LIVEKIT_API_SECRET" || (echo "Missing LIVEKIT_API_SECRET GitHub Actions secret" && exit 1)
+
+      - name: Install LiveKit CLI
+        run: |
+          curl -sSL https://get.livekit.io/cli | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Create the separate LiveKit agent
+        if: inputs.operation == 'create'
+        run: lk agent create --region eu-central
+
+      - name: Deploy an update to the separate LiveKit agent
+        if: inputs.operation == 'deploy'
+        run: lk agent deploy
+
+      - name: Save the generated test-agent configuration
+        if: inputs.operation == 'create'
+        shell: bash
+        run: |
+          cd ../..
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add experiments/live-voice-free-poc/livekit.toml
+          if ! git diff --cached --quiet; then
+            git commit -m "Create isolated browser STT LiveKit agent"
+            git push origin "HEAD:feat/nabil-live-voice-browser-stt-test"
+          fi
