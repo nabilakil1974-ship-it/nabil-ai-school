@@ -1,6 +1,7 @@
 """NABIL live voice agent connected to the NABIL platform brain and solved-exam library."""
 import asyncio
 import json
+import logging
 import os
 import aiohttp
 
