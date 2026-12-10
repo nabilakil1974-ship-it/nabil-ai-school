@@ -1,19 +1,19 @@
-# NABIL Live Voice — isolated proof of concept
+# NABIL Live Voice — isolated browser STT test
 
 This experiment is isolated from every production NABIL service. It uses LiveKit Cloud Build and LiveKit Inference, without separate Gemini, Claude, OpenAI, or DeepSeek API keys.
 
 ## Implemented in this branch
 - Android-friendly HTTPS page served by Render.
 - Short-lived student token minted server-side; the API secret never reaches the browser.
-- The token explicitly dispatches the nabil-live-voice agent when the room is created.
-- Python LiveKit agent: multilingual Arabic/French/English speech recognition, Gemma 4 31B responses, Arabic-capable speech synthesis.
+- The token explicitly dispatches the separate `nabil-live-voice-browser-stt-test` agent when the room is created.
+- Separate LiveKit agent name: `nabil-live-voice-browser-stt-test`; it does not update the original agent.\n- Browser SpeechRecognition converts Arabic speech to text; the agent forwards text to the NABIL platform API; browser SpeechSynthesis reads the answer aloud.\n- The test agent does not initialize LiveKit Inference STT, LLM, or TTS.
 - Manual-only GitHub Actions workflow to create or deploy the LiveKit agent on this branch. It never runs on push.
 
-## Selected models
-- STT: assemblyai/assemblyai-stt-3-7-realtime-agent with automatic language detection and code-switching (Arabic/French/English).
-- LLM: google/gemma-4-31b-it.
-- TTS: xai/tts-1, voice ara, language auto. Arabic is supported, but the exact Lebanese accent must be judged in the phone test; this is not a clone of the teacher's voice.
-The existing NABIL lesson memory and solver are not connected yet.
+## Audio path
+- Input: browser Web Speech API (SpeechRecognition, Arabic locale).
+- Reasoning: NABIL platform endpoints (/api/ask, with /api/voice/ask fallback).
+- Output: browser speechSynthesis using an available Arabic device voice. The exact voice depends on Android/Chrome and is not a clone of the teacher's voice.
+- LiveKit carries reliable text data packets only; this test does not consume LiveKit Inference STT/LLM/TTS credits.
 
 ## Free plan limits
 LiveKit Build currently lists 1,000 agent session minutes/month, 5 concurrent agent sessions, and $2.50 of inference credits (about 50 minutes depending on models). This is suitable for a controlled trial, not unlimited free operation or 500 concurrent voice agents. Check https://livekit.com/pricing before use because quotas can change.
@@ -33,8 +33,8 @@ LiveKit Build currently lists 1,000 agent session minutes/month, 5 concurrent ag
 
 ### C. Create the hosted agent
 1. Open https://github.com/nabilakil1974-ship-it/nabil-ai-school/actions
-2. Select NABIL Live Voice Agent, then Run workflow.
-3. Confirm branch feat/nabil-live-voice-free-poc.
+2. Select NABIL Browser STT Test Agent, then Run workflow.
+3. Confirm branch feat/nabil-live-voice-browser-stt-test.
 4. Choose operation create and run it. Wait for completion. This creates the LiveKit agent and commits its livekit.toml to this experiment branch.
 5. Do not run create again. For future code updates, choose deploy.
 6. If it fails, share the error text only — never the secrets.
@@ -52,7 +52,7 @@ Save changes and wait for Render to deploy. The page and token endpoint share on
 3. Ask: مين أنت؟
 4. Then ask: اشرح لي مساحة المعين.
 5. Interrupt the reply with a follow-up and confirm the agent stops and listens.
-6. Check LiveKit session and inference usage after the test.
+6. Check LiveKit session events after the test; there should be no LiveKit Inference STT/LLM/TTS quota errors.
 
 ## Acceptance checks
 - Render /health returns configured: true.
