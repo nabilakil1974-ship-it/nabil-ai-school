@@ -1,7 +1,23 @@
-import asyncio
 import json
+import sys
+import types as pytypes
 import unittest
 from unittest.mock import patch
+
+# The tests mock Gemini calls; allow running without installing the provider SDK.
+try:
+    from google import genai  # noqa: F401
+except ImportError:
+    google_pkg = sys.modules.setdefault("google", pytypes.ModuleType("google"))
+    google_pkg.__path__ = []
+    genai_module = pytypes.ModuleType("google.genai")
+    genai_module.Client = lambda **kwargs: None
+    types_module = pytypes.ModuleType("google.genai.types")
+    types_module.GenerateContentConfig = lambda **kwargs: kwargs
+    genai_module.types = types_module
+    sys.modules["google.genai"] = genai_module
+    sys.modules["google.genai.types"] = types_module
+    google_pkg.genai = genai_module
 
 import main
 
@@ -21,7 +37,7 @@ class FakeModels:
 
 class FakeClient:
     def __init__(self, **kwargs):
-        self.aio = type("Aio", (), {"models": FakeModels()})()
+        self.aio = pytypes.SimpleNamespace(models=FakeModels())
 
 
 class GeminiStreamTests(unittest.IsolatedAsyncioTestCase):
@@ -31,7 +47,6 @@ class GeminiStreamTests(unittest.IsolatedAsyncioTestCase):
             events = []
             async for line in response.body_iterator:
                 events.append(json.loads(line))
-
         self.assertEqual(events, [
             {"type": "delta", "text": "مرحباً"},
             {"type": "delta", "text": " بك"},
