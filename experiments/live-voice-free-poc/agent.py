@@ -14,6 +14,7 @@ NABIL_BASE = os.environ.get(
 NABIL_API = NABIL_BASE + "/api/ask"
 NABIL_BRAIN = NABIL_BASE + "/api/voice/ask"
 NABIL_LIBRARY = NABIL_BASE + "/api/voice/library"
+NABIL_SCREEN = NABIL_BASE + "/api/voice/screen"
 
 
 class NabilTeacher(Agent):
@@ -43,8 +44,25 @@ class NabilTeacher(Agent):
         self.screen = ""  # what the pupil sees now on the NABIL page (lesson, exam, board step)
 
     async def on_user_turn_completed(self, turn_ctx: ChatContext, new_message: ChatMessage) -> None:
+        # Latest screen from the platform (the page posts it there for this room); the data channel is a backup.
+        key = "-".join(self.session_id.split("-")[:3])
+        if key.startswith("nabil-live-"):
+            try:
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3)) as http:
+                    async with http.get(NABIL_SCREEN, params={"room": key}) as response:
+                        d = await response.json(content_type=None)
+                if d.get("ok"):
+                    self.screen = (str(d.get("title", "")) + " — " + str(d.get("text", "")))[:3000]
+                    if d.get("grade"):
+                        self.grade = int(d["grade"])
+            except Exception:
+                pass
         if self.screen:
-            turn_ctx.add_message(role="system", content="(سياق: هذا ما يراه الطالب الآن على شاشة منصة نبيل ولوح الشرح، وسؤاله عنه غالباً: " + self.screen[:2500] + ")")
+            note = "\n\n[ما على شاشة الطالب الآن في منصة نبيل (اللوح والصفحة) — استعمله للإجابة ولا تقل إنك لا ترى اللوح: " + self.screen[:1800] + "]"
+            try:
+                new_message.content.append(note)
+            except Exception:
+                turn_ctx.add_message(role="system", content=note)
 
     @function_tool()
     async def ask_nabil_brain(self, context: RunContext, question: str) -> str:
