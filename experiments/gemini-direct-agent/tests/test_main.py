@@ -70,7 +70,7 @@ class GeminiStreamTests(unittest.IsolatedAsyncioTestCase):
 
     def test_ndjson_is_utf8_json_line(self):
         line = main.ndjson({"type": "delta", "text": "أهلاً"})
-        self.assertTrue(line.endswith("\\n"))
+        self.assertTrue(line.endswith("\n"))
         self.assertEqual(json.loads(line), {"type": "delta", "text": "أهلاً"})
 
 
