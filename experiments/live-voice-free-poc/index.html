@@ -49,6 +49,7 @@
   let recognition = null;
   let active = false;
   let speaking = false;
+  let waitingForAnswer = false;
   let restarting = false;
   let lastFinalText = "";
 
@@ -90,7 +91,7 @@
   }
 
   function startRecognition() {
-    if (!active || speaking || !recognition || restarting) return;
+    if (!active || speaking || waitingForAnswer || !recognition || restarting) return;
     restarting = true;
     try { recognition.start(); }
     catch (_) { restarting = false; }
@@ -131,7 +132,7 @@
     };
     rec.onend = () => {
       restarting = false;
-      if (active && !speaking) setTimeout(() => startRecognition(), 250);
+      if (active && !speaking && !waitingForAnswer) setTimeout(() => startRecognition(), 250);
     };
     return rec;
   }
