@@ -1,5 +1,4 @@
 [project]
   subdomain = "nabil-live-voice-0p23l3pe"
 
-[agent]
-  id = "CA_aesPHrYcxjad"
+# Intentionally no [agent].id: create a new isolated agent for this branch.
