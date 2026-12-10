@@ -15,7 +15,7 @@ from google import genai
 from google.genai import types
 
 ROOT = Path(__file__).resolve().parent
-MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 logger = logging.getLogger("nabil.gemini")
 
