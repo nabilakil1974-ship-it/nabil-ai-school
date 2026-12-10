@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 from typing import AsyncIterator, List
@@ -16,6 +17,7 @@ from google.genai import types
 ROOT = Path(__file__).resolve().parent
 MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+logger = logging.getLogger("nabil.gemini")
 
 app = FastAPI(title="NABIL Gemini Direct Voice")
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
@@ -91,6 +93,9 @@ async def chat_stream(payload: MessageRequest):
             else:
                 yield ndjson({"type": "done"})
         except Exception as exc:
+            # Keep the browser message generic; record a redacted provider diagnostic on Render.
+            detail = str(exc).replace(API_KEY, "[REDACTED]") if API_KEY else str(exc)
+            logger.error("Gemini request failed (%s): %s", type(exc).__name__, detail[:2000])
             yield ndjson({"type": "error", "message": f"تعذّر الاتصال بـ Gemini ({type(exc).__name__})."})
 
     return StreamingResponse(
