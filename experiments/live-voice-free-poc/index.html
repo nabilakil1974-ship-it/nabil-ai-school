@@ -53,10 +53,10 @@
   <div id="hint">اكبس «ابدأ المحادثة»، واسمح باستعمال الميكروفون.</div>
   <button id="start">🎙️ ابدأ المحادثة</button>
   <button id="stop">إنهاء المحادثة</button>
-  <div class="notice">المحادثة الصوتية عبر LiveKit. كلام الطالب يتحوّل إلى نص داخل المتصفح، وصوت الأستاذ نبيل يبقى عبر LiveKit.</div>
+  <div class="notice">المحادثة عبر LiveKit لنقل النص؛ المتصفح يحوّل صوتك إلى نص وينطق جواب نبيل بصوت الجهاز.</div>
 </main>
 <script type="module">
-  import { Room, RoomEvent, Track } from "https://cdn.jsdelivr.net/npm/livekit-client@2.15.6/dist/livekit-client.esm.mjs";
+  import { Room, RoomEvent } from "https://cdn.jsdelivr.net/npm/livekit-client@2.15.6/dist/livekit-client.esm.mjs";
 
   const TOKEN_ENDPOINT = "/token";
   const $ = (s) => document.querySelector(s);
@@ -76,7 +76,7 @@
   });
   let lastLocal = 0, simLevel = null, room = null, analyser = null, actx = null, raf = 0, remoteSpeaking = false, localSpeaking = false, lastHeard = 0;
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let recognition = null, recognitionStarting = false, waitingForReply = false, sawAgentAudio = false;
+  let recognition = null, recognitionStarting = false, waitingForReply = false;
   function stopRecognition() {
     if (recognition) { try { recognition.stop(); } catch (e) {} }
   }
@@ -105,10 +105,9 @@
       const question = finalText.trim();
       if (question && room) {
         waitingForReply = true;
-        sawAgentAudio = false;
         stopRecognition();
         hint.textContent = "وصل سؤالك لنبيل…";
-        room.localParticipant.sendText(question, {topic: "nabil-user-text", reliable: true})
+        room.localParticipant.publishData(new TextEncoder().encode(question), {topic: "nabil-user-text", reliable: true})
           .catch(() => { waitingForReply = false; hint.textContent = "تعذّر إرسال السؤال. جرّب مرة ثانية."; startRecognition(); });
       }
     };
@@ -160,7 +159,7 @@
   function reset(msg) {
     document.body.classList.remove("live");
     cancelAnimationFrame(raf); raf = 0; analyser = null; remoteSpeaking = localSpeaking = false;
-    stopRecognition(); recognition = null; recognitionStarting = false; waitingForReply = false; sawAgentAudio = false;
+    stopRecognition(); recognition = null; recognitionStarting = false; waitingForReply = false; remoteSpeaking = false; if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     document.querySelectorAll("audio.nabil").forEach((a) => a.remove());
     mouth.style.height = "1.6%"; setState("idle"); $("#start").disabled = false;
     hint.textContent = msg || "اكبس «ابدأ المحادثة»، واسمح باستعمال الميكروفون.";
@@ -175,21 +174,35 @@
       if (!r.ok) throw new Error("ما قدرنا نتّصل هلّق. جرّب بعد شوي.");
       const c = await r.json();
       room = new Room({adaptiveStream: true, dynacast: true});
-      room.on(RoomEvent.TrackSubscribed, (track) => {
-        if (track.kind === Track.Kind.Audio) { const a = track.attach(); a.autoplay = true; a.className = "nabil"; document.body.appendChild(a); attachLevel(track); }
-      });
-      room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
-        localSpeaking = false; // Student speech is recognized in the browser, not published as a LiveKit audio track.
-        remoteSpeaking = speakers.some((p) => !p.isLocal);
-        if (remoteSpeaking) {
-          if (waitingForReply) sawAgentAudio = true;
-          stopRecognition();
-        } else {
-          if (waitingForReply && sawAgentAudio) waitingForReply = false;
+      room.on(RoomEvent.DataReceived, (payload, participant, kind, topic) => {
+        if (topic !== "nabil-agent-text") return;
+        const raw = new TextDecoder().decode(payload);
+        let message;
+        try { message = JSON.parse(raw); } catch (_) { message = {text: raw}; }
+        const responseText = String(message.text || "").trim();
+        if (!responseText) return;
+        hint.textContent = responseText;
+        waitingForReply = true;
+        stopRecognition();
+        if (!("speechSynthesis" in window)) {
+          waitingForReply = false;
+          hint.textContent = responseText + "\n(الرد ظاهر كتابةً؛ هذا المتصفح لا يدعم النطق.)";
           startRecognition();
+          return;
         }
+        window.speechSynthesis.cancel();
+        remoteSpeaking = true;
+        const utterance = new SpeechSynthesisUtterance(responseText);
+        utterance.lang = "ar";
+        const arabicVoice = window.speechSynthesis.getVoices().find(v => /^ar([_-]|$)/i.test(v.lang));
+        if (arabicVoice) utterance.voice = arabicVoice;
+        utterance.rate = 1;
+        utterance.onstart = () => { remoteSpeaking = true; setState("speaking"); };
+        utterance.onend = () => { remoteSpeaking = false; waitingForReply = false; setState("listening"); startRecognition(); };
+        utterance.onerror = () => { remoteSpeaking = false; waitingForReply = false; setState("listening"); startRecognition(); };
+        window.speechSynthesis.speak(utterance);
       });
-      // Nabil's agent joins a moment after us: data sent before that is lost, so send again when he arrives.
+      // The isolated browser-STT agent joins after the student; resend board context when it arrives.
       room.on(RoomEvent.ParticipantConnected, () => { sendScreen(); setTimeout(sendScreen, 1500); });
       room.on(RoomEvent.Disconnected, () => { room = null; reset("انتهت المحادثة. فيك تبلّش وحدة جديدة."); });
       await room.connect(c.url, c.token);
