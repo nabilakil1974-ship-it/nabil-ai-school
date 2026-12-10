@@ -198,18 +198,6 @@ async def nabil_live_voice(ctx: agents.JobContext):
     teacher = NabilTeacher()
     teacher.session_id = ctx.room.name
 
-    def on_data(packet):
-        # the NABIL page sends what is on the pupil's screen (topic "nabil-context")
-        try:
-            if getattr(packet, "topic", "") == "nabil-context":
-                d = json.loads(bytes(packet.data).decode("utf-8"))
-                teacher.screen = (str(d.get("title", "")) + " — " + str(d.get("text", "")))[:3000]
-                g = int(d.get("grade") or 0)
-                if g:
-                    teacher.grade = g
-        except Exception:
-            pass
-
     async def handle_browser_text(question: str):
         question = question.strip()
         if not question:
