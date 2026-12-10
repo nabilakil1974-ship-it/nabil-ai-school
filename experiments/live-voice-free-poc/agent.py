@@ -6,8 +6,8 @@ import aiohttp
 
 from livekit import agents
 from livekit.agents import (
-    Agent, AgentServer, ChatContext, ChatMessage, AgentSession, RunContext,
-    function_tool, inference,
+    Agent, AgentServer, ChatContext, ChatMessage, RunContext,
+    function_tool,
 )
 
 NABIL_BASE = os.environ.get(
@@ -186,50 +186,99 @@ class NabilTeacher(Agent):
         return (data.get("title") or "") + "\n" + (data.get("note") or "") + "\n\n" + str(data.get("text", ""))[:8000]
 
 
+
+# This isolated test agent deliberately does not create an AgentSession.
+# Therefore it never invokes LiveKit Inference STT, LLM, or TTS.
 server = AgentServer()
+logger = logging.getLogger("nabil.browser_stt_test")
+GREETING = "أنا الأستاذ نبيل عقيل، أهلاً بك. أنا الأستاذ نبيل، مساعدك التعليمي الذكي. كيف فيني ساعدك اليوم؟"
 
+def simple_greeting(question: str) -> str | None:
+    q = question.strip().lower()
+    greetings = ("مرحبا", "مرحباً", "اهلا", "أهلا", "السلام عليكم", "صباح الخير", "مسا الخير", "كيفك", "كيف حالك")
+    if any(word in q for word in greetings) and len(q) < 90:
+        return "أهلاً وسهلاً فيك! أنا بخير وجاهز ساعدك. شو حابب نتعلّم اليوم؟"
+    return None
 
-@server.rtc_session(agent_name="nabil-live-voice")
-async def nabil_live_voice(ctx: agents.JobContext):
-    session = AgentSession(
-        llm=inference.LLM(model="google/gemma-4-31b-it"),
-        tts=inference.TTS(model="xai/tts-1", voice="rex", language="auto"),
-    )
-    teacher = NabilTeacher()
-    teacher.session_id = ctx.room.name
+async def ask_nabil_platform(question: str, grade: int, screen: str, session_id: str) -> str:
+    enriched = question[:1200]
+    if screen:
+        enriched += "\n\nسياق الصفحة واللوح الذي يراه الطالب:\n" + screen[:2600]
+    payload = {"q": enriched, "grade": grade, "voice": True, "session": session_id}
+    timeout = aiohttp.ClientTimeout(total=75)
+    async with aiohttp.ClientSession(timeout=timeout) as http:
+        async with http.post(NABIL_API, json=payload) as response:
+            data = await response.json(content_type=None)
+            if response.status < 400 and data.get("ok") and data.get("answer"):
+                return str(data["answer"])[:5000]
+            first_error = str(data.get("error") or data.get("detail") or response.status)
+        async with http.post(NABIL_BRAIN, json={"q": enriched[:1500], "session": session_id}) as response:
+            data = await response.json(content_type=None)
+            if response.status < 400 and data.get("ok") and data.get("answer"):
+                return str(data["answer"])[:5000]
+            second_error = str(data.get("error") or data.get("detail") or response.status)
+    logger.error("NABIL API returned no answer; platform=%s brain=%s", first_error, second_error)
+    return "وصلني سؤالك، لكن عقل منصة نبيل لم يُرجع جواباً الآن. جرّب مرة ثانية بعد قليل."
 
-    async def handle_browser_text(question: str):
-        question = question.strip()
+async def publish_text(ctx: agents.JobContext, text: str) -> None:
+    await ctx.agent.publish_data(json.dumps({"text": text}, ensure_ascii=False), reliable=True, topic="nabil-agent-text")
+
+@server.rtc_session(agent_name="nabil-live-voice-browser-stt-test")
+async def nabil_browser_stt_test(ctx: agents.JobContext):
+    room_name = ctx.room.name
+    state = {"grade": 0, "screen": ""}
+    pending: set[asyncio.Task] = set()
+    response_lock = asyncio.Lock()
+    disconnected = asyncio.Event()
+
+    async def answer_question(question: str):
+        question = question.strip()[:1500]
         if not question:
             return
-        try:
-            await session.generate_reply(user_input=question)
-        except Exception:
-            # Keep the live session and all teacher tools available after a failed turn.
-            pass
+        async with response_lock:
+            try:
+                answer = simple_greeting(question) or await ask_nabil_platform(question, state["grade"], state["screen"], room_name)
+                await publish_text(ctx, answer)
+                logger.info("Browser STT question answered; chars=%d room=%s", len(answer), room_name)
+            except Exception:
+                logger.exception("Browser STT response failed; room=%s", room_name)
+                try:
+                    await publish_text(ctx, "تعذّر الوصول إلى عقل منصة نبيل الآن. جرّب مرة ثانية.")
+                except Exception:
+                    logger.exception("Could not send error response to browser")
 
     def on_data(packet):
-        # Preserve screen/board context and accept speech recognized by the browser.
         try:
-            topic = getattr(packet, "topic", "")
+            topic = getattr(packet, "topic", "") or ""
             raw = bytes(packet.data).decode("utf-8").strip()
             if topic == "nabil-context":
-                d = json.loads(raw)
-                teacher.screen = (str(d.get("title", "")) + " — " + str(d.get("text", "")))[:3000]
-                g = int(d.get("grade") or 0)
-                if g:
-                    teacher.grade = g
+                data = json.loads(raw)
+                state["screen"] = (str(data.get("title", "")) + " — " + str(data.get("text", "")))[:3000]
+                grade = int(data.get("grade") or 0)
+                if grade:
+                    state["grade"] = grade
+                logger.info("Received NABIL screen context; room=%s", room_name)
             elif topic == "nabil-user-text":
-                asyncio.create_task(handle_browser_text(raw))
+                logger.info("Received browser transcript; chars=%d room=%s", len(raw), room_name)
+                task = asyncio.create_task(answer_question(raw))
+                pending.add(task)
+                task.add_done_callback(pending.discard)
         except Exception:
-            pass
+            logger.exception("Could not process room data packet; room=%s", room_name)
 
     ctx.room.on("data_received", on_data)
-    await session.start(room=ctx.room, agent=teacher)
-    await session.generate_reply(
-        instructions="عرّف عن نفسك بالاسم الكامل وابدأ بالتحية الافتتاحية المحددة، ثم اسأل الطالب عن صفّه وما يريد تعلمه."
-    )
-
+    ctx.room.on("disconnected", lambda *_: disconnected.set())
+    await ctx.connect()
+    logger.info("Browser STT test agent connected; room=%s", room_name)
+    await publish_text(ctx, GREETING)
+    try:
+        await disconnected.wait()
+    finally:
+        for task in list(pending):
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        logger.info("Browser STT test agent disconnected; room=%s", room_name)
 
 if __name__ == "__main__":
     agents.cli.run_app(server)
