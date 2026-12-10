@@ -6,7 +6,7 @@ import aiohttp
 
 from livekit import agents
 from livekit.agents import (
-    Agent, AgentServer, ChatContext, ChatMessage, AgentSession, RunContext, TurnHandlingOptions,
+    Agent, AgentServer, ChatContext, ChatMessage, AgentSession, RunContext,
     function_tool, inference,
 )
 
@@ -189,7 +189,7 @@ class NabilTeacher(Agent):
 server = AgentServer()
 
 
-@server.rtc_session(agent_name="nabil-live-voice-browser-stt-test")
+@server.rtc_session(agent_name="nabil-live-voice")
 async def nabil_live_voice(ctx: agents.JobContext):
     session = AgentSession(
         llm=inference.LLM(model="google/gemma-4-31b-it"),
@@ -209,7 +209,7 @@ async def nabil_live_voice(ctx: agents.JobContext):
             pass
 
     def on_data(packet):
-        # Preserve the original screen/board context channel; accept browser-recognized student text.
+        # Preserve screen/board context and accept speech recognized by the browser.
         try:
             topic = getattr(packet, "topic", "")
             raw = bytes(packet.data).decode("utf-8").strip()
