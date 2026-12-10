@@ -1,4 +1,5 @@
 """NABIL live voice agent connected to the NABIL platform brain and solved-exam library."""
+import json
 import os
 import aiohttp
 
@@ -15,6 +16,7 @@ NABIL_API = NABIL_BASE + "/api/ask"
 NABIL_BRAIN = NABIL_BASE + "/api/voice/ask"
 NABIL_LIBRARY = NABIL_BASE + "/api/voice/library"
 NABIL_SCREEN = NABIL_BASE + "/api/voice/screen"
+NABIL_BOOK = NABIL_BASE + "/api/voice/book"
 
 
 class NabilTeacher(Agent):
@@ -35,7 +37,9 @@ class NabilTeacher(Agent):
             "نظام الموظفين (112)، واجبات المدير والمعلمين والتلاميذ، الدوام والغياب، الرواتب والتعويضات، "
             "أنظمة الامتحانات، المنصة، وشرح الدروس؛ وopen_nabil_library فوراً لأي دورة رسمية (مثل «دورة 2017 رقم 1»: year=2017, session=1) "
             "أو نموذج امتحان أو سؤال برقمه من درس، ثم حلّ السؤال المطلوب بنفسك خطوة خطوة؛ لا تطلب من الطالب أن يرسل الورقة قبل أن تجرّب هذه الأداة؛ "
-            "وask_nabil_platform لأي تمرين آخر. إذا لم تكفِ أداة فجرّب الأخرى. اذكر المرجع ورقم المادة أو اسم الدرس "
+            "وopen_school_book فوراً عندما يذكر الطالب كتابه المدرسي أو صفحة أو تمريناً من الكتاب (مثل «تمرين 3 صفحة 45 بكتاب الفيزياء» أو «درس الدارات بكتاب العلوم»)؛ "
+            "إذا أعادت الأداة سؤالاً (أي صف، أي لغة للكتاب، أي فرع) فاسأل الطالب ثم استدعها من جديد، وبعد أن تصلك الصفحة حلّ التمرين أو اشرحه بنفسك خطوة خطوة وقل إنه من كتابه صفحة كذا؛ "
+            "وask_nabil_platform لأي تمرين آخر.إذا لم تكفِ أداة فجرّب الأخرى. اذكر المرجع ورقم المادة أو اسم الدرس "
             "عندما يتوفر. اشرح الطريقة خطوة خطوة، ولا تخترع. إذا لم تجد الأداة جواباً فقل ذلك بصراحة. "
             "في الرياضيات والعلوم اشرح المعطيات والطريقة وسبب اختيارها والحل والأخطاء الشائعة."
         ))
@@ -144,6 +148,41 @@ class NabilTeacher(Agent):
         if data.get("question"):
             return head + "السؤال المطلوب: " + data["question"] + "\n\n" + data.get("text", "")[:4000]
         return head + data.get("text", "")[:8000]
+
+    @function_tool()
+    async def open_school_book(self, context: RunContext, subject: str, grade: int = 0, page: int = 0, exercise: int = 0,
+                               lesson: str = "", language: str = "", branch: str = "", guide: bool = False) -> str:
+        """Open the pupil's official Lebanese school textbook (CRDP books on Ustaz Nabil's Google Drive, every subject,
+        grades 1-12, English, French and Arabic editions) and read a page, an exercise on that page, or the start of a lesson.
+        Use it whenever the pupil mentions his book: "تمرين 3 صفحة 45", "exercise 5 page 120 physics", "درس الدارات الكهربائية".
+        Before calling it say one short sentence like "لحظة، عم افتح كتابك" (reading a scanned page can take up to a minute).
+        If it answers with a question (grade, English or French book, branch), ask the pupil and call it again.
+        When it returns the page text, solve or explain the requested exercise yourself step by step and say it is from his book, page N.
+
+        Args:
+            subject: math, physics, chemistry, biology/life sciences, science, or any other subject (Arabic, English or French).
+            grade: school grade 1-12 (secondary 1/2/3 = 10/11/12).
+            page: the printed page number in the book.
+            exercise: the exercise or question number on that page (0 = whole page).
+            lesson: lesson or chapter title when the pupil gives no page.
+            language: "en", "fr" or "ar" - the language of the pupil's book.
+            branch: for grades 11-12: GS, LS, SE or LH.
+            guide: True only for the teacher's guide (Guide du maître), which has the solutions.
+        """
+        payload = {"subject": subject, "grade": grade or self.grade, "page": page, "exercise": exercise, "lesson": lesson,
+                   "lang": language, "branch": branch, "guide": guide}
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=150)) as http:
+                async with http.post(NABIL_BOOK, json=payload) as response:
+                    data = await response.json(content_type=None)
+        except Exception as e:
+            return "تعذّر فتح مكتبة الكتب الآن (" + type(e).__name__ + "). اطلب من التلميذ يقرألك التمرين."
+        if not data.get("ok"):
+            options = "\n".join(map(str, (data.get("options") or [])[:20]))
+            return (data.get("note") or "ما قدرت افتح الكتاب.") + ("\n" + options if options else "")
+        if data.get("books"):
+            return (data.get("note") or "") + "\n" + "\n".join(map(str, data["books"][:20]))
+        return (data.get("title") or "") + "\n" + (data.get("note") or "") + "\n\n" + str(data.get("text", ""))[:8000]
 
 
 server = AgentServer()
