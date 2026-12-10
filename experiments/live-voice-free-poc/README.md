@@ -23,7 +23,7 @@ LiveKit remains the real-time room and transport layer. The NABIL platform remai
 - Browser speech synthesis voices vary by device and installed voices.
 - This branch is separate from `feat/nabil-live-voice-free-poc`; do not merge it into the original branch until it passes testing.
 - The Render preview service currently has auto-deploy disabled and is configured separately. Deploy this branch to a separate test service or explicitly switch the preview service branch before testing; do not change the existing service as part of this experiment.
-- The LiveKit agent update must be deployed from this branch using the manual **NABIL Live Voice Agent** workflow with operation **deploy**. Do not use **create** because the agent already exists.
+- Create a separate LiveKit agent from this branch using the manual **NABIL Live Voice Agent** workflow with operation **create**. This branch has a distinct agent name and intentionally omits the original agent ID. Do not use **deploy**: that could update the original agent.
 - Do not add or expose LiveKit secrets in source files.
 
 ## Acceptance checks
