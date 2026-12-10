@@ -2,51 +2,50 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101d2b"><title>NABIL — Gemini Direct</title>
+<meta name="theme-color" content="#101d2b"><title>NABIL — محادثة صوتية</title>
 <style>
 :root{color-scheme:dark;font-family:system-ui,Tahoma,sans-serif;background:#101d2b;color:#f4f7fb}
 *{box-sizing:border-box}body{margin:0;padding:14px;min-height:100vh;background:radial-gradient(circle at top,#203c5a,#101d2b 62%)}
-main{max-width:760px;margin:auto}.head{text-align:center}.head small{color:#70cfff;letter-spacing:2px}.head h1{margin:4px 0}.head p{margin:0;color:#b8c9da}
-.avatar{margin:16px auto 10px;width:82px;height:82px;border-radius:50%;display:grid;place-items:center;font-size:42px;background:#1b3855;border:3px solid #3d8bff;box-shadow:0 0 25px #3d8bff55}
-#status{text-align:center;min-height:26px;color:#91d7ff;font-weight:700}
-.board{margin:14px 0;background:#132a25;border:2px solid #527b65;border-radius:16px;padding:18px;min-height:190px;box-shadow:inset 0 0 30px #0005}
-.board h2{margin:0 0 12px;color:#9fe0b7;font-size:17px}.idea{font-size:19px;line-height:1.9;white-space:pre-wrap;padding:10px 4px;border-bottom:1px dashed #ffffff25}.idea:last-child{border:0}
-#heard{color:#b7c8d8;background:#17283a;padding:12px;border-radius:12px;min-height:44px;line-height:1.7}
+main{max-width:720px;margin:auto}.head{text-align:center}.head small{color:#70cfff;letter-spacing:2px}.head h1{margin:5px 0}.head p{margin:0;color:#b8c9da}
+.avatar{margin:16px auto 10px;width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font-size:40px;background:#1b3855;border:3px solid #3d8bff}
+#status{text-align:center;min-height:28px;color:#91d7ff;font-weight:700}
+#chat{display:flex;flex-direction:column;gap:10px;min-height:42vh;max-height:58vh;overflow:auto;padding:12px;background:#0d1a28aa;border:1px solid #30465c;border-radius:16px}
+.msg{max-width:90%;padding:12px 14px;border-radius:15px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
+.user{align-self:flex-start;background:#24517b}.assistant{align-self:flex-end;background:#1d3b32;border:1px solid #416b57}
 .controls{display:flex;gap:9px;margin-top:12px}.controls button{flex:1;border:0;border-radius:12px;padding:14px 8px;font-size:16px;font-weight:800;color:white;background:#2878d0}.controls button.stop{background:#a83b4a}.controls button:disabled{opacity:.45}
-textarea{width:100%;margin-top:12px;border:1px solid #45617b;border-radius:12px;background:#14263a;color:white;padding:12px;font:inherit;min-height:72px}
+textarea{width:100%;margin-top:12px;border:1px solid #45617b;border-radius:12px;background:#14263a;color:white;padding:12px;font:inherit;min-height:65px}
 .notice{font-size:12px;color:#9fb0c4;line-height:1.7;margin-top:12px}
-body.embed{padding:6px}body.embed .head{display:none}body.embed .avatar{width:54px;height:54px;font-size:28px;margin:2px auto}body.embed .board{min-height:120px;padding:10px}body.embed .idea{font-size:16px;padding:6px}
 </style></head>
 <body><main>
-<header class="head"><small>NABIL AI · GEMINI DIRECT</small><h1>الأستاذ نبيل</h1><p>محادثة صوتية مباشرة مع عقل Gemini</p></header>
-<div class="avatar" aria-hidden="true">👨🏻‍🏫</div><div id="status">جاهز للمحادثة</div>
-<section class="board" aria-live="polite"><h2>لوح الشرح — فكرة وراء فكرة</h2><div id="board"></div></section>
-<div id="heard">اضغط «ابدأ واستمع» واطرح سؤالك.</div>
-<textarea id="typed" placeholder="أو اكتب سؤالك هنا..."></textarea>
-<div class="controls"><button id="start">🎙 ابدأ واستمع</button><button id="send">إرسال</button><button id="stop" class="stop">إيقاف الصوت</button></div>
-<div class="notice">الصوت يتحول إلى نص داخل المتصفح، ثم يذهب السؤال مباشرة إلى خدمة Gemini المستقلة. بعد وصول الجواب، يعرض نبيل الأفكار وينطقها بالتتابع. هذه نسخة اختبار مستقلة.</div>
+<header class="head"><small>NABIL AI · GEMINI DIRECT</small><h1>الأستاذ نبيل</h1><p>محادثة صوتية مستقلة</p></header>
+<div class="avatar" aria-hidden="true">👨🏻‍🏫</div><div id="status">جاهز — اضغط الميكروفون وتكلّم</div>
+<section id="chat" aria-live="polite"><div class="msg assistant">أهلاً بك، أنا الأستاذ نبيل. تفضّل، كيف فيني ساعدك؟</div></section>
+<textarea id="typed" placeholder="أو اكتب رسالتك هنا..."></textarea>
+<div class="controls"><button id="start">🎙 تكلّم</button><button id="send">إرسال</button><button id="stop" class="stop">إيقاف</button></div>
+<div class="notice">الصوت يتحول إلى نص، ثم يُرسل مباشرة إلى Gemini. يصل الرد تدريجياً، وينطقه نبيل أثناء وصوله. لا يوجد ربط بأي لوح أو منصة أو تخزين للمحادثات.</div>
 </main>
 <script>
 (()=>{'use strict';
-const $=s=>document.querySelector(s), board=$('#board'),status=$('#status'),heard=$('#heard'),typed=$('#typed');
-const params=new URLSearchParams(location.search);if(params.get('embed')==='1')document.body.classList.add('embed');
-let screen={title:'',text:'',grade:'',subject:''},history=[],recognition=null,busy=false;
+const $=s=>document.querySelector(s),chat=$('#chat'),status=$('#status'),typed=$('#typed');
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let recognition=null,busy=false,controller=null,streamFinished=false,pendingSpeech=0,sentenceBuffer='',activeAssistant=null;
 function setStatus(s){status.textContent=s}
-function stopVoice(){if('speechSynthesis'in window)window.speechSynthesis.cancel()}
-function getVoice(lang){const voices=speechSynthesis.getVoices();if(lang==='fr')return voices.find(v=>/^fr/i.test(v.lang));if(lang==='en')return voices.find(v=>/^en/i.test(v.lang));return voices.find(v=>/^ar/i.test(v.lang))}
-function speakIdea(ideas,index,lang,done){if(index>=ideas.length){setStatus('انتهى الشرح — دورك تسأل');done?.();return}
- const text=ideas[index];const card=document.createElement('div');card.className='idea';card.textContent=text;board.append(card);card.scrollIntoView({behavior:'smooth',block:'nearest'});
- if(!('speechSynthesis'in window)){setStatus('الشرح ظاهر على اللوح؛ النطق غير مدعوم.');speakIdea(ideas,index+1,lang,done);return}
- const u=new SpeechSynthesisUtterance(text);u.lang=lang==='fr'?'fr-FR':lang==='en'?'en-US':'ar-SA';const v=getVoice(lang);if(v)u.voice=v;u.rate=.94;u.onstart=()=>setStatus('نبيل يشرح الفكرة '+(index+1)+' من '+ideas.length);u.onend=()=>speakIdea(ideas,index+1,lang,done);u.onerror=()=>speakIdea(ideas,index+1,lang,done);speechSynthesis.speak(u)
-}
-async function ask(message){if(busy||!message.trim())return;busy=true;stopVoice();setStatus('نبيل يرسل السؤال إلى Gemini…');heard.textContent='سؤالك: '+message;const lang=/[\u0600-\u06FF]/.test(message)?'ar':/[àâçéèêëîïôûùüÿœ]/i.test(message)?'fr':'en';
-try{const r=await fetch('/api/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,screen_context:[screen.title,screen.text].filter(Boolean).join('\n'),grade:screen.grade,subject:screen.subject,language:lang,history})});const d=await r.json();if(!r.ok)throw new Error(d.detail||'فشل الاتصال');const ideas=Array.isArray(d.ideas)&&d.ideas.length?d.ideas:[d.answer];history.push({role:'user',text:message},{role:'assistant',text:d.answer});history=history.slice(-8);board.innerHTML='';heard.textContent=d.answer;busy=false;speakIdea(ideas,0,lang,()=>{busy=false});}catch(e){setStatus('تعذّر الرد');heard.textContent=e.message;busy=false}}
-if(SR){recognition=new SR();recognition.lang='ar-LB';recognition.continuous=false;recognition.interimResults=true;recognition.onresult=e=>{let final='';let interim='';for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)final+=e.results[i][0].transcript;else interim+=e.results[i][0].transcript}if(interim)heard.textContent='عم اسمع: '+interim;if(final.trim()){typed.value=final.trim();ask(final.trim())}};recognition.onerror=e=>setStatus('تعذّر التقاط الصوت: '+e.error);recognition.onend=()=>{if(!busy)setStatus('جاهز لسؤال جديد')}}
-$('#start').onclick=()=>{stopVoice();if(!recognition){setStatus('هذا المتصفح لا يدعم التعرف على الكلام. اكتب سؤالك.');return}try{recognition.start();setStatus('نبيل يسمعك الآن')}catch(e){setStatus('الميكروفون قيد الاستخدام')}}
-$('#send').onclick=()=>{const q=typed.value.trim();typed.value='';ask(q)}
-$('#stop').onclick=()=>{stopVoice();if(recognition)try{recognition.stop()}catch(e){};busy=false;setStatus('أوقفت الصوت')}
-window.addEventListener('message',e=>{if(e.origin!=='https://nabil-ai-tutor-preview.onrender.com')return;const d=e.data||{};if(d.nabil==='context'){screen={title:String(d.title||'').slice(0,200),text:String(d.text||'').slice(0,8500),grade:String(d.grade||''),subject:String(d.subject||'')};heard.textContent='وصل سياق الدرس واللوح إلى نبيل.'}if(d.nabil==='stop'){stopVoice();if(recognition)try{recognition.stop()}catch(_){}}});
-if(params.get('embed')==='1'&&window.parent!==window)window.parent.postMessage({nabil:'need-context'},'https://nabil-ai-tutor-preview.onrender.com');
+function stopAll(){if(controller)controller.abort();controller=null;if(recognition)try{recognition.stop()}catch(e){};if('speechSynthesis'in window)speechSynthesis.cancel();pendingSpeech=0;streamFinished=false;busy=false;sentenceBuffer=''}
+function addMessage(text,kind){const el=document.createElement('div');el.className='msg '+kind;el.textContent=text;chat.append(el);chat.scrollTop=chat.scrollHeight;return el}
+function langFor(text){if(/[\u0600-\u06FF]/.test(text))return'ar';if(/[àâçéèêëîïôûùüÿœ]/i.test(text))return'fr';return'en'}
+function speak(text,lang){if(!text.trim()||!('speechSynthesis'in window))return;const u=new SpeechSynthesisUtterance(text.trim());u.lang=lang==='fr'?'fr-FR':lang==='en'?'en-US':'ar-SA';u.rate=.96;const voices=speechSynthesis.getVoices();const v=voices.find(x=>lang==='ar'?/^ar/i.test(x.lang):lang==='fr'?/^fr/i.test(x.lang):/^en/i.test(x.lang));if(v)u.voice=v;pendingSpeech++;u.onend=u.onerror=()=>{pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady()};speechSynthesis.speak(u)}
+function queueCompleteSentences(lang,flush=false){const matches=sentenceBuffer.match(/[\s\S]*?(?:[.!؟?۔]+(?:\s+|$)|\n+)/g)||[];let used='';for(const s of matches){if(s.trim()){speak(s,lang);used+=s}}sentenceBuffer=sentenceBuffer.slice(used.length);if(flush&&sentenceBuffer.trim()){speak(sentenceBuffer,lang);sentenceBuffer=''}}
+function finishIfReady(){if(streamFinished&&pendingSpeech===0){busy=false;controller=null;setStatus('انتهى الرد — تفضّل اسأل من جديد')}}
+async function ask(message){if(busy||!message.trim())return;busy=true;streamFinished=false;sentenceBuffer='';setStatus('نبيل يتصل بـ Gemini…');addMessage(message,'user');activeAssistant=addMessage('','assistant');chat.scrollTop=chat.scrollHeight;const lang=langFor(message);controller=new AbortController();
+try{const response=await fetch('/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,language:lang}),signal:controller.signal});if(!response.ok){let e={};try{e=await response.json()}catch(_){}throw new Error(e.detail||'تعذّر الاتصال بالخدمة')}if(!response.body)throw new Error('المتصفح لا يدعم استقبال التدفق');const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';setStatus('نبيل يستمع إلى رد Gemini…');
+while(true){const {value,done}=await reader.read();buffer+=decoder.decode(value||new Uint8Array(),{stream:!done});const lines=buffer.split('\n');buffer=lines.pop()||'';for(const line of lines){if(!line.trim())continue;const event=JSON.parse(line);if(event.type==='delta'){activeAssistant.textContent+=event.text;sentenceBuffer+=event.text;queueCompleteSentences(lang);chat.scrollTop=chat.scrollHeight}else if(event.type==='error'){throw new Error(event.message)}else if(event.type==='done'){queueCompleteSentences(lang,true);streamFinished=true;finishIfReady()}}if(done)break}
+if(buffer.trim()){const event=JSON.parse(buffer);if(event.type==='delta'){activeAssistant.textContent+=event.text;sentenceBuffer+=event.text;queueCompleteSentences(lang,true)}else if(event.type==='error')throw new Error(event.message);else if(event.type==='done'){queueCompleteSentences(lang,true);streamFinished=true;finishIfReady()}}
+if(!('speechSynthesis'in window)){streamFinished=true;busy=false;setStatus('وصل الرد كاملاً');}
+}catch(e){if(e.name==='AbortError')return;streamFinished=true;busy=false;setStatus('تعذّر الرد');addMessage(e.message,'assistant')}}
+if(SR){recognition=new SR();recognition.lang='ar-LB';recognition.continuous=false;recognition.interimResults=true;recognition.onresult=e=>{let final='',interim='';for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)final+=e.results[i][0].transcript;else interim+=e.results[i][0].transcript}if(interim)setStatus('عم اسمعك: '+interim);if(final.trim()){typed.value='';ask(final.trim())}};recognition.onerror=e=>setStatus('مشكلة بالميكروفون: '+e.error);recognition.onend=()=>{if(!busy)setStatus('جاهز لسؤال جديد')}}
+$('#start').onclick=()=>{if(busy)return;if(!recognition){setStatus('التعرّف الصوتي غير مدعوم بهذا المتصفح؛ اكتب سؤالك.');return}try{recognition.start();setStatus('نبيل يسمعك الآن…')}catch(e){setStatus('الميكروفون قيد الاستخدام')}}
+$('#send').onclick=()=>{const q=typed.value.trim();if(q){typed.value='';ask(q)}}
+typed.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#send').click()}});
+$('#stop').onclick=()=>{stopAll();setStatus('أوقفت الاستماع والرد الصوتي')};
 })();
 </script></body></html>
