@@ -25,7 +25,7 @@ async def create_token(body: TokenRequest):
     if not api_key or not api_secret or not livekit_url:
         raise HTTPException(status_code=503, detail="LiveKit server is not configured")
     identity = "student-" + secrets.token_hex(8)
-    room_config = api.RoomConfiguration(agents=[api.RoomAgentDispatch(agent_name="nabil-live-voice-browser-stt-test")])
+    room_config = api.RoomConfiguration(agents=[api.RoomAgentDispatch(agent_name="nabil-live-voice")])
     token = (
         api.AccessToken(api_key, api_secret)
         .with_identity(identity)
