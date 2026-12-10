@@ -76,12 +76,12 @@
   });
   let lastLocal = 0, simLevel = null, room = null, analyser = null, actx = null, raf = 0, remoteSpeaking = false, localSpeaking = false, lastHeard = 0;
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let recognition = null, recognitionStarting = false;
+  let recognition = null, recognitionStarting = false, waitingForReply = false, sawAgentAudio = false;
   function stopRecognition() {
     if (recognition) { try { recognition.stop(); } catch (e) {} }
   }
   function startRecognition() {
-    if (!room || remoteSpeaking || !recognition || recognitionStarting) return;
+    if (!room || remoteSpeaking || waitingForReply || !recognition || recognitionStarting) return;
     recognitionStarting = true;
     try { recognition.start(); } catch (e) { recognitionStarting = false; }
   }
@@ -104,9 +104,12 @@
       if (interim) hint.textContent = "عم اسمع: " + interim;
       const question = finalText.trim();
       if (question && room) {
+        waitingForReply = true;
+        sawAgentAudio = false;
+        stopRecognition();
         hint.textContent = "وصل سؤالك لنبيل…";
         room.localParticipant.sendText(question, {topic: "nabil-user-text", reliable: true})
-          .catch(() => { hint.textContent = "تعذّر إرسال السؤال. جرّب مرة ثانية."; });
+          .catch(() => { waitingForReply = false; hint.textContent = "تعذّر إرسال السؤال. جرّب مرة ثانية."; startRecognition(); });
       }
     };
     recognition.onerror = (event) => {
@@ -117,7 +120,7 @@
     };
     recognition.onend = () => {
       recognitionStarting = false;
-      if (room && !remoteSpeaking) setTimeout(startRecognition, 350);
+      if (room && !remoteSpeaking && !waitingForReply) setTimeout(startRecognition, 350);
     };
   }
 
@@ -157,7 +160,7 @@
   function reset(msg) {
     document.body.classList.remove("live");
     cancelAnimationFrame(raf); raf = 0; analyser = null; remoteSpeaking = localSpeaking = false;
-    stopRecognition(); recognition = null; recognitionStarting = false;
+    stopRecognition(); recognition = null; recognitionStarting = false; waitingForReply = false; sawAgentAudio = false;
     document.querySelectorAll("audio.nabil").forEach((a) => a.remove());
     mouth.style.height = "1.6%"; setState("idle"); $("#start").disabled = false;
     hint.textContent = msg || "اكبس «ابدأ المحادثة»، واسمح باستعمال الميكروفون.";
@@ -178,8 +181,13 @@
       room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
         localSpeaking = false; // Student speech is recognized in the browser, not published as a LiveKit audio track.
         remoteSpeaking = speakers.some((p) => !p.isLocal);
-        if (remoteSpeaking) stopRecognition();
-        else startRecognition();
+        if (remoteSpeaking) {
+          if (waitingForReply) sawAgentAudio = true;
+          stopRecognition();
+        } else {
+          if (waitingForReply && sawAgentAudio) waitingForReply = false;
+          startRecognition();
+        }
       });
       // Nabil's agent joins a moment after us: data sent before that is lost, so send again when he arrives.
       room.on(RoomEvent.ParticipantConnected, () => { sendScreen(); setTimeout(sendScreen, 1500); });
