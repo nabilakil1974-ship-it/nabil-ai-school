@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: nabil-live-voice-poc
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: feat/nabil-live-voice-browser-stt-test
+    autoDeployTrigger: off
+    buildCommand: cd experiments/live-voice-free-poc && pip install -r requirements.txt
+    startCommand: cd experiments/live-voice-free-poc && uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
