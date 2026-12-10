@@ -14,7 +14,7 @@ NABIL_BRAIN = NABIL_BASE + "/api/voice/ask"
 server = agents.AgentServer()
 
 
-@server.rtc_session(agent_name="nabil-live-voice")
+@server.rtc_session(agent_name="nabil-live-voice-browser-stt-test")
 async def nabil_live_voice(ctx: agents.JobContext):
     """Receive recognized text, ask the existing NABIL brain, and return text only."""
     await ctx.connect()
