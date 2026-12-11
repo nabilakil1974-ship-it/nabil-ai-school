@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NABIL — إعداد صوت الأستاذ نبيل</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,Tahoma,sans-serif;background:#101d2b;color:#f4f7fb}
+*{box-sizing:border-box}body{margin:0;padding:18px;background:radial-gradient(circle at top,#203c5a,#101d2b 62%);min-height:100vh}
+main{max-width:680px;margin:auto;background:#12263a;border:1px solid #36536e;border-radius:18px;padding:20px}
+h1{font-size:22px;margin:0 0 8px}p,li{line-height:1.8;color:#c6d4e1}.statement{padding:14px;border-radius:12px;background:#0b1b2b;border:1px solid #3b5c79;font-size:18px;line-height:1.9}
+label{display:block;margin:16px 0 7px;font-weight:700}input{display:block;width:100%;padding:12px;border:1px solid #45617b;border-radius:10px;background:#0b1b2b;color:#fff}
+button{width:100%;margin-top:18px;padding:14px;border:0;border-radius:12px;background:#39b985;color:#062619;font-size:17px;font-weight:800}
+#status{padding:12px;margin-top:14px;border-radius:10px;background:#0b1b2b;white-space:pre-wrap;overflow-wrap:anywhere}
+small{color:#9fb0c4}.voice-id{direction:ltr;text-align:left;user-select:all;color:#8ee6b9}
+</style></head>
+<body><main>
+<h1>إعداد الصوت العربي المستنسخ — NABIL_VOICE_AR</h1>
+<p>هذه صفحة إعداد داخل خدمة المساعد الصوتي الثاني. ترفع التسجيلين مباشرة إلى خادم NABIL، ومنه إلى Google Cloud لإنشاء نموذج صوتك. لا تتابع قبل تجهيز التسجيلين.</p>
+<h2>عبارة الموافقة الصوتية المطلوبة</h2>
+<div class="statement">أنا صاحب هذا الصوت وقد وافقت على إنشاء نموذج اصطناعي لصوتي باستخدام خدمة جوجل كلاود.</div>
+<ul>
+<li>سجّل العبارة بصوتك أنت، كلمة بكلمة، من دون إضافة أو حذف.</li>
+<li>اجعل تسجيل الموافقة WAV أحادي القناة، 24 kHz، 16-bit PCM، وبالميكروفون والغرفة نفسيهما قدر الإمكان.</li>
+<li>استخدم عينة المرجع التي جهزناها، ومدتها نحو 60 ثانية، بالمواصفات نفسها.</li>
+<li>لن يُنشأ النموذج إذا لم تتحقق Google من تطابق تسجيل الموافقة مع العبارة.</li>
+</ul>
+<label for="token">رمز إعداد المسؤول</label>
+<input id="token" type="password" autocomplete="off" placeholder="VOICE_SETUP_TOKEN">
+<label for="source">عينة صوت الأستاذ نبيل — WAV</label>
+<input id="source" type="file" accept=".wav,audio/wav">
+<label for="consent">تسجيل عبارة الموافقة — WAV</label>
+<input id="consent" type="file" accept=".wav,audio/wav">
+<button id="create">إنشاء NABIL_VOICE_AR</button>
+<div id="status" role="status">يتم فحص جاهزية الخدمة…</div>
+<script>
+const $=id=>document.getElementById(id);
+async function refresh(){
+ try{const r=await fetch('/api/voice/status',{cache:'no-store'});const s=await r.json();
+  $('status').textContent='حالة الإعداد: '+JSON.stringify(s,null,2);
+ }catch(_){$('status').textContent='تعذّر فحص حالة خدمة الصوت.'}
+}
+$('create').addEventListener('click',async()=>{
+ const source=$('source').files[0],consent=$('consent').files[0],token=$('token').value.trim();
+ if(!token||!source||!consent){$('status').textContent='أدخل رمز الإعداد واختر ملفي WAV.';return}
+ const form=new FormData();form.append('source_audio',source);form.append('consent_audio',consent);
+ $('create').disabled=true;$('status').textContent='جارٍ التحقق من التسجيلين وطلب إنشاء النموذج…';
+ try{
+  const r=await fetch('/api/voice/clone',{method:'POST',headers:{'X-Voice-Setup-Token':token},body:form});
+  const j=await r.json();
+  if(!r.ok)throw new Error(j.detail||'فشل إنشاء النموذج');
+  $('status').textContent='تم إنشاء النموذج بنجاح. معرّف الصوت:\n'+j.voiceId+'\n\nيجب حفظ NABIL_VOICE_AR_ID في إعدادات الخدمة حتى يبقى الصوت متاحاً بعد إعادة التشغيل.';
+ }catch(e){$('status').textContent='لم يتم إنشاء النموذج: '+e.message}
+ finally{$('create').disabled=false;await refresh()}
+});
+refresh();
+</script>
+</main></body></html>
