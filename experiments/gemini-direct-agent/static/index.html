@@ -821,10 +821,16 @@ function finishIfReady(epoch){
 }
 function speakChunkWithNabil(text,lang,epoch){
  if(!isEpochValid(epoch)||!text.trim())return Promise.resolve({played:false,reason:'stale'});
- if(lang==='ar'&&typeof window.NABIL_PLAY_ARABIC==='function'){
+ if(lang==='ar'){
+  if(typeof window.NABIL_PLAY_ARABIC!=='function')return Promise.resolve({played:false,reason:'arabic-clone-unavailable'});
   pendingSpeech++;
   const prev=epochSynthesisQueues.get(epoch)||Promise.resolve();
-  const task=prev.then(()=>window.NABIL_PLAY_ARABIC(text,epoch)).then(r=>{
+  const task=prev.then(()=>{
+   if(!isEpochValid(epoch))return{played:false,reason:'stale'};
+   activePlaybackEpoch=epoch;
+   activePlaybackCancel=()=>{try{window.NABIL_STOP_ARABIC&&window.NABIL_STOP_ARABIC()}catch(_){}};
+   return window.NABIL_PLAY_ARABIC(text,epoch);
+  }).then(r=>{
    if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}
    return r||{played:false,reason:'no-audio'};
   },()=>{
