@@ -700,11 +700,9 @@ GVKs2unlhKyxCW1COWv2iV13tA2oysLf0jXX9ohjaiCSONXkgpqVTofadxOf
 pRQhizPyie55WJuEfn6VGg+kAG2K2uZEwLLwvARpwP0vuiqDxCgiUwMo3DQI
 kREdEuMSMjcoIQr08oLc8I5D0IOhApAAInkqqY5EfryhVOqzuytRnsjQXTxy
 C8DyrNrLZ5cEb9iUEUeH/9k=" alt="صورة الأستاذ نبيل"><div id="status">أهلاً بك — أنا جاهز للاستماع إليك</div>
-<section id="chat" aria-live="polite"><div class="msg assistant">أهلاً بك، أنا الأستاذ نبيل. تفضّل، كيف فيني ساعدك؟</div></section>
+<section id="chat" aria-live="polite"><div class="msg assistant">Hello! I am Professor Nabil. How can I help you today?</div></section>
 <textarea id="typed" placeholder="أو اكتب رسالتك هنا..."></textarea>
 <div class="controls"><button id="start">🎙 تكلّم</button><button id="send">إرسال</button><button id="stop" class="stop">إيقاف</button></div>
-<div class="controls"><button id="voice-en-test">Test American English voice</button><button id="voice-fr-test">Tester la voix française</button></div>
-<div class="notice">اضغط على كل زر لسماع عينة باللغة الأصلية. كل لغة تُحمّل نموذجها الصوتي المستقل.</div>
 <div class="controls"><button id="piper-test">فحص تحميل Piper وتوليد WAV</button><button id="piper-play" disabled>تشغيل الصوت الناتج</button></div>
 <div id="piper-diagnostic" class="notice" role="status" aria-live="polite">فحص الصوت التشخيصي: لم يبدأ بعد.</div>
 <section class="eq-panel" aria-label="إعدادات صوت الأستاذ نبيل">
@@ -831,7 +829,9 @@ function addMessage(text,kind){
  chat.append(el);chat.scrollTop=chat.scrollHeight;return el;
 }
 function langFor(text){
- return detectSpeechLanguage(text,'ar');
+ // The reply voice follows the language detected in the user's latest utterance.
+ // Arabic currently uses the English voice as an experimental fallback, pending a native Arabic voice test.
+ return detectSpeechLanguage(text,'en');
 }
 async function getPiper(){
  if(!piperModulePromise){
@@ -1235,13 +1235,18 @@ $('#start').onclick=()=>{
  unlockAudio();
  if(!SR){setStatus('التعرّف الصوتي غير مدعوم بهذا المتصفح؛ اكتب سؤالك.');return}
  conversationActive=true;$('#start').disabled=true;$('#start').textContent='المحادثة جارية';
- startListening();
+ // One automatic English welcome after the user starts the microphone session.
+ // No language-selection or voice-sample button is required.
+ const epoch=++turnEpoch;invalidateEpochsBefore(epoch);
+ busy=true;streamFinished=true;pendingSpeech=0;sentenceBuffer='';
+ const greeting='Hello! I am Professor Nabil. How can I help you today?';
+ addMessage(greeting,'assistant');
+ setStatus('Hello! I am Professor Nabil — جارٍ بدء المحادثة…');
+ speakChunkWithPiper(greeting,'en',epoch);
 };
 $('#send').onclick=()=>{if(diagBusy)return;const q=typed.value.trim();if(q){typed.value='';ask(q)}};
 $('#piper-test').onclick=runPiperDiagnostic;
 $('#piper-play').onclick=playPiperDiagnostic;
-$('#voice-en-test').onclick=()=>runPiperVoiceSample('en');
-$('#voice-fr-test').onclick=()=>runPiperVoiceSample('fr');
 typed.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#send').click()}});
 eqInit();
 if(document.readyState==='complete')warmDefaultVoice();else window.addEventListener('load',warmDefaultVoice,{once:true});
