@@ -1018,5 +1018,35 @@ $('#stop').onclick=()=>{
  conversationActive=false;stopAll();$('#start').disabled=false;$('#start').textContent='🎙 تكلّم';
  setStatus('أنهيت المحادثة الصوتية');
 };
+
+ // Private admin voice-test controls. The token exists only in this page's input memory.
+ const vt=(id)=>document.getElementById(id),vtResult=vt('voiceTestResult'),vtToken=()=>vt('voiceAdminToken').value.trim();
+ const vtReport=(message)=>{vtResult.textContent=message};
+ vt('voiceUpload').addEventListener('click',async()=>{
+  const file=vt('voiceReferenceFile').files[0],token=vtToken(),button=vt('voiceUpload');
+  if(!token){vtReport('أدخل رمز الإدارة أولاً.');return}if(!file){vtReport('اختر ملف WAV أولاً.');return}
+  if(!/\.wav$/i.test(file.name)||file.size<=44||file.size>2*1024*1024){vtReport('الملف غير صالح: يجب أن يكون WAV وحجمه أكبر من 44 بايت ولا يتجاوز 2 MB.');return}
+  button.disabled=true;vtReport('جارٍ رفع العينة والتحقق منها…');
+  try{const response=await fetch('/api/voice/reference',{method:'POST',headers:{'Content-Type':'audio/wav','x-nabil-voice-admin':token},body:file});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));vtReport('تم رفع العينة.\nالحجم: '+data.bytes+' بايت\nمعدل العينة: '+data.sample_rate+' Hz');}
+  catch(error){vtReport('فشل رفع العينة: '+error.message)}finally{button.disabled=false}
+ });
+ vt('voiceStatus').addEventListener('click',async()=>{
+  const button=vt('voiceStatus');button.disabled=true;vtReport('جارٍ فحص حالة العينة…');
+  try{const response=await fetch('/api/voice/status',{cache:'no-store'});const data=await response.json();if(!response.ok)throw new Error('HTTP '+response.status);vtReport('المحرك: '+data.engine+'\nالعينة موجودة وصالحة: '+(data.reference_uploaded?'نعم':'لا')+'\nالحجم: '+data.size_bytes+' بايت\nمعدل العينة: '+(data.sample_rate??'غير متاح')+' Hz\nالنموذج محمّل: '+(data.model_loaded?'نعم':'لا'));}
+  catch(error){vtReport('تعذّر فحص الحالة: '+error.message)}finally{button.disabled=false}
+ });
+ let vtAudioUrl=null;
+ vt('voiceSynthesize').addEventListener('click',async()=>{
+  const text=vt('voiceLongText').value.trim(),button=vt('voiceSynthesize'),audio=vt('voiceTestAudio');
+  if(text.length<=2500){vtReport('أدخل نصاً يتجاوز 2500 حرفاً. الطول الحالي: '+text.length);return}
+  button.disabled=true;audio.pause();audio.removeAttribute('src');if(vtAudioUrl){URL.revokeObjectURL(vtAudioUrl);vtAudioUrl=null}
+  vtReport('جارٍ توليد الصوت المحلي للنص ('+text.length+' حرفاً)…');
+  try{const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.detail||('HTTP '+response.status))}
+   const blob=await response.blob(),type=response.headers.get('content-type')||'غير محدد';if(!type.toLowerCase().includes('audio/wav'))throw new Error('نوع الملف الناتج غير متوقع: '+type);
+   vtAudioUrl=URL.createObjectURL(blob);audio.src=vtAudioUrl;vtReport('نجح التوليد واستُلم ملف الصوت.\nContent-Type: '+type+'\nحجم الملف: '+blob.size+' بايت\nعدد الأحرف: '+text.length+'\nاضغط تشغيل في مشغل الصوت أدناه.');await audio.play();
+  }catch(error){vtReport('فشل توليد/تشغيل الصوت: '+error.message)}finally{button.disabled=false}
+ });
+ window.addEventListener('pagehide',()=>{if(vtAudioUrl)URL.revokeObjectURL(vtAudioUrl)});
+
 })();
 </script></body></html>
