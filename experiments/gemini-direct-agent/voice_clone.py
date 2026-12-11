@@ -116,10 +116,18 @@ def _inspect_reference() -> dict:
         if not _REFERENCE_PATH.is_file():
             return result
         result["size_bytes"] = _REFERENCE_PATH.stat().st_size
-        if result["size_bytes"] <= 44:
+        if result["size_bytes"] <= 44 or result["size_bytes"] > _MAX_REFERENCE_BYTES:
             return result
         with wave.open(str(_REFERENCE_PATH), "rb") as reference:
             if reference.getcomptype() != "NONE" or reference.getnframes() <= 0:
+                return result
+            expected_audio_bytes = (
+                reference.getnframes()
+                * reference.getnchannels()
+                * reference.getsampwidth()
+            )
+            actual_audio = reference.readframes(reference.getnframes())
+            if len(actual_audio) != expected_audio_bytes:
                 return result
             result["sample_rate"] = reference.getframerate()
             result["reference_uploaded"] = True
