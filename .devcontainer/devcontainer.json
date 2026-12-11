@@ -1,0 +1,21 @@
+{
+  "name": "NABIL AI Arabic Voice Test",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.11-bookworm",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python"]
+    }
+  },
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": {
+      "label": "NABIL AI voice test",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    }
+  },
+  "containerEnv": {
+    "NABIL_AR_VOICE_REF_PATH": "${containerWorkspaceFolder}/.private/nabil_voice_reference.wav"
+  },
+  "postCreateCommand": "python -m pip install --upgrade pip && python -m pip install -r experiments/gemini-direct-agent/requirements.txt"
+}
