@@ -779,7 +779,26 @@ function langFor(text){
 }
 async function getPiper(){
  if(!piperModulePromise){
-  piperModulePromise=import('https://esm.sh/@mintplex-labs/piper-tts-web@1.0.5').catch(error=>{piperModulePromise=null;throw error});
+  piperModulePromise=import('https://esm.sh/@mintplex-labs/piper-tts-web@1.0.5').then(piper=>{
+   // Use Piper's public TtsSession wasmPaths option to keep ORT 1.18.0
+   // assets on one known CDN instead of the package's failing cdnjs default.
+   if(typeof piper.TtsSession?.create!=='function')throw new Error('نسخة Piper لا تعرض TtsSession.create؛ تعذّر ضبط مسار ONNX Runtime.');
+   const defaults=piper.TtsSession.WASM_LOCATIONS||{};
+   const wasmPaths={
+    ...defaults,
+    onnxWasm:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/'
+   };
+   if(!wasmPaths.piperData||!wasmPaths.piperWasm)throw new Error('تعذّر تحديد ملفات Piper phonemizer الافتراضية.');
+   let sessionPromise=null;
+   return {
+    predict:async({text,voiceId})=>{
+     if(!sessionPromise)sessionPromise=piper.TtsSession.create({voiceId,wasmPaths}).catch(error=>{sessionPromise=null;throw error});
+     const session=await sessionPromise;
+     session.voiceId=voiceId||session.voiceId;
+     return session.predict(text);
+    }
+   };
+  }).catch(error=>{piperModulePromise=null;throw error});
  }
  return piperModulePromise;
 }
