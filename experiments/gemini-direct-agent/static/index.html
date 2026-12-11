@@ -694,6 +694,8 @@ C8DyrNrLZ5cEb9iUEUeH/9k=" alt="صورة الأستاذ نبيل"><div id="status
 <section id="chat" aria-live="polite"><div class="msg assistant">أهلاً بك، أنا الأستاذ نبيل. تفضّل، كيف فيني ساعدك؟</div></section>
 <textarea id="typed" placeholder="أو اكتب رسالتك هنا..."></textarea>
 <div class="controls"><button id="start">🎙 تكلّم</button><button id="send">إرسال</button><button id="stop" class="stop">إيقاف</button></div>
+<div class="controls"><button id="piper-test">فحص تحميل Piper وتوليد WAV</button><button id="piper-play" disabled>تشغيل الصوت الناتج</button></div>
+<div id="piper-diagnostic" class="notice" role="status" aria-live="polite">فحص الصوت التشخيصي: لم يبدأ بعد.</div>
 <div class="notice">تحدّث مع الأستاذ نبيل بلغتك، وسيجيبك بصوت واضح. يمكنك متابعة الحوار سؤالاً بعد سؤال؛ ويظل سياق الجلسة في الصفحة الحالية فقط.</div>
 </main>
 <script>
@@ -706,6 +708,7 @@ const recognitionAbortedMap=new WeakMap();
 let busy=false,conversationActive=false,controller=null,streamFinished=false,pendingSpeech=0;
 let sentenceBuffer='',activeAssistant=null,history=[],piperModulePromise=null;
 let audioContext=null,activePlaybackCancel=null,activePlaybackEpoch=-1;
+let diagBusy=false,diagnosticWav=null,diagnosticEpoch=-1;
 // One global Piper inference lane: stale queued turns are skipped before WASM starts.
 let piperPredictTail=Promise.resolve();
 let turnEpoch=0,minValidEpoch=0;
@@ -808,6 +811,61 @@ async function ensureVoiceReady(lang){
 }
 function warmDefaultVoice(){
  ensureVoiceReady('ar').catch(error=>console.warn('NABIL Piper Arabic warm-up failed:',error));
+}
+function setPiperDiagnostic(message){
+ const panel=$('#piper-diagnostic');
+ if(panel)panel.textContent='فحص Piper: '+message;
+}
+async function runPiperDiagnostic(){
+ const testButton=$('#piper-test'),playButton=$('#piper-play');
+ if(busy||conversationActive){
+  setPiperDiagnostic('أوقف المحادثة أولاً، ثم أعد الفحص.');
+  return;
+ }
+ if(diagBusy)return;
+ diagBusy=true;diagnosticWav=null;diagnosticEpoch=turnEpoch;
+ playButton.disabled=true;testButton.disabled=true;
+ $('#start').disabled=true;$('#send').disabled=true;
+ setPiperDiagnostic('1/3 — جارٍ استيراد مكتبة Piper…');
+ try{
+  const tts=await getPiper();
+  setPiperDiagnostic('1/3 — نجح استيراد مكتبة Piper من esm.sh.');
+  setPiperDiagnostic('2/3 — جارٍ تحميل وتهيئة النموذج العربي وإحماؤه…');
+  await ensureVoiceReady('ar');
+  setPiperDiagnostic('2/3 — نجح تحميل/تهيئة النموذج العربي وإحماؤه.');
+  if(!isEpochValid(diagnosticEpoch))throw new Error('أُلغي الفحص بسبب تغيّر الجلسة.');
+  setPiperDiagnostic('3/3 — جارٍ توليد جملة اختبار بصوت عربي…');
+  const result=await runPiperPredict(tts,'هذا اختبار لصوت الأستاذ نبيل.',VOICE_IDS.ar,diagnosticEpoch);
+  if(result.stale||!isEpochValid(diagnosticEpoch))throw new Error('أصبحت نتيجة التوليد قديمة ولم تُستخدم.');
+  const wav=result.wav;
+  if(!(wav instanceof Blob))throw new Error('predict() لم يُرجع Blob؛ النوع المستلم: '+(wav?.constructor?.name||typeof wav));
+  if(wav.size<=44)throw new Error('ملف WAV فارغ أو أقصر من ترويسة WAV؛ الحجم: '+wav.size+' بايت.');
+  const headerBytes=new Uint8Array(await wav.slice(0,12).arrayBuffer());
+  const header=new TextDecoder().decode(headerBytes);
+  if(header.slice(0,4)!=='RIFF'||header.slice(8,12)!=='WAVE'){
+   throw new Error('النتيجة Blob لكنها لا تحمل ترويسة RIFF/WAVE صالحة؛ النوع: '+(wav.type||'غير محدد')+'، الحجم: '+wav.size+' بايت.');
+  }
+  diagnosticWav=wav;
+  playButton.disabled=false;
+  setPiperDiagnostic('نجحت المراحل 1 و2 و3 (التوليد). WAV صالح — '+wav.size+' بايت، النوع '+(wav.type||'غير محدد')+'. اضغط «تشغيل الصوت الناتج» لاختبار تشغيل المتصفح.');
+ }catch(error){
+  console.warn('NABIL Piper diagnostic failed:',error);
+  setPiperDiagnostic('فشل: '+(error?.message||String(error)));
+ }finally{
+  diagBusy=false;testButton.disabled=false;
+  $('#start').disabled=false;$('#send').disabled=false;
+ }
+}
+async function playPiperDiagnostic(){
+ if(!diagnosticWav){setPiperDiagnostic('لا يوجد WAV صالح؛ نفّذ فحص التحميل والتوليد أولاً.');return}
+ if(busy||conversationActive){setPiperDiagnostic('أوقف المحادثة أولاً قبل تشغيل الاختبار.');return}
+ if(!isEpochValid(diagnosticEpoch)){diagnosticWav=null;$('#piper-play').disabled=true;setPiperDiagnostic('انتهت صلاحية ملف الاختبار؛ أعد الفحص.');return}
+ unlockAudio();
+ setPiperDiagnostic('اكتمل التحميل والتوليد؛ جارٍ اختبار تشغيل الصوت من ضغطة مباشرة…');
+ const result=await playWavSafe(diagnosticWav,diagnosticEpoch);
+ if(result.played)setPiperDiagnostic('نجح التشغيل. المراحل الثلاث تعمل على هذا المتصفح.');
+ else if(String(result.reason||'').includes('play-rejected'))setPiperDiagnostic('فشل التشغيل: رفض المتصفح audio.play() — '+result.reason);
+ else setPiperDiagnostic('فشل التشغيل: '+(result.reason||'سبب غير محدد'));
 }
 function unlockAudio(){
  try{
@@ -1031,13 +1089,15 @@ function beginTurn(message,options={}){
 }
 function ask(message){return beginTurn(message)}
 $('#start').onclick=()=>{
- if(busy||conversationActive)return;
+ if(busy||conversationActive||diagBusy)return;
  unlockAudio();
  if(!SR){setStatus('التعرّف الصوتي غير مدعوم بهذا المتصفح؛ اكتب سؤالك.');return}
  conversationActive=true;$('#start').disabled=true;$('#start').textContent='المحادثة جارية';
  startListening();
 };
-$('#send').onclick=()=>{const q=typed.value.trim();if(q){typed.value='';ask(q)}};
+$('#send').onclick=()=>{if(diagBusy)return;const q=typed.value.trim();if(q){typed.value='';ask(q)}};
+$('#piper-test').onclick=runPiperDiagnostic;
+$('#piper-play').onclick=playPiperDiagnostic;
 typed.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#send').click()}});
 if(document.readyState==='complete')warmDefaultVoice();else window.addEventListener('load',warmDefaultVoice,{once:true});
 $('#stop').onclick=()=>{
