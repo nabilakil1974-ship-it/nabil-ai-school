@@ -24,6 +24,8 @@ textarea{width:100%;margin-top:12px;border:1px solid #45617b;border-radius:12px;
 .eq-actions button.secondary{background:#40566b}.eq-switch{display:flex;align-items:center;gap:9px;margin:10px 0;font-size:14px}
 .eq-switch input{width:20px;height:20px;accent-color:#48a9ff}
 @media(min-width:560px){.eq-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}}
+
+.voice-test{margin-top:16px;border:1px solid #49627a;border-radius:14px;background:#102338;padding:12px}.voice-test summary{cursor:pointer;font-weight:800;color:#8ed7ff}.voice-test p{font-size:12px;color:#a9bfd2;line-height:1.6}.voice-test label{display:block;margin:10px 0 5px;font-size:13px;font-weight:700}.voice-test input,.voice-test textarea{width:100%;margin:0;border:1px solid #45617b;border-radius:9px;background:#0d1a28;color:#fff;padding:10px;font:inherit}.voice-test textarea{min-height:150px;direction:rtl}.voice-test .vt-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.voice-test button{border:0;border-radius:9px;padding:10px 12px;background:#2878d0;color:#fff;font:inherit;font-weight:700}.voice-test button:disabled{opacity:.45}.voice-test output{display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;padding:9px;border-radius:8px;background:#091521;color:#aee7ff;font-size:12px;line-height:1.6}.voice-test audio{display:block;width:100%;margin-top:10px}
 </style></head>
 <body><main>
 <header class="head"><small>NABIL AI</small><h1>الأستاذ نبيل</h1><p>محادثة مباشرة مع أستاذك</p></header>
@@ -704,6 +706,17 @@ C8DyrNrLZ5cEb9iUEUeH/9k=" alt="صورة الأستاذ نبيل"><div id="status
 <textarea id="typed" placeholder="أو اكتب رسالتك هنا..."></textarea>
 <div class="controls"><button id="start">🎙 تكلّم</button><button id="send">إرسال</button><button id="stop" class="stop">إيقاف</button></div>
 <div class="notice">تحدّث مع الأستاذ نبيل بلغتك، وسيجيبك بصوت واضح. يمكنك متابعة الحوار سؤالاً بعد سؤال؛ ويظل سياق الجلسة في الصفحة الحالية فقط.</div>
+
+<details class="voice-test">
+ <summary>اختبار صوت نبيل — للإدارة فقط</summary>
+ <p>أدخل رمز الإدارة مؤقتاً، ثم ارفع عينة WAV وافحص حالتها. لا يُحفظ الرمز في المتصفح ولا يُرسل إلا إلى نقطة رفع العينة المحمية.</p>
+ <label for="voiceAdminToken">رمز الإدارة</label><input id="voiceAdminToken" type="password" autocomplete="off" placeholder="NABIL_VOICE_ADMIN_TOKEN">
+ <label for="voiceReferenceFile">العينة المرجعية (WAV / PCM، حتى 2 MB)</label><input id="voiceReferenceFile" type="file" accept=".wav,audio/wav">
+ <div class="vt-actions"><button id="voiceUpload" type="button">رفع العينة</button><button id="voiceStatus" type="button">فحص حالة العينة</button></div>
+ <label for="voiceLongText">نص عربي طويل للاختبار (أكثر من 2500 حرف)</label><textarea id="voiceLongText" placeholder="الصق هنا نصاً عربياً يتجاوز 2500 حرف لاختبار تقسيم النص ودمج المقاطع..."></textarea>
+ <div class="vt-actions"><button id="voiceSynthesize" type="button">توليد الصوت وتشغيله</button></div>
+ <output id="voiceTestResult" aria-live="polite">بانتظار الاختبار.</output><audio id="voiceTestAudio" controls playsinline></audio>
+</details>
 </main>
 <script>
 (()=>{'use strict';const $=s=>document.querySelector(s),chat=$('#chat'),status=$('#status'),typed=$('#typed');
