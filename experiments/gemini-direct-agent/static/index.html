@@ -746,7 +746,8 @@ function stopActivePlayback(){
 function detachRecognitionInstance(inst){
  if(!inst)return;
  recognitionAbortedMap.set(inst,true);
- inst.onstart=null;inst.onresult=null;inst.onerror=null;inst.onend=null;
+ inst.onstart=null;inst.onresult=null;inst.onerror=null;
+ // Keep onend attached: it reads the abort marker before checking session identity.
  try{inst.abort()}catch(_){try{inst.stop()}catch(__){}}
 }
 function stopRecognitionSafely(){
@@ -948,7 +949,8 @@ function startListening(){
  }
 }
 function beginTurn(message,options={}){
- if(busy||!message.trim())return false;
+ if(!message.trim())return false;
+ // A new user turn supersedes the previous stream and all of its pending audio.
  turnEpoch++;const epoch=turnEpoch;invalidateEpochsBefore(epoch);
  if(controller){try{controller.abort()}catch(_){}}
  controller=null;stopRecognitionSafely();stopActivePlayback();
