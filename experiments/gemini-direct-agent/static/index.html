@@ -703,7 +703,7 @@ C8DyrNrLZ5cEb9iUEUeH/9k=" alt="صورة الأستاذ نبيل"><div id="status
 <section id="chat" aria-live="polite"><div class="msg assistant">أهلاً بك، أنا الأستاذ نبيل. تفضّل، كيف فيني ساعدك؟</div></section>
 <textarea id="typed" placeholder="أو اكتب رسالتك هنا..."></textarea>
 <div class="controls"><button id="start">🎙 تكلّم</button><button id="send">إرسال</button><button id="stop" class="stop">إيقاف</button></div>
-<div class="controls"><button id="voice-ar-test">اختبار الصوت العربي</button><button id="voice-en-test">Test English voice</button><button id="voice-fr-test">Tester la voix française</button></div>
+<div class="controls"><button id="voice-en-test">Test American English voice</button><button id="voice-fr-test">Tester la voix française</button></div>
 <div class="notice">اضغط على كل زر لسماع عينة باللغة الأصلية. كل لغة تُحمّل نموذجها الصوتي المستقل.</div>
 <div class="controls"><button id="piper-test">فحص تحميل Piper وتوليد WAV</button><button id="piper-play" disabled>تشغيل الصوت الناتج</button></div>
 <div id="piper-diagnostic" class="notice" role="status" aria-live="polite">فحص الصوت التشخيصي: لم يبدأ بعد.</div>
@@ -728,7 +728,7 @@ C8DyrNrLZ5cEb9iUEUeH/9k=" alt="صورة الأستاذ نبيل"><div id="status
 (()=>{'use strict';
 const $=s=>document.querySelector(s),chat=$('#chat'),status=$('#status'),typed=$('#typed');
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const VOICE_IDS={ar:'ar_JO-kareem-medium',en:'en_US-ryan-high',fr:'fr_FR-siwis-medium'};
+const VOICE_IDS={en:'en_US-ryan-high',fr:'fr_FR-siwis-medium'};
 let currentRecognition=null,currentRecognitionSession=0,recognitionActive=false,restartTimer=null;
 const recognitionAbortedMap=new WeakMap();
 let busy=false,conversationActive=false,controller=null,streamFinished=false,pendingSpeech=0;
@@ -772,8 +772,8 @@ let piperPredictTail=Promise.resolve();
 let turnEpoch=0,minValidEpoch=0;
 const epochSynthesisQueues=new Map(),epochPlaybackQueues=new Map(),voiceReadyPromises={};
 
-function detectSpeechLanguage(text,fallback='ar'){
- if(/[\u0600-\u06FF]/.test(text))return'ar';
+function detectSpeechLanguage(text,fallback='en'){
+ if(/[\u0600-\u06FF]/.test(text))return'en';
  const t=' '+text.toLowerCase().replace(/[^a-zà-ÿ' ]/g,' ')+' ';
  const fr=/\b(le|la|les|un|une|des|du|de|dans|avec|pour|est|sont|vous|nous|je|tu|il|elle|bonjour|merci|comment|pourquoi|parce|donc|mathématiques|fonction|équation|théorème)\b/.test(t)||/[àâçéèêëîïôùûüÿœ]/i.test(text);
  if(fr)return'fr';
@@ -836,19 +836,18 @@ function langFor(text){
 async function getPiper(){
  if(!piperModulePromise){
   piperModulePromise=import('https://esm.sh/@mintplex-labs/piper-tts-web@1.0.5').then(piper=>{
-   // Match the exact ONNX + Piper asset paths that passed the standalone Arabic WAV test.
+   // Match the ONNX + Piper asset paths used by the standalone WAV test.
    if(typeof piper.TtsSession?.create!=='function')throw new Error('نسخة Piper لا تعرض TtsSession.create؛ تعذّر ضبط مسار ONNX Runtime.');
    const wasmPaths={
     onnxWasm:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/',
     piperData:'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.data',
     piperWasm:'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.wasm'
    };
-   // Keep one real Piper model session per voice. Never mutate an Arabic session
-   // to pretend it is an English or French model.
+   // Keep one independent Piper model session per supported language.
    const sessionPromises=new Map();
    return {
     predict:async({text,voiceId})=>{
-     const id=voiceId||VOICE_IDS.ar;
+     const id=voiceId||VOICE_IDS.en;
      if(!sessionPromises.has(id)){
       const sessionPromise=piper.TtsSession.create({voiceId:id,wasmPaths})
        .catch(error=>{sessionPromises.delete(id);throw error});
@@ -880,8 +879,9 @@ async function ensureVoiceReady(lang){
  if(!voiceReadyPromises[lang]){
   voiceReadyPromises[lang]=(async()=>{
    const tts=await getPiper();
-   const voiceId=VOICE_IDS[lang]||VOICE_IDS.ar;
-   const warmText=lang==='ar'?'أهلاً بك':lang==='fr'?'Bonjour':'Hello';
+   const voiceId=VOICE_IDS[lang];
+   if(!voiceId)throw new Error('Unsupported Piper language: '+lang);
+   const warmText=lang==='fr'?'Bonjour':'Hello';
    await runPiperPredict(tts,warmText,voiceId,null);
    return tts;
   })().catch(error=>{delete voiceReadyPromises[lang];throw error});
@@ -889,23 +889,22 @@ async function ensureVoiceReady(lang){
  return voiceReadyPromises[lang];
 }
 function warmDefaultVoice(){
- ensureVoiceReady('ar').catch(error=>console.warn('NABIL Piper Arabic warm-up failed:',error));
+ ensureVoiceReady('en').catch(error=>console.warn('NABIL Piper English warm-up failed:',error));
 }
 function setPiperDiagnostic(message){
  const panel=$('#piper-diagnostic');
  if(panel)panel.textContent='فحص Piper: '+message;
 }
 async function runPiperVoiceSample(lang){
- const buttons={ar:$('#voice-ar-test'),en:$('#voice-en-test'),fr:$('#voice-fr-test')};
+ const buttons={en:$('#voice-en-test'),fr:$('#voice-fr-test')};
  const samples={
-  ar:'أهلاً بكم، أنا الأستاذ نبيل. اليوم سنتعلّم خطوةً جديدة.',
   en:'Hello! I am Professor Nabil. Today we will learn a new idea together.',
   fr:"Bonjour ! Je suis le professeur Nabil. Aujourd'hui, nous allons apprendre une nouvelle notion."
  };
  const button=buttons[lang];
  if(busy||conversationActive||diagBusy){setPiperDiagnostic('أوقف المحادثة أولاً قبل اختبار الأصوات.');return}
  diagBusy=true;
- for(const b of Object.values(buttons))b.disabled=true;
+ for(const b of Object.values(buttons))if(b)b.disabled=true;
  $('#piper-test').disabled=true;$('#piper-play').disabled=true;
  try{
   setPiperDiagnostic('جارٍ تحميل النموذج '+lang+' المستقل ثم توليد العينة…');
@@ -925,7 +924,7 @@ async function runPiperVoiceSample(lang){
   setPiperDiagnostic('فشل اختبار '+lang+': '+(error?.message||String(error)));
  }finally{
   diagBusy=false;
-  for(const b of Object.values(buttons))b.disabled=false;
+  for(const b of Object.values(buttons))if(b)b.disabled=false;
   $('#piper-test').disabled=false;
  }
 }
@@ -943,12 +942,12 @@ async function runPiperDiagnostic(){
  try{
   const tts=await getPiper();
   setPiperDiagnostic('1/3 — نجح استيراد مكتبة Piper من esm.sh.');
-  setPiperDiagnostic('2/3 — جارٍ تحميل وتهيئة النموذج العربي وإحماؤه…');
-  await ensureVoiceReady('ar');
-  setPiperDiagnostic('2/3 — نجح تحميل/تهيئة النموذج العربي وإحماؤه.');
+  setPiperDiagnostic('2/3 — جارٍ تحميل وتهيئة النموذج الإنجليزي وإحماؤه…');
+  await ensureVoiceReady('en');
+  setPiperDiagnostic('2/3 — نجح تحميل/تهيئة النموذج الإنجليزي وإحماؤه.');
   if(!isEpochValid(diagnosticEpoch))throw new Error('أُلغي الفحص بسبب تغيّر الجلسة.');
-  setPiperDiagnostic('3/3 — جارٍ توليد جملة اختبار بصوت عربي…');
-  const result=await runPiperPredict(tts,'هذا اختبار لصوت الأستاذ نبيل.',VOICE_IDS.ar,diagnosticEpoch);
+  setPiperDiagnostic('3/3 — جارٍ توليد جملة اختبار بالصوت الأمريكي…');
+  const result=await runPiperPredict(tts,'Hello! This is a test of the American English voice.',VOICE_IDS.en,diagnosticEpoch);
   if(result.stale||!isEpochValid(diagnosticEpoch))throw new Error('أصبحت نتيجة التوليد قديمة ولم تُستخدم.');
   const wav=result.wav;
   if(!(wav instanceof Blob))throw new Error('predict() لم يُرجع Blob؛ النوع المستلم: '+(wav?.constructor?.name||typeof wav));
@@ -1078,7 +1077,7 @@ function speakChunkWithPiper(text,lang,epoch){
    const tts=await withTimeout(ensureVoiceReady(lang),180000,'voice-load-timeout');
    if(!isEpochValid(epoch))return{played:false,reason:'stale-after-voice-load'};
    // runPiperPredict checks this epoch before queueing and again immediately before WASM starts.
-   const synthesis=await runPiperPredict(tts,text.trim(),VOICE_IDS[lang]||VOICE_IDS.ar,epoch);
+   const synthesis=await runPiperPredict(tts,text.trim(),VOICE_IDS[lang],epoch);
    if(synthesis.stale||!isEpochValid(epoch))return{played:false,reason:'stale-after-synthesis'};
    const wav=synthesis.wav;
    if(!wav)throw new Error('Piper returned an empty audio payload');
@@ -1241,7 +1240,6 @@ $('#start').onclick=()=>{
 $('#send').onclick=()=>{if(diagBusy)return;const q=typed.value.trim();if(q){typed.value='';ask(q)}};
 $('#piper-test').onclick=runPiperDiagnostic;
 $('#piper-play').onclick=playPiperDiagnostic;
-$('#voice-ar-test').onclick=()=>runPiperVoiceSample('ar');
 $('#voice-en-test').onclick=()=>runPiperVoiceSample('en');
 $('#voice-fr-test').onclick=()=>runPiperVoiceSample('fr');
 typed.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#send').click()}});
