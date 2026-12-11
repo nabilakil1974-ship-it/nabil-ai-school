@@ -706,6 +706,8 @@ const recognitionAbortedMap=new WeakMap();
 let busy=false,conversationActive=false,controller=null,streamFinished=false,pendingSpeech=0;
 let sentenceBuffer='',activeAssistant=null,history=[],piperModulePromise=null;
 let audioContext=null,activePlaybackCancel=null,activePlaybackEpoch=-1;
+// One global Piper inference lane: stale queued turns are skipped before WASM starts.
+let piperPredictTail=Promise.resolve();
 let turnEpoch=0,minValidEpoch=0;
 const epochSynthesisQueues=new Map(),epochPlaybackQueues=new Map(),voiceReadyPromises={};
 
@@ -778,13 +780,27 @@ async function getPiper(){
  }
  return piperModulePromise;
 }
+function runPiperPredict(tts,text,voiceId,epoch=null){
+ if(epoch!==null&&!isEpochValid(epoch))return Promise.resolve({stale:true});
+ const task=piperPredictTail.then(async()=>{
+  // Recheck after acquiring the single-flight lane; interrupted queued work never enters WASM.
+  if(epoch!==null&&!isEpochValid(epoch))return{stale:true};
+  const wav=await tts.predict({text,voiceId});
+  // The inference itself is not force-cancelled; its stale result is discarded.
+  if(epoch!==null&&!isEpochValid(epoch))return{stale:true};
+  return{stale:false,wav};
+ });
+ // Keep the lane occupied until the real predict() promise settles, even if a caller stops waiting.
+ piperPredictTail=task.then(()=>undefined,()=>undefined);
+ return task;
+}
 async function ensureVoiceReady(lang){
  if(!voiceReadyPromises[lang]){
   voiceReadyPromises[lang]=(async()=>{
    const tts=await getPiper();
    const voiceId=VOICE_IDS[lang]||VOICE_IDS.ar;
    const warmText=lang==='ar'?'أهلاً بك':lang==='fr'?'Bonjour':'Hello';
-   await tts.predict({text:warmText,voiceId});
+   await runPiperPredict(tts,warmText,voiceId,null);
    return tts;
   })().catch(error=>{delete voiceReadyPromises[lang];throw error});
  }
@@ -860,8 +876,10 @@ function speakChunkWithPiper(text,lang,epoch){
   try{
    const tts=await withTimeout(ensureVoiceReady(lang),45000,'voice-load-timeout');
    if(!isEpochValid(epoch))return{played:false,reason:'stale-after-voice-load'};
-   const wav=await withTimeout(tts.predict({text:text.trim(),voiceId:VOICE_IDS[lang]||VOICE_IDS.ar}),45000,'piper-synthesis-timeout');
-   if(!isEpochValid(epoch))return{played:false,reason:'stale-after-synthesis'};
+   // runPiperPredict checks this epoch before queueing and again immediately before WASM starts.
+   const synthesis=await runPiperPredict(tts,text.trim(),VOICE_IDS[lang]||VOICE_IDS.ar,epoch);
+   if(synthesis.stale||!isEpochValid(epoch))return{played:false,reason:'stale-after-synthesis'};
+   const wav=synthesis.wav;
    if(!wav)throw new Error('Piper returned an empty audio payload');
    const result=await enqueueEpochPlayback(wav,epoch);
    if(!result.played&&isEpochValid(epoch)&&result.reason!=='cancelled'&&result.reason!=='stale-epoch'){
