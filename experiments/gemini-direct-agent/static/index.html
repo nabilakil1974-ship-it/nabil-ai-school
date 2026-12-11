@@ -827,6 +827,7 @@ function speakChunkWithNabil(text,lang,epoch){
   let done=false,timer=null,audio=null,objectUrl=null,aborter=null;
   const finish=(ok,why)=>{
    if(done)return;done=true;clearTimeout(timer);
+   if(!ok&&aborter){try{aborter.abort()}catch(_){}}
    if(audio){audio.onended=null;audio.onerror=null;if(!ok){try{audio.pause();audio.currentTime=0}catch(_){}}}
    if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null}
    resolve({played:ok,reason:why});
