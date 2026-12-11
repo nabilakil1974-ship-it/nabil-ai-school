@@ -780,15 +780,13 @@ function langFor(text){
 async function getPiper(){
  if(!piperModulePromise){
   piperModulePromise=import('https://esm.sh/@mintplex-labs/piper-tts-web@1.0.5').then(piper=>{
-   // Use Piper's public TtsSession wasmPaths option to keep ORT 1.18.0
-   // assets on one known CDN instead of the package's failing cdnjs default.
+   // Match the exact ONNX + Piper asset paths that passed the standalone Arabic WAV test.
    if(typeof piper.TtsSession?.create!=='function')throw new Error('نسخة Piper لا تعرض TtsSession.create؛ تعذّر ضبط مسار ONNX Runtime.');
-   const defaults=piper.TtsSession.WASM_LOCATIONS||{};
    const wasmPaths={
-    ...defaults,
-    onnxWasm:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/'
+    onnxWasm:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/',
+    piperData:'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.data',
+    piperWasm:'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.wasm'
    };
-   if(!wasmPaths.piperData||!wasmPaths.piperWasm)throw new Error('تعذّر تحديد ملفات Piper phonemizer الافتراضية.');
    let sessionPromise=null;
    return {
     predict:async({text,voiceId})=>{
@@ -951,7 +949,7 @@ function speakChunkWithPiper(text,lang,epoch){
  const task=previous.then(async()=>{
   if(!isEpochValid(epoch))return{played:false,reason:'stale-epoch'};
   try{
-   const tts=await withTimeout(ensureVoiceReady(lang),45000,'voice-load-timeout');
+   const tts=await withTimeout(ensureVoiceReady(lang),180000,'voice-load-timeout');
    if(!isEpochValid(epoch))return{played:false,reason:'stale-after-voice-load'};
    // runPiperPredict checks this epoch before queueing and again immediately before WASM starts.
    const synthesis=await runPiperPredict(tts,text.trim(),VOICE_IDS[lang]||VOICE_IDS.ar,epoch);
