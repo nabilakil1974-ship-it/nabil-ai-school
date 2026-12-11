@@ -778,7 +778,7 @@ const AR_LET={A:'إيه',B:'بي',C:'سي',D:'دي',E:'إي',F:'إف',G:'جي',H
 function enVoice(){
   const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];
   return vs.find(v=>/^en[-_]US/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))||null}
-function rate(){return Math.min(1.6,0.55+speed*0.45)}
+let speed=0.7;function rate(){return Math.min(1.6,0.55+speed*0.45)}
 function arVoiceObj(){const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];return vs.find(v=>/^ar/i.test(v.lang))||null}
 function speakableAr(t){
   return String(t||'').replace(/\^\{\s*(-?[^{}]+)\s*\}/g,' أُس $1 ')
@@ -791,8 +791,15 @@ function speakable(t){
     .replace(/×/g,' times ').replace(/÷/g,' divided by ').replace(/−/g,' minus ')
     .replace(/([A-Z])([A-Z])\u0302([A-Z])/g,'angle $1 $2 $3').replace(/([A-Z])\u0302/g,'angle $1').replace(/∠/g,' angle ').replace(/≅/g,' is congruent to ').replace(/↔/g,' corresponds to ').replace(/⟂/g,' is perpendicular to ').replace(/∥/g,' is parallel to ').replace(/△/g,' triangle ').replace(/⇒/g,' therefore ').replace(/(\d+(?:\.\d+)?)\s*°/g,'$1 degrees ').replace(/=/g,' equals ').replace(/≠/g,' is not equal to ').replace(/\s+/g,' ').trim()}
 
+function finishIfReady(epoch){
+ if(!isEpochValid(epoch)||!streamFinished||pendingSpeech>0)return;
+ busy=false;
+ if(activePlaybackEpoch===epoch){activePlaybackEpoch=-1;activePlaybackCancel=null}
+ if(conversationActive){setStatus('الأستاذ نبيل يستمع إليك الآن…');startListening()}
+ else setStatus('اكتمل الرد — أنا جاهز لسؤالك التالي');
+}
 function speakChunkWithNabil(text,lang,epoch){if(!isEpochValid(epoch)||!text.trim())return Promise.resolve({played:false,reason:'stale'});pendingSpeech++;const prev=epochSynthesisQueues.get(epoch)||Promise.resolve();const task=prev.then(()=>new Promise(resolve=>{let done=false,timer;const finish=(ok,why)=>{if(done)return;done=true;clearTimeout(timer);resolve({played:ok,reason:why})};if(!isEpochValid(epoch)){finish(false,'stale');return}const speechText=lang==='ar'?speakableAr(text):speakable(text);const u=new SpeechSynthesisUtterance(speechText);u.lang=lang==='ar'?'ar-SA':'en-US';u.rate=rate();const v=lang==='ar'?arVoiceObj():enVoice();if(v)u.voice=v;u.onend=()=>finish(true,'ended');u.onerror=e=>finish(false,e.error||'speech-error');timer=setTimeout(()=>finish(false,'timeout'),30000);activePlaybackEpoch=epoch;activePlaybackCancel=()=>{try{speechSynthesis.cancel()}catch(_){}finish(false,'cancelled')};speechSynthesis.speak(u)})).then(r=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return r},()=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return{played:false}});epochSynthesisQueues.set(epoch,task.then(()=>undefined,()=>undefined));return task}
-function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){if(!isEpochValid(epoch))return;while(sentenceBuffer.trim()){const p=sentenceBuffer.search(/[.!؟?۔\\n]/);if(p>=0&&(p<95||flush)){let c=p+1;while(c<sentenceBuffer.length&&/\\s/.test(sentenceBuffer[c]))c++;speakChunkWithNabil(sentenceBuffer.slice(0,c),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c);continue}if(sentenceBuffer.length>=88){let c=sentenceBuffer.lastIndexOf(' ',105);if(c<55)c=sentenceBuffer.indexOf(' ',88);if(c>0){speakChunkWithNabil(sentenceBuffer.slice(0,c+1),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c+1);continue}}break}if(flush&&sentenceBuffer.trim()){speakChunkWithNabil(sentenceBuffer,lang,epoch);sentenceBuffer=''}}
+function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){if(!isEpochValid(epoch))return;while(sentenceBuffer.trim()){const p=sentenceBuffer.search(/[.!؟?۔\n]/);if(p>=0&&(p<95||flush)){let c=p+1;while(c<sentenceBuffer.length&&/\s/.test(sentenceBuffer[c]))c++;speakChunkWithNabil(sentenceBuffer.slice(0,c),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c);continue}if(sentenceBuffer.length>=88){let c=sentenceBuffer.lastIndexOf(' ',105);if(c<55)c=sentenceBuffer.indexOf(' ',88);if(c>0){speakChunkWithNabil(sentenceBuffer.slice(0,c+1),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c+1);continue}}break}if(flush&&sentenceBuffer.trim()){speakChunkWithNabil(sentenceBuffer,lang,epoch);sentenceBuffer=''}}
 function startListening(){
  clearTimeout(restartTimer);restartTimer=null;
  if(!conversationActive||busy||!SR||currentRecognition||recognitionActive)return;
