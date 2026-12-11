@@ -703,73 +703,14 @@ C8DyrNrLZ5cEb9iUEUeH/9k=" alt="صورة الأستاذ نبيل"><div id="status
 <section id="chat" aria-live="polite"><div class="msg assistant">Hello! I am Professor Nabil. How can I help you today?</div></section>
 <textarea id="typed" placeholder="أو اكتب رسالتك هنا..."></textarea>
 <div class="controls"><button id="start">🎙 تكلّم</button><button id="send">إرسال</button><button id="stop" class="stop">إيقاف</button></div>
-<div class="controls"><button id="piper-test">فحص تحميل Piper وتوليد WAV</button><button id="piper-play" disabled>تشغيل الصوت الناتج</button></div>
-<div id="piper-diagnostic" class="notice" role="status" aria-live="polite">فحص الصوت التشخيصي: لم يبدأ بعد.</div>
-<section class="eq-panel" aria-label="إعدادات صوت الأستاذ نبيل">
- <h2>ضبط نبرة الصوت</h2>
- <p class="eq-intro">حرّك المؤشرات واسمع الفرق مباشرة في الردود التالية. الإعدادات محفوظة على هذا الجهاز أثناء التجربة فقط، ولا تغيّر محرك Piper.</p>
- <label class="eq-switch"><input id="eq-enabled" type="checkbox" checked> تفعيل تحسين الصوت</label>
- <div class="eq-grid">
-  <div class="eq-row"><label for="eq-hp">تنقية الترددات المنخفضة</label><output id="eq-hp-value">75 Hz</output><input id="eq-hp" type="range" min="40" max="150" step="5" value="75"></div>
-  <div class="eq-row"><label for="eq-180">دفء الصوت — 180 Hz</label><output id="eq-180-value">-1.5 dB</output><input id="eq-180" type="range" min="-6" max="3" step="0.5" value="-1.5"></div>
-  <div class="eq-row"><label for="eq-500">تخفيف العكارة — 500 Hz</label><output id="eq-500-value">-1 dB</output><input id="eq-500" type="range" min="-6" max="3" step="0.5" value="-1"></div>
-  <div class="eq-row"><label for="eq-3200">وضوح الكلام — 3200 Hz</label><output id="eq-3200-value">+2 dB</output><input id="eq-3200" type="range" min="-2" max="6" step="0.5" value="2"></div>
-  <div class="eq-row"><label for="eq-5500">حضور الصوت — 5500 Hz</label><output id="eq-5500-value">+1.5 dB</output><input id="eq-5500" type="range" min="-2" max="6" step="0.5" value="1.5"></div>
-  <div class="eq-row"><label for="eq-9000">هواء وصفاء — 9000 Hz</label><output id="eq-9000-value">+1.5 dB</output><input id="eq-9000" type="range" min="-2" max="6" step="0.5" value="1.5"></div>
- </div>
- <div class="eq-actions"><button id="eq-reset" type="button">إرجاع الإعدادات الأصلية</button><button id="eq-clear" class="secondary" type="button">إيقاف التحسين</button></div>
- <div id="eq-status" class="notice" aria-live="polite">الإعدادات الحالية تُطبّق على تشغيل Piper.</div>
-</section>
 <div class="notice">تحدّث مع الأستاذ نبيل بلغتك، وسيجيبك بصوت واضح. يمكنك متابعة الحوار سؤالاً بعد سؤال؛ ويظل سياق الجلسة في الصفحة الحالية فقط.</div>
 </main>
 <script>
-(()=>{'use strict';
-const $=s=>document.querySelector(s),chat=$('#chat'),status=$('#status'),typed=$('#typed');
+(()=>{'use strict';const $=s=>document.querySelector(s),chat=$('#chat'),status=$('#status'),typed=$('#typed');
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const VOICE_IDS={en:'en_US-ryan-high',fr:'fr_FR-siwis-medium'};
-let currentRecognition=null,currentRecognitionSession=0,recognitionActive=false,restartTimer=null;
-const recognitionAbortedMap=new WeakMap();
-let busy=false,conversationActive=false,controller=null,streamFinished=false,pendingSpeech=0;
-let sentenceBuffer='',activeAssistant=null,history=[],piperModulePromise=null;
-let audioContext=null,activePlaybackCancel=null,activePlaybackEpoch=-1;
-const DEFAULT_EQ={enabled:true,hp:75,low180:-1.5,mid500:-1,presence3200:2,presence5500:1.5,air9000:1.5};
-let eqSettings={...DEFAULT_EQ},activeEqFilterNodes={};
-function eqReadSettings(){
- try{const saved=JSON.parse(localStorage.getItem('nabil-piper-eq-v1')||'null');if(saved&&typeof saved==='object')eqSettings={...DEFAULT_EQ,...saved}}catch(_){}
-}
-function eqPersist(){try{localStorage.setItem('nabil-piper-eq-v1',JSON.stringify(eqSettings))}catch(_){}}
-function eqFormat(value){const n=Number(value);return (n>0?'+':'')+n+' dB'}
-function eqRender(){
- const rows=[['hp',eqSettings.hp,' Hz'],['180',eqSettings.low180,' dB'],['500',eqSettings.mid500,' dB'],['3200',eqSettings.presence3200,' dB'],['5500',eqSettings.presence5500,' dB'],['9000',eqSettings.air9000,' dB']];
- for(const [id,value,unit] of rows){const input=$('#eq-'+id),out=$('#eq-'+id+'-value');if(input)input.value=value;if(out)out.textContent=id==='hp'?value+unit:eqFormat(value)}
- const enabled=$('#eq-enabled');if(enabled)enabled.checked=!!eqSettings.enabled;
- const status=$('#eq-status');if(status)status.textContent=eqSettings.enabled?'التحسين مفعّل — التغييرات الجديدة تُطبّق فوراً على الصوت الجاري أو الرد التالي.':'التحسين متوقف — تسمع صوت Piper الأصلي دون EQ.';
-}
-function eqApplyLive(){
- const smooth=(key,value)=>{const p=activeEqFilterNodes[key]?.[key==='hp'?'frequency':'gain'];if(p&&audioContext){try{p.setTargetAtTime(value,audioContext.currentTime,0.035)}catch(_){p.value=value}}};
- smooth('hp',eqSettings.hp);smooth('low180',eqSettings.low180);smooth('mid500',eqSettings.mid500);
- smooth('presence3200',eqSettings.presence3200);smooth('presence5500',eqSettings.presence5500);smooth('air9000',eqSettings.air9000);
- for(const [key,node] of Object.entries(activeEqFilterNodes)){if(key!=='hp')node.gain.setTargetAtTime(eqSettings.enabled?eqSettings[key]:0,audioContext.currentTime,0.035)}
- const hp=activeEqFilterNodes.hp;if(hp)hp.frequency.setTargetAtTime(eqSettings.enabled?eqSettings.hp:10,audioContext.currentTime,0.035);
-}
-function eqInit(){
- eqReadSettings();eqRender();
- const map={hp:'hp',180:'low180',500:'mid500',3200:'presence3200',5500:'presence5500',9000:'air9000'};
- for(const [id,key] of Object.entries(map)){
-  const input=$('#eq-'+id);if(!input)continue;
-  input.addEventListener('input',()=>{eqSettings[key]=Number(input.value);eqRender();eqPersist();eqApplyLive()});
- }
- $('#eq-enabled')?.addEventListener('change',e=>{eqSettings.enabled=e.target.checked;eqRender();eqPersist();eqApplyLive()});
- $('#eq-reset')?.addEventListener('click',()=>{eqSettings={...DEFAULT_EQ};eqRender();eqPersist();eqApplyLive()});
- $('#eq-clear')?.addEventListener('click',()=>{eqSettings.enabled=false;eqRender();eqPersist();eqApplyLive()});
-}
-
-let diagBusy=false,diagnosticWav=null,diagnosticEpoch=-1;
-// One global Piper inference lane: stale queued turns are skipped before WASM starts.
-let piperPredictTail=Promise.resolve();
-let turnEpoch=0,minValidEpoch=0;
-const epochSynthesisQueues=new Map(),epochPlaybackQueues=new Map(),voiceReadyPromises={};
-
+let currentRecognition=null,currentRecognitionSession=0,recognitionActive=false,restartTimer=null;const recognitionAbortedMap=new WeakMap();
+let busy=false,conversationActive=false,controller=null,streamFinished=false,pendingSpeech=0,sentenceBuffer='',activeAssistant=null,history=[];
+let turnEpoch=0,minValidEpoch=0,activePlaybackCancel=null,activePlaybackEpoch=-1;const epochSynthesisQueues=new Map(),epochPlaybackQueues=new Map();
 function detectSpeechLanguage(text,fallback='en'){
  if(/[\u0600-\u06FF]/.test(text))return'ar';
  const t=' '+text.toLowerCase().replace(/[^a-zà-ÿ' ]/g,' ')+' ';
@@ -819,12 +760,7 @@ function stopRecognitionSafely(){
  currentRecognition=null;
  detachRecognitionInstance(old);
 }
-function stopAll(){
- turnEpoch++;invalidateEpochsBefore(turnEpoch);
- if(controller){try{controller.abort()}catch(_){}}
- controller=null;stopRecognitionSafely();stopActivePlayback();
- pendingSpeech=0;streamFinished=false;busy=false;sentenceBuffer='';
-}
+function stopAll(){turnEpoch++;invalidateEpochsBefore(turnEpoch);if(controller){try{controller.abort()}catch(_){}}controller=null;stopRecognitionSafely();stopActivePlayback();pendingSpeech=0;streamFinished=false;busy=false;sentenceBuffer='';}
 function addMessage(text,kind){
  const el=document.createElement('div');el.className='msg '+kind;el.textContent=text;
  chat.append(el);chat.scrollTop=chat.scrollHeight;return el;
@@ -834,306 +770,48 @@ function langFor(text){
  // Arabic currently uses the English voice as an experimental fallback, pending a native Arabic voice test.
  return detectSpeechLanguage(text,'en');
 }
-async function getPiper(){
- if(!piperModulePromise){
-  piperModulePromise=import('https://esm.sh/@mintplex-labs/piper-tts-web@1.0.5').then(piper=>{
-   // Match the ONNX + Piper asset paths used by the standalone WAV test.
-   if(typeof piper.TtsSession?.create!=='function')throw new Error('نسخة Piper لا تعرض TtsSession.create؛ تعذّر ضبط مسار ONNX Runtime.');
-   const wasmPaths={
-    onnxWasm:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/',
-    piperData:'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.data',
-    piperWasm:'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.wasm'
-   };
-   // Keep one independent Piper model session per supported language.
-   const sessionPromises=new Map();
-   return {
-    predict:async({text,voiceId})=>{
-     const id=voiceId||VOICE_IDS.en;
-     if(!sessionPromises.has(id)){
-      const sessionPromise=piper.TtsSession.create({voiceId:id,wasmPaths})
-       .catch(error=>{sessionPromises.delete(id);throw error});
-      sessionPromises.set(id,sessionPromise);
-     }
-     const session=await sessionPromises.get(id);
-     return session.predict(text);
-    }
-   };
-  }).catch(error=>{piperModulePromise=null;throw error});
- }
- return piperModulePromise;
-}
-function runPiperPredict(tts,text,voiceId,epoch=null){
- if(epoch!==null&&!isEpochValid(epoch))return Promise.resolve({stale:true});
- const task=piperPredictTail.then(async()=>{
-  // Recheck after acquiring the single-flight lane; interrupted queued work never enters WASM.
-  if(epoch!==null&&!isEpochValid(epoch))return{stale:true};
-  const wav=await tts.predict({text,voiceId});
-  // The inference itself is not force-cancelled; its stale result is discarded.
-  if(epoch!==null&&!isEpochValid(epoch))return{stale:true};
-  return{stale:false,wav};
- });
- // Keep the lane occupied until the real predict() promise settles, even if a caller stops waiting.
- piperPredictTail=task.then(()=>undefined,()=>undefined);
- return task;
-}
-async function ensureVoiceReady(lang){
- if(!voiceReadyPromises[lang]){
-  voiceReadyPromises[lang]=(async()=>{
-   const tts=await getPiper();
-   const voiceId=VOICE_IDS[lang];
-   if(!voiceId)throw new Error('Unsupported Piper language: '+lang);
-   const warmText=lang==='fr'?'Bonjour':'Hello';
-   await runPiperPredict(tts,warmText,voiceId,null);
-   return tts;
-  })().catch(error=>{delete voiceReadyPromises[lang];throw error});
- }
- return voiceReadyPromises[lang];
-}
-function warmDefaultVoice(){
- if(!('speechSynthesis' in window))return;
- const load=()=>{try{window.speechSynthesis.getVoices()}catch(_){}};
- load();window.speechSynthesis.addEventListener?.('voiceschanged',load,{once:true});
-}
-function setPiperDiagnostic(message){
- const panel=$('#piper-diagnostic');
- if(panel)panel.textContent='فحص Piper: '+message;
-}
-async function runPiperVoiceSample(lang){
- const buttons={en:$('#voice-en-test'),fr:$('#voice-fr-test')};
- const samples={
-  en:'Hello! I am Professor Nabil. Today we will learn a new idea together.',
-  fr:"Bonjour ! Je suis le professeur Nabil. Aujourd'hui, nous allons apprendre une nouvelle notion."
- };
- const button=buttons[lang];
- if(busy||conversationActive||diagBusy){setPiperDiagnostic('أوقف المحادثة أولاً قبل اختبار الأصوات.');return}
- diagBusy=true;
- for(const b of Object.values(buttons))if(b)b.disabled=true;
- $('#piper-test').disabled=true;$('#piper-play').disabled=true;
- try{
-  setPiperDiagnostic('جارٍ تحميل النموذج '+lang+' المستقل ثم توليد العينة…');
-  const tts=await getPiper();
-  const result=await runPiperPredict(tts,samples[lang],VOICE_IDS[lang],null);
-  const wav=result.wav;
-  if(!(wav instanceof Blob)||wav.size<=44)throw new Error('لم ينتج النموذج ملف WAV صالحاً.');
-  const header=new TextDecoder().decode(new Uint8Array(await wav.slice(0,12).arrayBuffer()));
-  if(header.slice(0,4)!=='RIFF'||header.slice(8,12)!=='WAVE')throw new Error('ملف WAV غير صالح.');
-  unlockAudio();
-  setPiperDiagnostic('تم توليد عينة '+lang+' بنجاح؛ جارٍ تشغيلها الآن…');
-  const played=await playWavSafe(wav,turnEpoch);
-  if(!played.played)throw new Error('تعذّر تشغيل العينة: '+(played.reason||'سبب غير معروف'));
-  setPiperDiagnostic('اكتمل اختبار صوت '+lang+' بنجاح. جرّب الزرّين الآخرين للمقارنة.');
- }catch(error){
-  console.warn('NABIL voice sample failed:',lang,error);
-  setPiperDiagnostic('فشل اختبار '+lang+': '+(error?.message||String(error)));
- }finally{
-  diagBusy=false;
-  for(const b of Object.values(buttons))if(b)b.disabled=false;
-  $('#piper-test').disabled=false;
- }
-}
-async function runPiperDiagnostic(){
- const testButton=$('#piper-test'),playButton=$('#piper-play');
- if(busy||conversationActive){
-  setPiperDiagnostic('أوقف المحادثة أولاً، ثم أعد الفحص.');
-  return;
- }
- if(diagBusy)return;
- diagBusy=true;diagnosticWav=null;diagnosticEpoch=turnEpoch;
- playButton.disabled=true;testButton.disabled=true;
- $('#start').disabled=true;$('#send').disabled=true;
- setPiperDiagnostic('1/3 — جارٍ استيراد مكتبة Piper…');
- try{
-  const tts=await getPiper();
-  setPiperDiagnostic('1/3 — نجح استيراد مكتبة Piper من esm.sh.');
-  setPiperDiagnostic('2/3 — جارٍ تحميل وتهيئة النموذج الإنجليزي وإحماؤه…');
-  await ensureVoiceReady('en');
-  setPiperDiagnostic('2/3 — نجح تحميل/تهيئة النموذج الإنجليزي وإحماؤه.');
-  if(!isEpochValid(diagnosticEpoch))throw new Error('أُلغي الفحص بسبب تغيّر الجلسة.');
-  setPiperDiagnostic('3/3 — جارٍ توليد جملة اختبار بالصوت الأمريكي…');
-  const result=await runPiperPredict(tts,'Hello! This is a test of the American English voice.',VOICE_IDS.en,diagnosticEpoch);
-  if(result.stale||!isEpochValid(diagnosticEpoch))throw new Error('أصبحت نتيجة التوليد قديمة ولم تُستخدم.');
-  const wav=result.wav;
-  if(!(wav instanceof Blob))throw new Error('predict() لم يُرجع Blob؛ النوع المستلم: '+(wav?.constructor?.name||typeof wav));
-  if(wav.size<=44)throw new Error('ملف WAV فارغ أو أقصر من ترويسة WAV؛ الحجم: '+wav.size+' بايت.');
-  const headerBytes=new Uint8Array(await wav.slice(0,12).arrayBuffer());
-  const header=new TextDecoder().decode(headerBytes);
-  if(header.slice(0,4)!=='RIFF'||header.slice(8,12)!=='WAVE'){
-   throw new Error('النتيجة Blob لكنها لا تحمل ترويسة RIFF/WAVE صالحة؛ النوع: '+(wav.type||'غير محدد')+'، الحجم: '+wav.size+' بايت.');
-  }
-  diagnosticWav=wav;
-  playButton.disabled=false;
-  setPiperDiagnostic('نجحت المراحل 1 و2 و3 (التوليد). WAV صالح — '+wav.size+' بايت، النوع '+(wav.type||'غير محدد')+'. اضغط «تشغيل الصوت الناتج» لاختبار تشغيل المتصفح.');
- }catch(error){
-  console.warn('NABIL Piper diagnostic failed:',error);
-  setPiperDiagnostic('فشل: '+(error?.message||String(error)));
- }finally{
-  diagBusy=false;testButton.disabled=false;
-  $('#start').disabled=false;$('#send').disabled=false;
- }
-}
-async function playPiperDiagnostic(){
- if(!diagnosticWav){setPiperDiagnostic('لا يوجد WAV صالح؛ نفّذ فحص التحميل والتوليد أولاً.');return}
- if(busy||conversationActive){setPiperDiagnostic('أوقف المحادثة أولاً قبل تشغيل الاختبار.');return}
- if(!isEpochValid(diagnosticEpoch)){diagnosticWav=null;$('#piper-play').disabled=true;setPiperDiagnostic('انتهت صلاحية ملف الاختبار؛ أعد الفحص.');return}
- unlockAudio();
- setPiperDiagnostic('اكتمل التحميل والتوليد؛ جارٍ اختبار تشغيل الصوت من ضغطة مباشرة…');
- const result=await playWavSafe(diagnosticWav,diagnosticEpoch);
- if(result.played)setPiperDiagnostic('نجح التشغيل. المراحل الثلاث تعمل على هذا المتصفح.');
- else if(String(result.reason||'').includes('play-rejected'))setPiperDiagnostic('فشل التشغيل: رفض المتصفح audio.play() — '+result.reason);
- else setPiperDiagnostic('فشل التشغيل: '+(result.reason||'سبب غير محدد'));
-}
-function unlockAudio(){
- try{
-  const AC=window.AudioContext||window.webkitAudioContext;
-  if(AC){
-   audioContext=audioContext||new AC();
-   if(audioContext.state==='suspended')audioContext.resume();
-   const osc=audioContext.createOscillator(),gain=audioContext.createGain();
-   gain.gain.value=0;osc.connect(gain);gain.connect(audioContext.destination);
-   osc.start();osc.stop(audioContext.currentTime+0.01);
-  }
- }catch(error){console.warn('NABIL audio unlock:',error)}
-}
-function withTimeout(promise,ms,label){
- let timer;
- return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label)),ms)})]).finally(()=>clearTimeout(timer));
-}
-function playWavSafe(wav,epoch){
- return new Promise(resolve=>{
-  if(!isEpochValid(epoch)||!wav){resolve({played:false,reason:'stale-or-empty'});return}
-  let url=null,audio=null,source=null,filters=[],settled=false,guard=null;
-  const settle=(played,reason)=>{
-   if(settled)return;settled=true;clearTimeout(guard);
-   if(activePlaybackCancel===cancelNow){activePlaybackCancel=null;activePlaybackEpoch=-1}
-   if(source){try{source.disconnect()}catch(_){}}
-   activeEqFilterNodes={};
-   for(const filter of filters){try{filter.disconnect()}catch(_){}}
-   if(audio){audio.onended=null;audio.onerror=null;try{audio.pause()}catch(_){}try{audio.removeAttribute('src');audio.load()}catch(_){}}
-   if(url){try{URL.revokeObjectURL(url)}catch(_){}}
-   resolve({played,reason});
-  };
-  const cancelNow=()=>settle(false,'cancelled');
+function isEpochValid(e){return e===turnEpoch&&e>=minValidEpoch}
+function purgeOldPlaybackQueues(k){for(const e of epochPlaybackQueues.keys())if(e<k)epochPlaybackQueues.delete(e);for(const e of epochSynthesisQueues.keys())if(e<k)epochSynthesisQueues.delete(e)}
+function invalidateEpochsBefore(n){minValidEpoch=Math.max(minValidEpoch,n);purgeOldPlaybackQueues(minValidEpoch);if(activePlaybackEpoch<minValidEpoch)stopActivePlayback()}
+function stopActivePlayback(){const c=activePlaybackCancel;activePlaybackCancel=null;activePlaybackEpoch=-1;if(c){try{c()}catch(_){}}try{speechSynthesis.cancel()}catch(_){}}
+function stopRecognitionSafely(){clearTimeout(restartTimer);restartTimer=null;currentRecognitionSession++;recognitionActive=false;const old=currentRecognition;currentRecognition=null;if(old){old.onstart=old.onresult=old.onerror=null;try{old.abort()}catch(_){try{old.stop()}catch(__){}}}}
+function warmDefaultVoice(){if(!('speechSynthesis'in window))return;const f=()=>{try{speechSynthesis.getVoices()}catch(_){}};f();speechSynthesis.addEventListener?.('voiceschanged',f,{once:true})}
+const AR_LET={A:'إيه',B:'بي',C:'سي',D:'دي',E:'إي',F:'إف',G:'جي',H:'إتش',I:'آي',J:'جيه',K:'كيه',L:'إل',M:'إم',N:'إن',O:'أو',P:'بي',Q:'كيو',R:'آر',S:'إس',T:'تي',U:'يو',V:'في',W:'دبليو',X:'إكس',Y:'واي',Z:'زد'};
+function enVoice(){
+  const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];
+  return vs.find(v=>/^en[-_]US/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))||null}
+function rate(){return Math.min(1.6,0.55+speed*0.45)}
+function arVoiceObj(){const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];return vs.find(v=>/^ar/i.test(v.lang))||null}
+function speakableAr(t){
+  return String(t||'').replace(/\^\{\s*(-?[^{}]+)\s*\}/g,' أُس $1 ')
+    .replace(/(\d+(?:[.,]\d+)?)\s*°/g,'$1 درجة ').replace(/°/g,' درجة ').replace(/([A-Z])\u0302/g,' زاوية $1').replace(/∠/g,' زاوية ').replace(/≅/g,' يطابق ').replace(/↔/g,' يناظر ').replace(/△/g,' المثلث ').replace(/∥/g,' يوازي ').replace(/⟂/g,' يعامد ')
+    .replace(/\b[A-Z]{1,4}\b/g,m=>' '+[...m].map(c=>AR_LET[c]||c).join(' ')+' ')
+    .replace(/×/g,' ضرب ').replace(/÷/g,' تقسيم ').replace(/\+/g,' زائد ')
+    .replace(/[−–]/g,' ناقص ').replace(/=/g,' يساوي ').replace(/[|✓✔]/g,' . ').replace(/[\[\]()]/g,' ').replace(/\s+/g,' ').trim()}
+function speakable(t){
+  return String(t||'').replace(/\^\{\s*(-?[^{}]+)\s*\}/g,' to the power $1 ')
+    .replace(/×/g,' times ').replace(/÷/g,' divided by ').replace(/−/g,' minus ')
+    .replace(/([A-Z])([A-Z])\u0302([A-Z])/g,'angle $1 $2 $3').replace(/([A-Z])\u0302/g,'angle $1').replace(/∠/g,' angle ').replace(/≅/g,' is congruent to ').replace(/↔/g,' corresponds to ').replace(/⟂/g,' is perpendicular to ').replace(/∥/g,' is parallel to ').replace(/△/g,' triangle ').replace(/⇒/g,' therefore ').replace(/(\d+(?:\.\d+)?)\s*°/g,'$1 degrees ').replace(/=/g,' equals ').replace(/≠/g,' is not equal to ').replace(/\s+/g,' ').trim()}
+function voiceLang(l){const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];return vs.find(v=>new RegExp('^'+l,'i').test(v.lang))||null}
+function speakText(text,id,ar,sl){
+  lastText=text;lastAr=ar||'';
+  const enOk=!!(voice&&text),arOk=!!(arOn&&ar);
+  if(FAST||!('speechSynthesis' in window)||(!enOk&&!arOk))return null;
   try{
-   if(!isEpochValid(epoch)){settle(false,'stale-epoch');return}
-   url=URL.createObjectURL(wav);audio=new Audio(url);audio.preload='auto';audio.volume=1;
-   // Gentle Juniper-inspired EQ on Piper output only; no pitch/time alteration.
-   // Low rumble trim, mild warmth reduction, clearer presence and airy top end.
-   if(audioContext&&(audioContext.state==='running'||audioContext.state==='suspended')&&typeof audioContext.createMediaElementSource==='function'){
-    try{
-     if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
-     source=audioContext.createMediaElementSource(audio);
-     const makeFilter=(type,frequency,gain,q)=>{
-      const f=audioContext.createBiquadFilter();f.type=type;f.frequency.value=frequency;
-      if(gain!==undefined)f.gain.value=gain;if(q!==undefined)f.Q.value=q;
-      filters.push(f);return f;
-     };
-     const chain=[
-      makeFilter('highpass',eqSettings.enabled?eqSettings.hp:10),
-      makeFilter('lowshelf',180,eqSettings.enabled?eqSettings.low180:0),
-      makeFilter('peaking',500,eqSettings.enabled?eqSettings.mid500:0,0.8),
-      makeFilter('peaking',3200,eqSettings.enabled?eqSettings.presence3200:0,0.9),
-      makeFilter('peaking',5500,eqSettings.enabled?eqSettings.presence5500:0,1),
-      makeFilter('highshelf',9000,eqSettings.enabled?eqSettings.air9000:0)
-     ];
-     activeEqFilterNodes={hp:chain[0],low180:chain[1],mid500:chain[2],presence3200:chain[3],presence5500:chain[4],air9000:chain[5]};
-     let node=source;for(const filter of chain){node.connect(filter);node=filter}node.connect(audioContext.destination);
-    }catch(eqError){
-     console.warn('NABIL Piper EQ unavailable; using original playback:',eqError);
-     if(source){try{source.disconnect()}catch(_){}source=null}
-     for(const filter of filters){try{filter.disconnect()}catch(_){}}filters=[];
-    }
-   }
-   activePlaybackCancel=cancelNow;activePlaybackEpoch=epoch;
-   guard=setTimeout(()=>settle(false,'timeout'),30000);
-   audio.onended=()=>settle(true,'ended');
-   audio.onerror=()=>settle(false,'media-error');
-   if(!isEpochValid(epoch)){settle(false,'stale-before-play');return}
-   audio.play().catch(error=>settle(false,'play-rejected: '+(error?.message||error)));
-  }catch(error){settle(false,'play-error: '+(error?.message||error))}
- });
-}
-function enqueueEpochPlayback(wav,epoch){
- if(!isEpochValid(epoch))return Promise.resolve({played:false,reason:'stale-epoch'});
- const previous=epochPlaybackQueues.get(epoch)||Promise.resolve();
- const task=previous.then(()=>{
-  if(!isEpochValid(epoch))return{played:false,reason:'stale-epoch'};
-  return playWavSafe(wav,epoch);
- });
- epochPlaybackQueues.set(epoch,task.then(()=>undefined,()=>undefined));
- return task;
-}
-function finishIfReady(epoch=turnEpoch){
- if(!isEpochValid(epoch)||!streamFinished||pendingSpeech!==0)return;
- busy=false;controller=null;
- if(conversationActive){
-  setStatus('الأستاذ نبيل جاهز لسماع سؤالك التالي');
-  startListening();
- }else setStatus('انتهى الشرح — تفضّل، أكمل سؤالك');
-}
-function selectBrowserVoice(lang){
- const voices=window.speechSynthesis?.getVoices?.()||[];
- const prefix=lang==='ar'?'ar':lang==='fr'?'fr':'en';
- const preferred=lang==='ar'?['ar-LB','ar','ar-SA','ar-EG']:lang==='fr'?['fr-FR','fr-CA','fr']:['en-US','en-GB','en'];
- for(const wanted of preferred){const match=voices.find(v=>(v.lang||'').toLowerCase()===wanted.toLowerCase());if(match)return match}
- return voices.find(v=>(v.lang||'').toLowerCase().startsWith(prefix))||null;
-}
-function speakChunkWithPiper(text,lang,epoch){
- if(!isEpochValid(epoch)||!text.trim())return Promise.resolve({played:false,reason:'stale-or-empty'});
- if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
-  setStatus('النطق غير مدعوم في هذا المتصفح؛ يمكنك قراءة الجواب كتابةً.');
-  return Promise.resolve({played:false,reason:'speech-synthesis-unavailable'});
- }
- pendingSpeech++;
- const previous=epochSynthesisQueues.get(epoch)||Promise.resolve();
- const task=previous.then(()=>new Promise(resolve=>{
-  let settled=false;
-  const finish=(played,reason)=>{if(settled)return;settled=true;resolve({played,reason})};
-  if(!isEpochValid(epoch)){finish(false,'stale-epoch');return}
-  try{
-   const utterance=new SpeechSynthesisUtterance(text.trim());
-   utterance.lang=lang==='ar'?'ar':lang==='fr'?'fr-FR':'en-US';
-   const voice=selectBrowserVoice(lang);if(voice)utterance.voice=voice;
-   utterance.rate=0.96;utterance.pitch=1;
-   utterance.onend=()=>finish(true,'ended');
-   utterance.onerror=e=>finish(false,e.error||'speech-error');
-   if(!isEpochValid(epoch)){finish(false,'stale-before-speak');return}
-   window.speechSynthesis.speak(utterance);
-  }catch(error){finish(false,error?.message||'speech-error')}
- })).then(result=>{
-  if(isEpochValid(epoch)){
-   pendingSpeech=Math.max(0,pendingSpeech-1);
-   if(!result.played&&result.reason!=='stale-epoch'&&result.reason!=='stale-before-speak')setStatus('تعذّر تشغيل صوت الأستاذ نبيل؛ يمكنك قراءة الجواب كتابةً.');
-   finishIfReady(epoch);
-  }
-  return result;
- },error=>{
-  if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);console.warn('NABIL browser speech queue error:',error);finishIfReady(epoch)}
-  return{played:false,reason:'queue-error'};
- });
- epochSynthesisQueues.set(epoch,task.then(()=>undefined,()=>undefined));
- return task;
-}
-function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){
- if(!isEpochValid(epoch))return;
- while(sentenceBuffer.trim()){
-  const punctuation=sentenceBuffer.search(/[.!؟?۔\n]/);
-  if(punctuation>=0&&(punctuation<95||flush)){
-   let cut=punctuation+1;
-   while(cut<sentenceBuffer.length&&/\s/.test(sentenceBuffer[cut]))cut++;
-   speakChunkWithPiper(sentenceBuffer.slice(0,cut),lang,epoch);
-   sentenceBuffer=sentenceBuffer.slice(cut);continue;
-  }
-  if(sentenceBuffer.length>=88){
-   let cut=sentenceBuffer.lastIndexOf(' ',105);
-   if(cut<55)cut=sentenceBuffer.indexOf(' ',88);
-   if(cut>0){speakChunkWithPiper(sentenceBuffer.slice(0,cut+1),lang,epoch);sentenceBuffer=sentenceBuffer.slice(cut+1);continue}
-  }
-  break;
- }
- if(flush&&sentenceBuffer.trim()){
-  speakChunkWithPiper(sentenceBuffer,lang,epoch);sentenceBuffer='';
- }
-}
+    speechSynthesis.cancel();
+    const h={done:false,started:false,t0:Date.now(),text:(enOk?text:'')+' '+(arOk?ar:''),pending:0};
+    const add=u=>{h.pending++;
+      u.onstart=()=>{h.started=true;speaking=true;voiceNote.classList.remove('on');try{parent.postMessage({type:'NABIL_VOICE_STATE',state:'playing'},'*')}catch(e){}};
+      u.onend=u.onerror=()=>{try{parent.postMessage({type:'NABIL_VOICE_STATE',state:'paused'},'*')}catch(e){};h.pending--;if(h.pending<=0){h.done=true;speaking=false}};
+      speechSynthesis.speak(u)};
+    if(enOk&&(sl==='ar'||sl==='fr')){const u=new SpeechSynthesisUtterance(sl==='ar'?speakableAr(text):speakFr(text));u.lang=sl==='ar'?'ar-SA':'fr-FR';u.rate=rate();const v=voiceLang(sl);if(v)u.voice=v;add(u)}
+    else if(enOk){const u=new SpeechSynthesisUtterance(speakable(text));u.lang='en-US';u.rate=rate();const v=enVoice();if(v)u.voice=v;add(u)}
+    if(arOk){const u=new SpeechSynthesisUtterance(speakableAr(ar));u.lang='ar-SA';u.rate=rate();const v=arVoiceObj();if(v)u.voice=v;add(u)}
+    setTimeout(()=>{if(!h.started&&!h.done&&id===run&&!paused){showVoiceNote()}},1600);
+    return h}
+  catch(e){return null}}
+function speakChunkWithNabil(text,lang,epoch){if(!isEpochValid(epoch)||!text.trim())return Promise.resolve({played:false,reason:'stale'});pendingSpeech++;const prev=epochSynthesisQueues.get(epoch)||Promise.resolve();const task=prev.then(()=>new Promise(resolve=>{let done=false,timer;const finish=(ok,why)=>{if(done)return;done=true;clearTimeout(timer);resolve({played:ok,reason:why})};if(!isEpochValid(epoch)){finish(false,'stale');return}const u=new SpeechSynthesisUtterance(speakable(text));u.lang=lang==='ar'?'ar-SA':'en-US';u.rate=rate();const v=lang==='ar'?arVoiceObj():enVoice();if(v)u.voice=v;u.onend=()=>finish(true,'ended');u.onerror=e=>finish(false,e.error||'speech-error');timer=setTimeout(()=>finish(false,'timeout'),30000);activePlaybackEpoch=epoch;activePlaybackCancel=()=>{try{speechSynthesis.cancel()}catch(_){}finish(false,'cancelled')};speechSynthesis.speak(u)})).then(r=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return r},()=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return{played:false}});epochSynthesisQueues.set(epoch,task.then(()=>undefined,()=>undefined));return task}
+function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){if(!isEpochValid(epoch))return;while(sentenceBuffer.trim()){const p=sentenceBuffer.search(/[.!؟?۔\\n]/);if(p>=0&&(p<95||flush)){let c=p+1;while(c<sentenceBuffer.length&&/\\s/.test(sentenceBuffer[c]))c++;speakChunkWithNabil(sentenceBuffer.slice(0,c),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c);continue}if(sentenceBuffer.length>=88){let c=sentenceBuffer.lastIndexOf(' ',105);if(c<55)c=sentenceBuffer.indexOf(' ',88);if(c>0){speakChunkWithNabil(sentenceBuffer.slice(0,c+1),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c+1);continue}}break}if(flush&&sentenceBuffer.trim()){speakChunkWithNabil(sentenceBuffer,lang,epoch);sentenceBuffer=''}}
 function startListening(){
  clearTimeout(restartTimer);restartTimer=null;
  if(!conversationActive||busy||!SR||currentRecognition||recognitionActive)return;
@@ -1240,8 +918,7 @@ function beginTurn(message,options={}){
 }
 function ask(message){return beginTurn(message)}
 $('#start').onclick=()=>{
- if(busy||conversationActive||diagBusy)return;
- unlockAudio();
+ if(busy||conversationActive)return;
  if(!SR){setStatus('التعرّف الصوتي غير مدعوم بهذا المتصفح؛ اكتب سؤالك.');return}
  conversationActive=true;$('#start').disabled=true;$('#start').textContent='المحادثة جارية';
  // One automatic English welcome after the user starts the microphone session.
@@ -1251,13 +928,10 @@ $('#start').onclick=()=>{
  const greeting='Hello! I am Professor Nabil. How can I help you today?';
  addMessage(greeting,'assistant');
  setStatus('Hello! I am Professor Nabil — جارٍ بدء المحادثة…');
- speakChunkWithPiper(greeting,'en',epoch);
+ speakChunkWithNabil(greeting,'en',epoch);
 };
-$('#send').onclick=()=>{if(diagBusy)return;const q=typed.value.trim();if(q){typed.value='';ask(q)}};
-$('#piper-test').onclick=runPiperDiagnostic;
-$('#piper-play').onclick=playPiperDiagnostic;
+$('#send').onclick=()=>{const q=typed.value.trim();if(q){typed.value='';ask(q)}};
 typed.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#send').click()}});
-eqInit();
 if(document.readyState==='complete')warmDefaultVoice();else window.addEventListener('load',warmDefaultVoice,{once:true});
 $('#stop').onclick=()=>{
  conversationActive=false;stopAll();$('#start').disabled=false;$('#start').textContent='🎙 تكلّم';
