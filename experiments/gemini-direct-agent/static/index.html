@@ -789,7 +789,7 @@ function langFor(text){
 function isEpochValid(e){return e===turnEpoch&&e>=minValidEpoch}
 function purgeOldPlaybackQueues(k){for(const e of epochPlaybackQueues.keys())if(e<k)epochPlaybackQueues.delete(e);for(const e of epochSynthesisQueues.keys())if(e<k)epochSynthesisQueues.delete(e)}
 function invalidateEpochsBefore(n){minValidEpoch=Math.max(minValidEpoch,n);purgeOldPlaybackQueues(minValidEpoch);if(activePlaybackEpoch<minValidEpoch)stopActivePlayback()}
-function stopActivePlayback(){const c=activePlaybackCancel;activePlaybackCancel=null;activePlaybackEpoch=-1;if(c){try{c()}catch(_){}}try{speechSynthesis.cancel()}catch(_){}}
+function stopActivePlayback(){const c=activePlaybackCancel;activePlaybackCancel=null;activePlaybackEpoch=-1;if(c){try{c()}catch(_){}}try{window.NABIL_STOP_ARABIC&&window.NABIL_STOP_ARABIC()}catch(_){}try{speechSynthesis.cancel()}catch(_){}}
 function stopRecognitionSafely(){clearTimeout(restartTimer);restartTimer=null;currentRecognitionSession++;recognitionActive=false;const old=currentRecognition;currentRecognition=null;if(old){old.onstart=old.onresult=old.onerror=null;try{old.abort()}catch(_){try{old.stop()}catch(__){}}}}
 function warmDefaultVoice(){if(!('speechSynthesis'in window))return;const f=()=>{try{speechSynthesis.getVoices()}catch(_){}};f();speechSynthesis.addEventListener?.('voiceschanged',f,{once:true})}
 const AR_LET={A:'إيه',B:'بي',C:'سي',D:'دي',E:'إي',F:'إف',G:'جي',H:'إتش',I:'آي',J:'جيه',K:'كيه',L:'إل',M:'إم',N:'إن',O:'أو',P:'بي',Q:'كيو',R:'آر',S:'إس',T:'تي',U:'يو',V:'في',W:'دبليو',X:'إكس',Y:'واي',Z:'زد'};
@@ -819,9 +819,66 @@ function finishIfReady(epoch){
  if(conversationActive){setStatus('الأستاذ نبيل يستمع إليك الآن…');startListening()}
  else setStatus('اكتمل الرد — أنا جاهز لسؤالك التالي');
 }
-function speakChunkWithNabil(text,lang,epoch){if(!isEpochValid(epoch)||!text.trim())return Promise.resolve({played:false,reason:'stale'});pendingSpeech++;const prev=epochSynthesisQueues.get(epoch)||Promise.resolve();const task=prev.then(()=>new Promise(resolve=>{let done=false,timer;const finish=(ok,why)=>{if(done)return;done=true;clearTimeout(timer);resolve({played:ok,reason:why})};if(!isEpochValid(epoch)){finish(false,'stale');return}const speechText=lang==='ar'?speakableAr(text):lang==='fr'?String(text||'').replace(/×/g,' fois ').replace(/÷/g,' divisé par ').replace(/=/g,' égal à ').replace(/\s+/g,' ').trim():speakable(text);const u=new SpeechSynthesisUtterance(speechText);u.lang=lang==='ar'?'ar-SA':lang==='fr'?'fr-FR':'en-US';u.rate=rate();const v=lang==='ar'?arVoiceObj():lang==='fr'?frVoice():enVoice();if(v)u.voice=v;u.onend=()=>finish(true,'ended');u.onerror=e=>finish(false,e.error||'speech-error');timer=setTimeout(()=>finish(false,'timeout'),30000);activePlaybackEpoch=epoch;activePlaybackCancel=()=>{try{speechSynthesis.cancel()}catch(_){}finish(false,'cancelled')};speechSynthesis.speak(u)})).then(r=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return r},()=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return{played:false}});epochSynthesisQueues.set(epoch,task.then(()=>undefined,()=>undefined));return task}
+function speakChunkWithNabil(text,lang,epoch){
+ if(!isEpochValid(epoch)||!text.trim())return Promise.resolve({played:false,reason:'stale'});
+ if(lang==='ar'&&typeof window.NABIL_PLAY_ARABIC==='function'){
+  pendingSpeech++;
+  const prev=epochSynthesisQueues.get(epoch)||Promise.resolve();
+  const task=prev.then(()=>window.NABIL_PLAY_ARABIC(text,epoch)).then(r=>{
+   if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}
+   return r||{played:false,reason:'no-audio'};
+  },()=>{
+   if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}
+   return{played:false,reason:'arabic-tts-failed'};
+  });
+  epochSynthesisQueues.set(epoch,task.then(()=>undefined,()=>undefined));
+  return task;
+ }
+ pendingSpeech++;
+ const prev=epochSynthesisQueues.get(epoch)||Promise.resolve();
+ const task=prev.then(()=>new Promise(resolve=>{
+  let done=false,timer;
+  const finish=(ok,why)=>{if(done)return;done=true;clearTimeout(timer);resolve({played:ok,reason:why})};
+  if(!isEpochValid(epoch)){finish(false,'stale');return}
+  const speechText=lang==='ar'?speakableAr(text):lang==='fr'?String(text||'').replace(/×/g,' fois ').replace(/÷/g,' divisé par ').replace(/=/g,' égal à ').replace(/\\s+/g,' ').trim():speakable(text);
+  const u=new SpeechSynthesisUtterance(speechText);u.lang=lang==='ar'?'ar-SA':lang==='fr'?'fr-FR':'en-US';u.rate=rate();
+  const v=lang==='ar'?arVoiceObj():lang==='fr'?frVoice():enVoice();if(v)u.voice=v;
+  u.onend=()=>finish(true,'ended');u.onerror=e=>finish(false,e.error||'speech-error');
+  timer=setTimeout(()=>finish(false,'timeout'),30000);activePlaybackEpoch=epoch;
+  activePlaybackCancel=()=>{try{speechSynthesis.cancel()}catch(_){}finish(false,'cancelled')};
+  speechSynthesis.speak(u)
+ })).then(r=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return r},()=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return{played:false}});
+ epochSynthesisQueues.set(epoch,task.then(()=>undefined,()=>undefined));return task
+}
 function speakDetectedChunk(chunk,fallback,epoch){const spokenLang=forcedSpeechLanguage||detectSpeechLanguage(chunk,fallback);return speakChunkWithNabil(chunk,spokenLang,epoch)}
-function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){if(!isEpochValid(epoch))return;while(sentenceBuffer.trim()){const p=sentenceBuffer.search(/[.!؟?۔\n]/);if(p>=0&&(p<95||flush)){let c=p+1;while(c<sentenceBuffer.length&&/\s/.test(sentenceBuffer[c]))c++;speakDetectedChunk(sentenceBuffer.slice(0,c),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c);continue}if(sentenceBuffer.length>=88){let c=sentenceBuffer.lastIndexOf(' ',105);if(c<55)c=sentenceBuffer.indexOf(' ',88);if(c>0){speakDetectedChunk(sentenceBuffer.slice(0,c+1),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c+1);continue}}break}if(flush&&sentenceBuffer.trim()){speakDetectedChunk(sentenceBuffer,lang,epoch);sentenceBuffer=''}}
+function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){
+ if(!isEpochValid(epoch))return;
+ const arabic=(lang==='ar'||forcedSpeechLanguage==='ar');
+ if(arabic){
+  while(sentenceBuffer.trim()){
+   const endings=[...sentenceBuffer.matchAll(/[.!؟?۔\\n]/g)];
+   let end=-1;
+   if(endings.length>=2)end=endings[1].index+1;
+   else if(endings.length===1&&sentenceBuffer.length>=220)end=endings[0].index+1;
+   else if(sentenceBuffer.length>=320){end=sentenceBuffer.lastIndexOf(' ',320);if(end<200)break}
+   else if(flush)end=sentenceBuffer.length;
+   else break;
+   if(end<=0)break;
+   const chunk=sentenceBuffer.slice(0,end).trim();
+   sentenceBuffer=sentenceBuffer.slice(end).trimStart();
+   if(chunk)speakDetectedChunk(chunk,lang,epoch);
+  }
+  if(flush&&sentenceBuffer.trim()){speakDetectedChunk(sentenceBuffer.trim(),lang,epoch);sentenceBuffer=''}
+  return;
+ }
+ while(sentenceBuffer.trim()){
+  const p=sentenceBuffer.search(/[.!؟?۔\\n]/);
+  if(p>=0&&(p<95||flush)){let c=p+1;while(c<sentenceBuffer.length&&/\\s/.test(sentenceBuffer[c]))c++;speakDetectedChunk(sentenceBuffer.slice(0,c),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c);continue}
+  if(sentenceBuffer.length>=88){let c=sentenceBuffer.lastIndexOf(' ',105);if(c<55)c=sentenceBuffer.indexOf(' ',88);if(c>0){speakDetectedChunk(sentenceBuffer.slice(0,c+1),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c+1);continue}}
+  break
+ }
+ if(flush&&sentenceBuffer.trim()){speakDetectedChunk(sentenceBuffer,lang,epoch);sentenceBuffer=''}
+}
 function startListening(){
  clearTimeout(restartTimer);restartTimer=null;
  if(!conversationActive||busy||!SR||currentRecognition||recognitionActive)return;
@@ -950,4 +1007,5 @@ $('#stop').onclick=()=>{
  setStatus('أنهيت المحادثة الصوتية');
 };
 })();
-</script></body></html>
+</script><script src="/static/voice-clone.js"></script>
+</body></html>
