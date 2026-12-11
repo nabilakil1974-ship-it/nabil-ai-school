@@ -713,12 +713,10 @@ let busy=false,conversationActive=false,controller=null,streamFinished=false,pen
 let turnEpoch=0,minValidEpoch=0,activePlaybackCancel=null,activePlaybackEpoch=-1;const epochSynthesisQueues=new Map(),epochPlaybackQueues=new Map();
 function detectSpeechLanguage(text,fallback='en'){
  if(/[\u0600-\u06FF]/.test(text))return'ar';
- const t=' '+text.toLowerCase().replace(/[^a-zà-ÿ' ]/g,' ')+' ';
- const fr=/\b(le|la|les|un|une|des|du|de|dans|avec|pour|est|sont|vous|nous|je|tu|il|elle|bonjour|merci|comment|pourquoi|parce|donc|mathématiques|fonction|équation|théorème)\b/.test(t)||/[àâçéèêëîïôùûüÿœ]/i.test(text);
- if(fr)return'fr';
+ const t=' '+text.toLowerCase().replace(/[^a-z' ]/g,' ')+' ';
  const en=/\b(the|this|that|these|those|what|why|how|where|when|which|with|from|your|you|are|is|was|were|because|therefore|hello|thanks|please|function|equation|theorem)\b/.test(t);
  if(en)return'en';
- return fallback;
+ return fallback==='ar'?'ar':'en';
 }
 function setStatus(s){
  status.textContent=s;
@@ -792,25 +790,8 @@ function speakable(t){
   return String(t||'').replace(/\^\{\s*(-?[^{}]+)\s*\}/g,' to the power $1 ')
     .replace(/×/g,' times ').replace(/÷/g,' divided by ').replace(/−/g,' minus ')
     .replace(/([A-Z])([A-Z])\u0302([A-Z])/g,'angle $1 $2 $3').replace(/([A-Z])\u0302/g,'angle $1').replace(/∠/g,' angle ').replace(/≅/g,' is congruent to ').replace(/↔/g,' corresponds to ').replace(/⟂/g,' is perpendicular to ').replace(/∥/g,' is parallel to ').replace(/△/g,' triangle ').replace(/⇒/g,' therefore ').replace(/(\d+(?:\.\d+)?)\s*°/g,'$1 degrees ').replace(/=/g,' equals ').replace(/≠/g,' is not equal to ').replace(/\s+/g,' ').trim()}
-function voiceLang(l){const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];return vs.find(v=>new RegExp('^'+l,'i').test(v.lang))||null}
-function speakText(text,id,ar,sl){
-  lastText=text;lastAr=ar||'';
-  const enOk=!!(voice&&text),arOk=!!(arOn&&ar);
-  if(FAST||!('speechSynthesis' in window)||(!enOk&&!arOk))return null;
-  try{
-    speechSynthesis.cancel();
-    const h={done:false,started:false,t0:Date.now(),text:(enOk?text:'')+' '+(arOk?ar:''),pending:0};
-    const add=u=>{h.pending++;
-      u.onstart=()=>{h.started=true;speaking=true;voiceNote.classList.remove('on');try{parent.postMessage({type:'NABIL_VOICE_STATE',state:'playing'},'*')}catch(e){}};
-      u.onend=u.onerror=()=>{try{parent.postMessage({type:'NABIL_VOICE_STATE',state:'paused'},'*')}catch(e){};h.pending--;if(h.pending<=0){h.done=true;speaking=false}};
-      speechSynthesis.speak(u)};
-    if(enOk&&(sl==='ar'||sl==='fr')){const u=new SpeechSynthesisUtterance(sl==='ar'?speakableAr(text):speakFr(text));u.lang=sl==='ar'?'ar-SA':'fr-FR';u.rate=rate();const v=voiceLang(sl);if(v)u.voice=v;add(u)}
-    else if(enOk){const u=new SpeechSynthesisUtterance(speakable(text));u.lang='en-US';u.rate=rate();const v=enVoice();if(v)u.voice=v;add(u)}
-    if(arOk){const u=new SpeechSynthesisUtterance(speakableAr(ar));u.lang='ar-SA';u.rate=rate();const v=arVoiceObj();if(v)u.voice=v;add(u)}
-    setTimeout(()=>{if(!h.started&&!h.done&&id===run&&!paused){showVoiceNote()}},1600);
-    return h}
-  catch(e){return null}}
-function speakChunkWithNabil(text,lang,epoch){if(!isEpochValid(epoch)||!text.trim())return Promise.resolve({played:false,reason:'stale'});pendingSpeech++;const prev=epochSynthesisQueues.get(epoch)||Promise.resolve();const task=prev.then(()=>new Promise(resolve=>{let done=false,timer;const finish=(ok,why)=>{if(done)return;done=true;clearTimeout(timer);resolve({played:ok,reason:why})};if(!isEpochValid(epoch)){finish(false,'stale');return}const u=new SpeechSynthesisUtterance(speakable(text));u.lang=lang==='ar'?'ar-SA':'en-US';u.rate=rate();const v=lang==='ar'?arVoiceObj():enVoice();if(v)u.voice=v;u.onend=()=>finish(true,'ended');u.onerror=e=>finish(false,e.error||'speech-error');timer=setTimeout(()=>finish(false,'timeout'),30000);activePlaybackEpoch=epoch;activePlaybackCancel=()=>{try{speechSynthesis.cancel()}catch(_){}finish(false,'cancelled')};speechSynthesis.speak(u)})).then(r=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return r},()=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return{played:false}});epochSynthesisQueues.set(epoch,task.then(()=>undefined,()=>undefined));return task}
+
+function speakChunkWithNabil(text,lang,epoch){if(!isEpochValid(epoch)||!text.trim())return Promise.resolve({played:false,reason:'stale'});pendingSpeech++;const prev=epochSynthesisQueues.get(epoch)||Promise.resolve();const task=prev.then(()=>new Promise(resolve=>{let done=false,timer;const finish=(ok,why)=>{if(done)return;done=true;clearTimeout(timer);resolve({played:ok,reason:why})};if(!isEpochValid(epoch)){finish(false,'stale');return}const speechText=lang==='ar'?speakableAr(text):speakable(text);const u=new SpeechSynthesisUtterance(speechText);u.lang=lang==='ar'?'ar-SA':'en-US';u.rate=rate();const v=lang==='ar'?arVoiceObj():enVoice();if(v)u.voice=v;u.onend=()=>finish(true,'ended');u.onerror=e=>finish(false,e.error||'speech-error');timer=setTimeout(()=>finish(false,'timeout'),30000);activePlaybackEpoch=epoch;activePlaybackCancel=()=>{try{speechSynthesis.cancel()}catch(_){}finish(false,'cancelled')};speechSynthesis.speak(u)})).then(r=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return r},()=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return{played:false}});epochSynthesisQueues.set(epoch,task.then(()=>undefined,()=>undefined));return task}
 function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){if(!isEpochValid(epoch))return;while(sentenceBuffer.trim()){const p=sentenceBuffer.search(/[.!؟?۔\\n]/);if(p>=0&&(p<95||flush)){let c=p+1;while(c<sentenceBuffer.length&&/\\s/.test(sentenceBuffer[c]))c++;speakChunkWithNabil(sentenceBuffer.slice(0,c),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c);continue}if(sentenceBuffer.length>=88){let c=sentenceBuffer.lastIndexOf(' ',105);if(c<55)c=sentenceBuffer.indexOf(' ',88);if(c>0){speakChunkWithNabil(sentenceBuffer.slice(0,c+1),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c+1);continue}}break}if(flush&&sentenceBuffer.trim()){speakChunkWithNabil(sentenceBuffer,lang,epoch);sentenceBuffer=''}}
 function startListening(){
  clearTimeout(restartTimer);restartTimer=null;
