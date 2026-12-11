@@ -7,11 +7,14 @@ lazily and reused for subsequent Arabic chunks.
 from __future__ import annotations
 
 import asyncio
+import io
 import os
+import re
 import secrets
 import tempfile
+import wave
 from pathlib import Path
-from typing import Optional
+from typing import List
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
@@ -23,7 +26,8 @@ _REFERENCE_PATH = Path(os.getenv("NABIL_AR_VOICE_REF_PATH", "/tmp/nabil_voice_re
 _ADMIN_TOKEN = os.getenv("NABIL_VOICE_ADMIN_TOKEN", "")
 _REFERENCE_TEXT = os.getenv("NABIL_AR_VOICE_REF_TEXT", "").strip()
 _MAX_REFERENCE_BYTES = 2 * 1024 * 1024
-_MAX_TEXT_CHARS = 2500
+_MAX_TEXT_CHARS = 20000
+_TTS_CHUNK_CHARS = 2400
 
 _tts = None
 _tts_lock = asyncio.Lock()
@@ -32,6 +36,59 @@ _inference_lock = asyncio.Lock()
 
 class SynthesisRequest(BaseModel):
     text: str = Field(min_length=1, max_length=_MAX_TEXT_CHARS)
+
+
+def split_arabic_text_for_tts(text: str, limit: int = _TTS_CHUNK_CHARS) -> List[str]:
+    """Split at sentence/punctuation boundaries; fall back to word boundaries."""
+    clean = re.sub(r"\\s+", " ", str(text or "")).strip()
+    if not clean:
+        return []
+    if len(clean) <= limit:
+        return [clean]
+
+    sentences = re.split(r"(?<=[.!?؟،؛])\\s+", clean)
+    chunks: List[str] = []
+    current = ""
+
+    for sentence in sentences:
+        words = sentence.split()
+        for word in words:
+            candidate = f"{current} {word}".strip()
+            if len(candidate) <= limit:
+                current = candidate
+                continue
+            if current:
+                chunks.append(current)
+                current = ""
+            # Defensive handling for a single unbroken token longer than the limit.
+            while len(word) > limit:
+                chunks.append(word[:limit])
+                word = word[limit:]
+            current = word
+
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def _merge_wav_chunks(chunks: List[bytes]) -> bytes:
+    """Join compatible PCM WAV chunks into one WAV file without playback gaps."""
+    if not chunks:
+        raise RuntimeError("لم يُنتج محرك الصوت أي مقطع.")
+    output = io.BytesIO()
+    expected = None
+    with wave.open(output, "wb") as writer:
+        for chunk in chunks:
+            with wave.open(io.BytesIO(chunk), "rb") as reader:
+                params = reader.getparams()
+                signature = (params.nchannels, params.sampwidth, params.framerate, params.comptype)
+                if expected is None:
+                    expected = signature
+                    writer.setparams(params)
+                elif signature != expected:
+                    raise RuntimeError("صيغة مقاطع الصوت غير متطابقة ولا يمكن دمجها بأمان.")
+                writer.writeframes(reader.readframes(reader.getnframes()))
+    return output.getvalue()
 
 
 def _load_model():
@@ -59,12 +116,7 @@ def _save_reference(data: bytes) -> dict:
     return {"saved": True, "bytes": len(data)}
 
 
-def _synthesize(text: str) -> bytes:
-    if not _REFERENCE_PATH.is_file():
-        raise FileNotFoundError(
-            "لم يُرفع تسجيل صوت نبيل بعد إلى خدمة الصوت المحلية."
-        )
-    model = _load_model()
+def _synthesize_chunk(model, text: str) -> bytes:
     fd, output_name = tempfile.mkstemp(prefix="nabil-ar-", suffix=".wav")
     os.close(fd)
     output_path = Path(output_name)
@@ -82,6 +134,19 @@ def _synthesize(text: str) -> bytes:
         return output_path.read_bytes()
     finally:
         output_path.unlink(missing_ok=True)
+
+
+def _synthesize(text: str) -> bytes:
+    if not _REFERENCE_PATH.is_file():
+        raise FileNotFoundError(
+            "لم يُرفع تسجيل صوت نبيل بعد إلى خدمة الصوت المحلية."
+        )
+    chunks = split_arabic_text_for_tts(text)
+    if not chunks:
+        raise ValueError("النص فارغ.")
+    model = _load_model()
+    audio_chunks = [_synthesize_chunk(model, chunk) for chunk in chunks]
+    return _merge_wav_chunks(audio_chunks)
 
 
 @router.get("/api/voice/status")
