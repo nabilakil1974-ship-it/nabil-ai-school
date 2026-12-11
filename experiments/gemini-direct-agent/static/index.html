@@ -1086,14 +1086,14 @@ function speakChunkWithPiper(text,lang,epoch){
  pendingSpeech++;
  const previous=epochSynthesisQueues.get(epoch)||Promise.resolve();
  const task=previous.then(()=>new Promise(resolve=>{
-  if(!isEpochValid(epoch)){resolve({played:false,reason:'stale-epoch'});return}
+  let settled=false;
+  const finish=(played,reason)=>{if(settled)return;settled=true;resolve({played,reason})};
+  if(!isEpochValid(epoch)){finish(false,'stale-epoch');return}
   try{
    const utterance=new SpeechSynthesisUtterance(text.trim());
    utterance.lang=lang==='ar'?'ar':lang==='fr'?'fr-FR':'en-US';
    const voice=selectBrowserVoice(lang);if(voice)utterance.voice=voice;
    utterance.rate=0.96;utterance.pitch=1;
-   let settled=false;
-   const finish=(played,reason)=>{if(settled)return;settled=true;resolve({played,reason})};
    utterance.onend=()=>finish(true,'ended');
    utterance.onerror=e=>finish(false,e.error||'speech-error');
    if(!isEpochValid(epoch)){finish(false,'stale-before-speak');return}
