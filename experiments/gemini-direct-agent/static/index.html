@@ -711,12 +711,29 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let currentRecognition=null,currentRecognitionSession=0,recognitionActive=false,restartTimer=null;const recognitionAbortedMap=new WeakMap();
 let busy=false,conversationActive=false,controller=null,streamFinished=false,pendingSpeech=0,sentenceBuffer='',activeAssistant=null,history=[];
 let turnEpoch=0,minValidEpoch=0,activePlaybackCancel=null,activePlaybackEpoch=-1;const epochSynthesisQueues=new Map(),epochPlaybackQueues=new Map();
+let forcedSpeechLanguage=null;
+function explicitLanguageIntent(text){
+ const s=String(text||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,' ');
+ if(/(?:\b(?:speak|talk|answer|reply|respond|stay)\b.{0,24}\b(?:english|french|arabic)\b|\b(?:in|only|use)\s+(?:english|french|arabic)\b|\b(?:english|french|arabic)\s+only\b)/i.test(s)){
+  if(/\bfrench\b/i.test(s))return'fr';
+  if(/\barabic\b/i.test(s))return'ar';
+  if(/\benglish\b/i.test(s))return'en';
+ }
+ const ar=String(text||'');
+ if(/(?:احكي|تكلم|تكلّم|جاوب|رد|خليك|باللغة|بلغة|حصراً|فقط).{0,24}(?:إنجليزي|انجليزي|الإنكليزية|الانكليزية|الإنجليزية|الانجليزية)/i.test(ar)||/(?:إنجليزي|انجليزي|الإنكليزية|الانكليزية|الإنجليزية|الانجليزية).{0,20}(?:فقط|دائماً|دايماً)/i.test(ar))return'en';
+ if(/(?:احكي|تكلم|تكلّم|جاوب|رد|خليك|باللغة|بلغة|فقط).{0,24}(?:فرنسي|الفرنسية|فرنساوي)/i.test(ar))return'fr';
+ if(/(?:احكي|تكلم|تكلّم|جاوب|رد|خليك|باللغة|بلغة|فقط).{0,24}(?:عربي|العربية)/i.test(ar))return'ar';
+ return null;
+}
 function detectSpeechLanguage(text,fallback='en'){
+ if(forcedSpeechLanguage)return forcedSpeechLanguage;
  if(/[\u0600-\u06FF]/.test(text))return'ar';
- const t=' '+String(text||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z' ]/g,' ')+' ';
- const fr=/\b(bonjour|bonsoir|salut|merci|beaucoup|comment|pourquoi|comment|vous|nous|je|tu|il|elle|ils|elles|avec|dans|pour|est|sont|une|des|les|le|la|et|mais|parce|donc|bonjour|francais|francaise|aujourd|demain|au revoir|oui|non)\b/.test(t);
- if(fr)return'fr';
- const en=/\b(the|this|that|these|those|what|why|how|where|when|which|with|from|your|you|are|is|was|were|because|therefore|hello|thanks|please|function|equation|theorem)\b/.test(t);
+ const raw=String(text||'').toLowerCase();
+ const t=' '+raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z' ]/g,' ')+' ';
+ const frenchMarks=/[àâæçéèêëîïôœùûüÿ]/i.test(raw);
+ const fr=/\b(bonjour|bonsoir|salut|merci|beaucoup|comment|pourquoi|vous|nous|je|tu|il|elle|ils|elles|avec|dans|pour|est|sont|une|des|les|le|la|et|mais|parce|donc|francais|francaise|aujourd|demain|au revoir|oui|non|mon|ma|mes|ton|ta|tes|votre|vos|qui|que|quoi|quand|ou|sur|sous|entre|sans|chez|bien|fait|faire|etre|avoir|peux|peut|voudrais|voudrez|s il vous plait)\b/.test(t);
+ if(frenchMarks||fr)return'fr';
+ const en=/\b(the|this|that|these|those|what|why|how|where|when|which|with|from|your|you|are|is|was|were|because|therefore|hello|thanks|please|function|equation|theorem|solve|find|value|equals|step|first|second|third|let|now|we|our|can|could|would|should|help|today)\b/.test(t);
  if(en)return'en';
  return fallback==='ar'?'ar':fallback==='fr'?'fr':'en';
 }
@@ -766,8 +783,8 @@ function addMessage(text,kind){
  chat.append(el);chat.scrollTop=chat.scrollHeight;return el;
 }
 function langFor(text){
- // Send the user's language to Gemini; speech playback is detected per assistant sentence.
- return detectSpeechLanguage(text,'en');
+ // Keep Gemini's response language aligned with the user's explicit session language.
+ return forcedSpeechLanguage||detectSpeechLanguage(text,'en');
 }
 function isEpochValid(e){return e===turnEpoch&&e>=minValidEpoch}
 function purgeOldPlaybackQueues(k){for(const e of epochPlaybackQueues.keys())if(e<k)epochPlaybackQueues.delete(e);for(const e of epochSynthesisQueues.keys())if(e<k)epochSynthesisQueues.delete(e)}
@@ -803,7 +820,7 @@ function finishIfReady(epoch){
  else setStatus('اكتمل الرد — أنا جاهز لسؤالك التالي');
 }
 function speakChunkWithNabil(text,lang,epoch){if(!isEpochValid(epoch)||!text.trim())return Promise.resolve({played:false,reason:'stale'});pendingSpeech++;const prev=epochSynthesisQueues.get(epoch)||Promise.resolve();const task=prev.then(()=>new Promise(resolve=>{let done=false,timer;const finish=(ok,why)=>{if(done)return;done=true;clearTimeout(timer);resolve({played:ok,reason:why})};if(!isEpochValid(epoch)){finish(false,'stale');return}const speechText=lang==='ar'?speakableAr(text):lang==='fr'?String(text||'').replace(/×/g,' fois ').replace(/÷/g,' divisé par ').replace(/=/g,' égal à ').replace(/\s+/g,' ').trim():speakable(text);const u=new SpeechSynthesisUtterance(speechText);u.lang=lang==='ar'?'ar-SA':lang==='fr'?'fr-FR':'en-US';u.rate=rate();const v=lang==='ar'?arVoiceObj():lang==='fr'?frVoice():enVoice();if(v)u.voice=v;u.onend=()=>finish(true,'ended');u.onerror=e=>finish(false,e.error||'speech-error');timer=setTimeout(()=>finish(false,'timeout'),30000);activePlaybackEpoch=epoch;activePlaybackCancel=()=>{try{speechSynthesis.cancel()}catch(_){}finish(false,'cancelled')};speechSynthesis.speak(u)})).then(r=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return r},()=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}return{played:false}});epochSynthesisQueues.set(epoch,task.then(()=>undefined,()=>undefined));return task}
-function speakDetectedChunk(chunk,fallback,epoch){const spokenLang=detectSpeechLanguage(chunk,fallback);return speakChunkWithNabil(chunk,spokenLang,epoch)}
+function speakDetectedChunk(chunk,fallback,epoch){const spokenLang=forcedSpeechLanguage||detectSpeechLanguage(chunk,fallback);return speakChunkWithNabil(chunk,spokenLang,epoch)}
 function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){if(!isEpochValid(epoch))return;while(sentenceBuffer.trim()){const p=sentenceBuffer.search(/[.!؟?۔\n]/);if(p>=0&&(p<95||flush)){let c=p+1;while(c<sentenceBuffer.length&&/\s/.test(sentenceBuffer[c]))c++;speakDetectedChunk(sentenceBuffer.slice(0,c),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c);continue}if(sentenceBuffer.length>=88){let c=sentenceBuffer.lastIndexOf(' ',105);if(c<55)c=sentenceBuffer.indexOf(' ',88);if(c>0){speakDetectedChunk(sentenceBuffer.slice(0,c+1),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c+1);continue}}break}if(flush&&sentenceBuffer.trim()){speakDetectedChunk(sentenceBuffer,lang,epoch);sentenceBuffer=''}}
 function startListening(){
  clearTimeout(restartTimer);restartTimer=null;
@@ -848,6 +865,8 @@ function startListening(){
 }
 function beginTurn(message,options={}){
  if(!message.trim())return false;
+ const requestedLanguage=explicitLanguageIntent(message);
+ if(requestedLanguage)forcedSpeechLanguage=requestedLanguage;
  // A new user turn supersedes the previous stream and all of its pending audio.
  turnEpoch++;const epoch=turnEpoch;invalidateEpochsBefore(epoch);
  if(controller){try{controller.abort()}catch(_){}}
