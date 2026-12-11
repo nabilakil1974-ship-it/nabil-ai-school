@@ -829,7 +829,7 @@ function speakChunkWithNabil(text,lang,epoch){
    if(!isEpochValid(epoch))return{played:false,reason:'stale'};
    activePlaybackEpoch=epoch;
    activePlaybackCancel=()=>{try{window.NABIL_STOP_ARABIC&&window.NABIL_STOP_ARABIC()}catch(_){}};
-   return window.NABIL_PLAY_ARABIC(text,epoch);
+   return window.NABIL_PLAY_ARABIC(speakableAr(text),epoch);
   }).then(r=>{
    if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}
    return r||{played:false,reason:'no-audio'};
