@@ -945,7 +945,7 @@ function beginTurn(message,options={}){
    if(lang!=='ar')queueCompleteSentences(lang,false,epoch);chat.scrollTop=chat.scrollHeight;
   }else if(event.type==='error')throw new Error(event.message||'تعذّر إكمال الرد');
   else if(event.type==='done'){
-   if(lang==='ar'){sentenceBuffer='';speakChunkWithNabil(activeAssistant.textContent,'ar',epoch)}else if(lang==='ar'){sentenceBuffer='';speakChunkWithNabil(activeAssistant.textContent,'ar',epoch)}else queueCompleteSentences(lang,true,epoch);recordHistory();streamFinished=true;finishIfReady(epoch);
+   if(lang==='ar'){sentenceBuffer='';speakChunkWithNabil(activeAssistant.textContent,'ar',epoch)}else queueCompleteSentences(lang,true,epoch);recordHistory();streamFinished=true;finishIfReady(epoch);
   }
  };
  (async()=>{
