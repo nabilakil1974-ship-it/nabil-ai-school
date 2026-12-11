@@ -1,13 +1,16 @@
 """Standalone NABIL voice conversation: browser speech recognition -> Gemini streaming -> browser speech."""
 from __future__ import annotations
 
+import asyncio
+import hmac
+import io
 import json
 import logging
 import os
 from pathlib import Path
 from typing import AsyncIterator, List
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -18,6 +21,7 @@ ROOT = Path(__file__).resolve().parent
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 logger = logging.getLogger("nabil.gemini")
+from voice_clone import VoiceAudioError, VoiceConfigurationError, create_replicated_voice, status as voice_status, synthesize_arabic
 
 app = FastAPI(title="NABIL Gemini Direct Voice")
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
@@ -32,6 +36,10 @@ class MessageRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2500)
     language: str = Field(default="ar", max_length=12)
     history: List[Turn] = Field(default_factory=list, max_length=8)
+
+
+class SpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2400)
 
 
 SYSTEM_INSTRUCTIONS = """
@@ -87,6 +95,60 @@ async def home():
 @app.get("/health")
 async def health():
     return {"ok": True, "service": "nabil-gemini-direct-agent", "configured": bool(API_KEY), "model": MODEL}
+
+@app.get("/api/voice/status")
+async def arabic_voice_status():
+    return voice_status()
+
+
+@app.post("/api/voice/clone")
+async def clone_arabic_voice(
+    source_audio: UploadFile = File(...),
+    consent_audio: UploadFile = File(...),
+    x_voice_setup_token: str = Header(default=""),
+):
+    expected = os.getenv("VOICE_SETUP_TOKEN", "")
+    if not expected or not hmac.compare_digest(x_voice_setup_token, expected):
+        raise HTTPException(status_code=403, detail="Voice setup is not authorized.")
+    if source_audio.content_type not in ("audio/wav", "audio/x-wav", "application/octet-stream"):
+        raise HTTPException(status_code=400, detail="Reference audio must be a WAV file.")
+    if consent_audio.content_type not in ("audio/wav", "audio/x-wav", "application/octet-stream"):
+        raise HTTPException(status_code=400, detail="Consent audio must be a WAV file.")
+    source = await source_audio.read(20 * 1024 * 1024 + 1)
+    consent = await consent_audio.read(20 * 1024 * 1024 + 1)
+    try:
+        voice_id = await asyncio.to_thread(create_replicated_voice, source, consent)
+        # Make the new profile available immediately to this running test instance.
+        os.environ["NABIL_VOICE_AR_ID"] = voice_id
+        return {"ok": True, "voiceName": "NABIL_VOICE_AR", "voiceId": voice_id, "stored": True}
+    except VoiceAudioError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except VoiceConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.error("Arabic voice replication failed (%s): %s", type(exc).__name__, str(exc)[:1200])
+        raise HTTPException(status_code=502, detail="Google could not create the replicated voice. Check project access, consent verification, and Cloud credentials.") from exc
+    finally:
+        source = b""
+        consent = b""
+
+
+@app.post("/api/voice/tts")
+async def arabic_voice_tts(payload: SpeechRequest):
+    try:
+        audio = await asyncio.to_thread(synthesize_arabic, payload.text)
+        return StreamingResponse(
+            io.BytesIO(audio),
+            media_type="audio/wav",
+            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+        )
+    except VoiceConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.error("Arabic voice synthesis failed (%s): %s", type(exc).__name__, str(exc)[:1200])
+        raise HTTPException(status_code=502, detail="Arabic voice synthesis failed.") from exc
 
 
 @app.post("/api/chat/stream")
