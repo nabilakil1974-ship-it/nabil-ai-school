@@ -22,6 +22,9 @@ logger = logging.getLogger("nabil.gemini")
 app = FastAPI(title="NABIL Gemini Direct Voice")
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
+from voice_clone import router as local_voice_router
+app.include_router(local_voice_router)
+
 
 class Turn(BaseModel):
     role: str = Field(pattern="^(user|assistant)$")
