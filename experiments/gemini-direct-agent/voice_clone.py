@@ -151,9 +151,19 @@ def _synthesize(text: str) -> bytes:
 
 @router.get("/api/voice/status")
 async def voice_status():
+    # Report the actual on-disk reference state, not an in-memory upload flag.
+    reference_exists = _REFERENCE_PATH.is_file()
+    try:
+        reference_bytes = _REFERENCE_PATH.stat().st_size if reference_exists else 0
+    except OSError:
+        reference_bytes = 0
+    reference_valid = reference_exists and reference_bytes > 44
     return {
         "engine": "silma-tts-local",
-        "reference_uploaded": _REFERENCE_PATH.is_file(),
+        "reference_uploaded": reference_valid,
+        "reference_exists": reference_exists,
+        "reference_bytes": reference_bytes,
+        "reference_path_configured": bool(str(_REFERENCE_PATH)),
         "model_loaded": _tts is not None,
         "language": "ar",
         "external_tts_api": False,
