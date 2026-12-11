@@ -8,3 +8,6 @@ token.json
 __pycache__/
 *.pyc
 .env
+
+# Private local voice reference recordings and temporary test data
+.private/
