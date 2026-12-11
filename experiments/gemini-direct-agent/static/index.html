@@ -840,7 +840,7 @@ function speakChunkWithNabil(text,lang,epoch){
   let done=false,timer;
   const finish=(ok,why)=>{if(done)return;done=true;clearTimeout(timer);resolve({played:ok,reason:why})};
   if(!isEpochValid(epoch)){finish(false,'stale');return}
-  const speechText=lang==='ar'?speakableAr(text):lang==='fr'?String(text||'').replace(/×/g,' fois ').replace(/÷/g,' divisé par ').replace(/=/g,' égal à ').replace(/\\s+/g,' ').trim():speakable(text);
+  const speechText=lang==='ar'?speakableAr(text):lang==='fr'?String(text||'').replace(/×/g,' fois ').replace(/÷/g,' divisé par ').replace(/=/g,' égal à ').replace(/\s+/g,' ').trim():speakable(text);
   const u=new SpeechSynthesisUtterance(speechText);u.lang=lang==='ar'?'ar-SA':lang==='fr'?'fr-FR':'en-US';u.rate=rate();
   const v=lang==='ar'?arVoiceObj():lang==='fr'?frVoice():enVoice();if(v)u.voice=v;
   u.onend=()=>finish(true,'ended');u.onerror=e=>finish(false,e.error||'speech-error');
@@ -856,7 +856,7 @@ function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){
  const arabic=(lang==='ar'||forcedSpeechLanguage==='ar');
  if(arabic){
   while(sentenceBuffer.trim()){
-   const endings=[...sentenceBuffer.matchAll(/[.!؟?۔\\n]/g)];
+   const endings=[...sentenceBuffer.matchAll(/[.!؟?۔\n]/g)];
    let end=-1;
    if(endings.length>=2)end=endings[1].index+1;
    else if(endings.length===1&&sentenceBuffer.length>=220)end=endings[0].index+1;
@@ -872,8 +872,8 @@ function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){
   return;
  }
  while(sentenceBuffer.trim()){
-  const p=sentenceBuffer.search(/[.!؟?۔\\n]/);
-  if(p>=0&&(p<95||flush)){let c=p+1;while(c<sentenceBuffer.length&&/\\s/.test(sentenceBuffer[c]))c++;speakDetectedChunk(sentenceBuffer.slice(0,c),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c);continue}
+  const p=sentenceBuffer.search(/[.!؟?۔\n]/);
+  if(p>=0&&(p<95||flush)){let c=p+1;while(c<sentenceBuffer.length&&/\s/.test(sentenceBuffer[c]))c++;speakDetectedChunk(sentenceBuffer.slice(0,c),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c);continue}
   if(sentenceBuffer.length>=88){let c=sentenceBuffer.lastIndexOf(' ',105);if(c<55)c=sentenceBuffer.indexOf(' ',88);if(c>0){speakDetectedChunk(sentenceBuffer.slice(0,c+1),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c+1);continue}}
   break
  }
