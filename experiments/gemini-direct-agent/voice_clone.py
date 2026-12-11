@@ -104,16 +104,31 @@ def create_replicated_voice(source_audio: bytes, consent_audio: bytes) -> str:
     return voice_id
 
 
+def _resolve_voice_id(client) -> str:
+    voice_id = (os.getenv(VOICE_ENV) or "").strip()
+    if voice_id.startswith("voice_"):
+        return voice_id
+    try:
+        stored = client.voices.list(type_=["replicated"]).voices or []
+        for voice in stored:
+            if str(getattr(voice, "display_name", "") or "") == "NABIL_VOICE_AR":
+                found = str(getattr(voice, "id", "") or "").strip()
+                if found.startswith("voice_"):
+                    os.environ[VOICE_ENV] = found
+                    return found
+    except Exception as exc:
+        raise VoiceConfigurationError("Could not list stored Google Cloud voices.") from exc
+    raise VoiceConfigurationError("NABIL_VOICE_AR has not been created in this Google Cloud project.")
+
+
 def synthesize_arabic(text: str) -> bytes:
     clean = str(text or "").strip()
     if not clean:
         raise ValueError("text is required")
     if len(clean) > MAX_TTS_CHARS:
         raise ValueError(f"text exceeds {MAX_TTS_CHARS} characters")
-    voice_id = (os.getenv(VOICE_ENV) or "").strip()
-    if not voice_id.startswith("voice_"):
-        raise VoiceConfigurationError("NABIL_VOICE_AR_ID is not configured.")
     client = _client()
+    voice_id = _resolve_voice_id(client)
     response = client.models.generate_content(
         model=MODEL,
         contents=[{
