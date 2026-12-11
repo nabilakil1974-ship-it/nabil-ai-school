@@ -40,13 +40,13 @@ class SynthesisRequest(BaseModel):
 
 def split_arabic_text_for_tts(text: str, limit: int = _TTS_CHUNK_CHARS) -> List[str]:
     """Split at sentence/punctuation boundaries; fall back to word boundaries."""
-    clean = re.sub(r"\\s+", " ", str(text or "")).strip()
+    clean = re.sub(r"\s+", " ", str(text or "")).strip()
     if not clean:
         return []
     if len(clean) <= limit:
         return [clean]
 
-    sentences = re.split(r"(?<=[.!?؟،؛])\\s+", clean)
+    sentences = re.split(r"(?<=[.!?؟،؛])\s+", clean)
     chunks: List[str] = []
     current = ""
 
