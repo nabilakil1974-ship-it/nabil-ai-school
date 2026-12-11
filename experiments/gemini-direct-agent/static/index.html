@@ -771,7 +771,7 @@ let turnEpoch=0,minValidEpoch=0;
 const epochSynthesisQueues=new Map(),epochPlaybackQueues=new Map(),voiceReadyPromises={};
 
 function detectSpeechLanguage(text,fallback='en'){
- if(/[\u0600-\u06FF]/.test(text))return'en';
+ if(/[\u0600-\u06FF]/.test(text))return'ar';
  const t=' '+text.toLowerCase().replace(/[^a-zà-ÿ' ]/g,' ')+' ';
  const fr=/\b(le|la|les|un|une|des|du|de|dans|avec|pour|est|sont|vous|nous|je|tu|il|elle|bonjour|merci|comment|pourquoi|parce|donc|mathématiques|fonction|équation|théorème)\b/.test(t)||/[àâçéèêëîïôùûüÿœ]/i.test(text);
  if(fr)return'fr';
@@ -803,6 +803,7 @@ function stopActivePlayback(){
  activePlaybackCancel=null;
  activePlaybackEpoch=-1;
  if(typeof cancel==='function'){try{cancel()}catch(_){}}
+ try{if('speechSynthesis' in window)window.speechSynthesis.cancel()}catch(_){}
 }
 function detachRecognitionInstance(inst){
  if(!inst)return;
@@ -889,7 +890,9 @@ async function ensureVoiceReady(lang){
  return voiceReadyPromises[lang];
 }
 function warmDefaultVoice(){
- ensureVoiceReady('en').catch(error=>console.warn('NABIL Piper English warm-up failed:',error));
+ if(!('speechSynthesis' in window))return;
+ const load=()=>{try{window.speechSynthesis.getVoices()}catch(_){}};
+ load();window.speechSynthesis.addEventListener?.('voiceschanged',load,{once:true});
 }
 function setPiperDiagnostic(message){
  const panel=$('#piper-diagnostic');
@@ -1067,38 +1070,44 @@ function finishIfReady(epoch=turnEpoch){
   startListening();
  }else setStatus('انتهى الشرح — تفضّل، أكمل سؤالك');
 }
+function selectBrowserVoice(lang){
+ const voices=window.speechSynthesis?.getVoices?.()||[];
+ const prefix=lang==='ar'?'ar':lang==='fr'?'fr':'en';
+ const preferred=lang==='ar'?['ar-LB','ar','ar-SA','ar-EG']:lang==='fr'?['fr-FR','fr-CA','fr']:['en-US','en-GB','en'];
+ for(const wanted of preferred){const match=voices.find(v=>(v.lang||'').toLowerCase()===wanted.toLowerCase());if(match)return match}
+ return voices.find(v=>(v.lang||'').toLowerCase().startsWith(prefix))||null;
+}
 function speakChunkWithPiper(text,lang,epoch){
  if(!isEpochValid(epoch)||!text.trim())return Promise.resolve({played:false,reason:'stale-or-empty'});
+ if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
+  setStatus('النطق غير مدعوم في هذا المتصفح؛ يمكنك قراءة الجواب كتابةً.');
+  return Promise.resolve({played:false,reason:'speech-synthesis-unavailable'});
+ }
  pendingSpeech++;
  const previous=epochSynthesisQueues.get(epoch)||Promise.resolve();
- const task=previous.then(async()=>{
-  if(!isEpochValid(epoch))return{played:false,reason:'stale-epoch'};
+ const task=previous.then(()=>new Promise(resolve=>{
+  if(!isEpochValid(epoch)){resolve({played:false,reason:'stale-epoch'});return}
   try{
-   const tts=await withTimeout(ensureVoiceReady(lang),180000,'voice-load-timeout');
-   if(!isEpochValid(epoch))return{played:false,reason:'stale-after-voice-load'};
-   // runPiperPredict checks this epoch before queueing and again immediately before WASM starts.
-   const synthesis=await runPiperPredict(tts,text.trim(),VOICE_IDS[lang],epoch);
-   if(synthesis.stale||!isEpochValid(epoch))return{played:false,reason:'stale-after-synthesis'};
-   const wav=synthesis.wav;
-   if(!wav)throw new Error('Piper returned an empty audio payload');
-   const result=await enqueueEpochPlayback(wav,epoch);
-   if(!result.played&&isEpochValid(epoch)&&result.reason!=='cancelled'&&result.reason!=='stale-epoch'){
-    console.warn('NABIL Piper playback failed:',result.reason);
-    setStatus('تعذّر تشغيل صوت الأستاذ نبيل؛ يمكنك قراءة الجواب كتابةً.');
-   }
-   return result;
-  }catch(error){
-   if(isEpochValid(epoch)){
-    console.warn('NABIL Piper synthesis/playback failed:',error);
-    setStatus('تعذّر تشغيل صوت الأستاذ نبيل؛ يمكنك قراءة الجواب كتابةً.');
-   }
-   return{played:false,reason:'piper-error'};
+   const utterance=new SpeechSynthesisUtterance(text.trim());
+   utterance.lang=lang==='ar'?'ar':lang==='fr'?'fr-FR':'en-US';
+   const voice=selectBrowserVoice(lang);if(voice)utterance.voice=voice;
+   utterance.rate=0.96;utterance.pitch=1;
+   let settled=false;
+   const finish=(played,reason)=>{if(settled)return;settled=true;resolve({played,reason})};
+   utterance.onend=()=>finish(true,'ended');
+   utterance.onerror=e=>finish(false,e.error||'speech-error');
+   if(!isEpochValid(epoch)){finish(false,'stale-before-speak');return}
+   window.speechSynthesis.speak(utterance);
+  }catch(error){finish(false,error?.message||'speech-error')}
+ })).then(result=>{
+  if(isEpochValid(epoch)){
+   pendingSpeech=Math.max(0,pendingSpeech-1);
+   if(!result.played&&result.reason!=='stale-epoch'&&result.reason!=='stale-before-speak')setStatus('تعذّر تشغيل صوت الأستاذ نبيل؛ يمكنك قراءة الجواب كتابةً.');
+   finishIfReady(epoch);
   }
- }).then(result=>{
-  if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}
   return result;
  },error=>{
-  if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);console.warn('NABIL Piper queue error:',error);finishIfReady(epoch)}
+  if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);console.warn('NABIL browser speech queue error:',error);finishIfReady(epoch)}
   return{played:false,reason:'queue-error'};
  });
  epochSynthesisQueues.set(epoch,task.then(()=>undefined,()=>undefined));
