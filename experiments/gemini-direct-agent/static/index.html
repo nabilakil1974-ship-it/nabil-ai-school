@@ -15,6 +15,15 @@ main{max-width:720px;margin:auto}.head{text-align:center}.head small{color:#70cf
 .controls{display:flex;gap:9px;margin-top:12px}.controls button{flex:1;border:0;border-radius:12px;padding:14px 8px;font-size:16px;font-weight:800;color:white;background:#2878d0}.controls button.stop{background:#a83b4a}.controls button:disabled{opacity:.45}
 textarea{width:100%;margin-top:12px;border:1px solid #45617b;border-radius:12px;background:#14263a;color:white;padding:12px;font:inherit;min-height:65px}
 .notice{font-size:12px;color:#9fb0c4;line-height:1.7;margin-top:12px}
+.eq-panel{margin-top:14px;padding:14px;background:#13283c;border:1px solid #36536e;border-radius:16px}
+.eq-panel h2{font-size:18px;margin:0 0 6px}.eq-intro{font-size:12px;color:#a9bfd2;line-height:1.6;margin:0 0 12px}
+.eq-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:9px 0;border-top:1px solid #29445d}
+.eq-row label{font-size:14px;font-weight:700}.eq-row output{font-size:13px;color:#83d5ff;font-variant-numeric:tabular-nums}
+.eq-row input{grid-column:1/-1;width:100%;accent-color:#48a9ff}
+.eq-actions{display:flex;gap:8px;margin-top:12px}.eq-actions button{flex:1;border:0;border-radius:10px;padding:11px 8px;font:inherit;font-weight:700;color:#fff;background:#2878d0}
+.eq-actions button.secondary{background:#40566b}.eq-switch{display:flex;align-items:center;gap:9px;margin:10px 0;font-size:14px}
+.eq-switch input{width:20px;height:20px;accent-color:#48a9ff}
+@media(min-width:560px){.eq-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}}
 </style></head>
 <body><main>
 <header class="head"><small>NABIL AI</small><h1>الأستاذ نبيل</h1><p>محادثة مباشرة مع أستاذك</p></header>
@@ -696,6 +705,21 @@ C8DyrNrLZ5cEb9iUEUeH/9k=" alt="صورة الأستاذ نبيل"><div id="status
 <div class="controls"><button id="start">🎙 تكلّم</button><button id="send">إرسال</button><button id="stop" class="stop">إيقاف</button></div>
 <div class="controls"><button id="piper-test">فحص تحميل Piper وتوليد WAV</button><button id="piper-play" disabled>تشغيل الصوت الناتج</button></div>
 <div id="piper-diagnostic" class="notice" role="status" aria-live="polite">فحص الصوت التشخيصي: لم يبدأ بعد.</div>
+<section class="eq-panel" aria-label="إعدادات صوت الأستاذ نبيل">
+ <h2>ضبط نبرة الصوت</h2>
+ <p class="eq-intro">حرّك المؤشرات واسمع الفرق مباشرة في الردود التالية. الإعدادات محفوظة على هذا الجهاز أثناء التجربة فقط، ولا تغيّر محرك Piper.</p>
+ <label class="eq-switch"><input id="eq-enabled" type="checkbox" checked> تفعيل تحسين الصوت</label>
+ <div class="eq-grid">
+  <div class="eq-row"><label for="eq-hp">تنقية الترددات المنخفضة</label><output id="eq-hp-value">75 Hz</output><input id="eq-hp" type="range" min="40" max="150" step="5" value="75"></div>
+  <div class="eq-row"><label for="eq-180">دفء الصوت — 180 Hz</label><output id="eq-180-value">-1.5 dB</output><input id="eq-180" type="range" min="-6" max="3" step="0.5" value="-1.5"></div>
+  <div class="eq-row"><label for="eq-500">تخفيف العكارة — 500 Hz</label><output id="eq-500-value">-1 dB</output><input id="eq-500" type="range" min="-6" max="3" step="0.5" value="-1"></div>
+  <div class="eq-row"><label for="eq-3200">وضوح الكلام — 3200 Hz</label><output id="eq-3200-value">+2 dB</output><input id="eq-3200" type="range" min="-2" max="6" step="0.5" value="2"></div>
+  <div class="eq-row"><label for="eq-5500">حضور الصوت — 5500 Hz</label><output id="eq-5500-value">+1.5 dB</output><input id="eq-5500" type="range" min="-2" max="6" step="0.5" value="1.5"></div>
+  <div class="eq-row"><label for="eq-9000">هواء وصفاء — 9000 Hz</label><output id="eq-9000-value">+1.5 dB</output><input id="eq-9000" type="range" min="-2" max="6" step="0.5" value="1.5"></div>
+ </div>
+ <div class="eq-actions"><button id="eq-reset" type="button">إرجاع الإعدادات الأصلية</button><button id="eq-clear" class="secondary" type="button">إيقاف التحسين</button></div>
+ <div id="eq-status" class="notice" aria-live="polite">الإعدادات الحالية تُطبّق على تشغيل Piper.</div>
+</section>
 <div class="notice">تحدّث مع الأستاذ نبيل بلغتك، وسيجيبك بصوت واضح. يمكنك متابعة الحوار سؤالاً بعد سؤال؛ ويظل سياق الجلسة في الصفحة الحالية فقط.</div>
 </main>
 <script>
@@ -708,6 +732,38 @@ const recognitionAbortedMap=new WeakMap();
 let busy=false,conversationActive=false,controller=null,streamFinished=false,pendingSpeech=0;
 let sentenceBuffer='',activeAssistant=null,history=[],piperModulePromise=null;
 let audioContext=null,activePlaybackCancel=null,activePlaybackEpoch=-1;
+const DEFAULT_EQ={enabled:true,hp:75,low180:-1.5,mid500:-1,presence3200:2,presence5500:1.5,air9000:1.5};
+let eqSettings={...DEFAULT_EQ},activeEqFilterNodes={};
+function eqReadSettings(){
+ try{const saved=JSON.parse(localStorage.getItem('nabil-piper-eq-v1')||'null');if(saved&&typeof saved==='object')eqSettings={...DEFAULT_EQ,...saved}}catch(_){}
+}
+function eqPersist(){try{localStorage.setItem('nabil-piper-eq-v1',JSON.stringify(eqSettings))}catch(_){}}
+function eqFormat(value){const n=Number(value);return (n>0?'+':'')+n+' dB'}
+function eqRender(){
+ const rows=[['hp',eqSettings.hp,' Hz'],['180',eqSettings.low180,' dB'],['500',eqSettings.mid500,' dB'],['3200',eqSettings.presence3200,' dB'],['5500',eqSettings.presence5500,' dB'],['9000',eqSettings.air9000,' dB']];
+ for(const [id,value,unit] of rows){const input=$('#eq-'+id),out=$('#eq-'+id+'-value');if(input)input.value=value;if(out)out.textContent=id==='hp'?value+unit:eqFormat(value)}
+ const enabled=$('#eq-enabled');if(enabled)enabled.checked=!!eqSettings.enabled;
+ const status=$('#eq-status');if(status)status.textContent=eqSettings.enabled?'التحسين مفعّل — التغييرات الجديدة تُطبّق فوراً على الصوت الجاري أو الرد التالي.':'التحسين متوقف — تسمع صوت Piper الأصلي دون EQ.';
+}
+function eqApplyLive(){
+ const smooth=(key,value)=>{const p=activeEqFilterNodes[key]?.[key==='hp'?'frequency':'gain'];if(p&&audioContext){try{p.setTargetAtTime(value,audioContext.currentTime,0.035)}catch(_){p.value=value}}};
+ smooth('hp',eqSettings.hp);smooth('low180',eqSettings.low180);smooth('mid500',eqSettings.mid500);
+ smooth('presence3200',eqSettings.presence3200);smooth('presence5500',eqSettings.presence5500);smooth('air9000',eqSettings.air9000);
+ for(const [key,node] of Object.entries(activeEqFilterNodes)){if(key!=='hp')node.gain.setTargetAtTime(eqSettings.enabled?eqSettings[key]:0,audioContext.currentTime,0.035)}
+ const hp=activeEqFilterNodes.hp;if(hp)hp.frequency.setTargetAtTime(eqSettings.enabled?eqSettings.hp:10,audioContext.currentTime,0.035);
+}
+function eqInit(){
+ eqReadSettings();eqRender();
+ const map={hp:'hp',180:'low180',500:'mid500',3200:'presence3200',5500:'presence5500',9000:'air9000'};
+ for(const [id,key] of Object.entries(map)){
+  const input=$('#eq-'+id);if(!input)continue;
+  input.addEventListener('input',()=>{eqSettings[key]=Number(input.value);eqRender();eqPersist();eqApplyLive()});
+ }
+ $('#eq-enabled')?.addEventListener('change',e=>{eqSettings.enabled=e.target.checked;eqRender();eqPersist();eqApplyLive()});
+ $('#eq-reset')?.addEventListener('click',()=>{eqSettings={...DEFAULT_EQ};eqRender();eqPersist();eqApplyLive()});
+ $('#eq-clear')?.addEventListener('click',()=>{eqSettings.enabled=false;eqRender();eqPersist();eqApplyLive()});
+}
+
 let diagBusy=false,diagnosticWav=null,diagnosticEpoch=-1;
 // One global Piper inference lane: stale queued turns are skipped before WASM starts.
 let piperPredictTail=Promise.resolve();
@@ -908,6 +964,7 @@ function playWavSafe(wav,epoch){
    if(settled)return;settled=true;clearTimeout(guard);
    if(activePlaybackCancel===cancelNow){activePlaybackCancel=null;activePlaybackEpoch=-1}
    if(source){try{source.disconnect()}catch(_){}}
+   activeEqFilterNodes={};
    for(const filter of filters){try{filter.disconnect()}catch(_){}}
    if(audio){audio.onended=null;audio.onerror=null;try{audio.pause()}catch(_){}try{audio.removeAttribute('src');audio.load()}catch(_){}}
    if(url){try{URL.revokeObjectURL(url)}catch(_){}}
@@ -929,13 +986,14 @@ function playWavSafe(wav,epoch){
       filters.push(f);return f;
      };
      const chain=[
-      makeFilter('highpass',75),
-      makeFilter('lowshelf',180,-1.5),
-      makeFilter('peaking',500,-1,0.8),
-      makeFilter('peaking',3200,2,0.9),
-      makeFilter('peaking',5500,1.5,1),
-      makeFilter('highshelf',9000,1.5)
+      makeFilter('highpass',eqSettings.enabled?eqSettings.hp:10),
+      makeFilter('lowshelf',180,eqSettings.enabled?eqSettings.low180:0),
+      makeFilter('peaking',500,eqSettings.enabled?eqSettings.mid500:0,0.8),
+      makeFilter('peaking',3200,eqSettings.enabled?eqSettings.presence3200:0,0.9),
+      makeFilter('peaking',5500,eqSettings.enabled?eqSettings.presence5500:0,1),
+      makeFilter('highshelf',9000,eqSettings.enabled?eqSettings.air9000:0)
      ];
+     activeEqFilterNodes={hp:chain[0],low180:chain[1],mid500:chain[2],presence3200:chain[3],presence5500:chain[4],air9000:chain[5]};
      let node=source;for(const filter of chain){node.connect(filter);node=filter}node.connect(audioContext.destination);
     }catch(eqError){
      console.warn('NABIL Piper EQ unavailable; using original playback:',eqError);
@@ -1144,6 +1202,7 @@ $('#send').onclick=()=>{if(diagBusy)return;const q=typed.value.trim();if(q){type
 $('#piper-test').onclick=runPiperDiagnostic;
 $('#piper-play').onclick=playPiperDiagnostic;
 typed.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#send').click()}});
+eqInit();
 if(document.readyState==='complete')warmDefaultVoice();else window.addEventListener('load',warmDefaultVoice,{once:true});
 $('#stop').onclick=()=>{
  conversationActive=false;stopAll();$('#start').disabled=false;$('#start').textContent='🎙 تكلّم';
