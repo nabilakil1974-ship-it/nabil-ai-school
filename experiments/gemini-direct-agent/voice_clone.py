@@ -104,17 +104,45 @@ def _load_model():
     return _tts
 
 
+def _inspect_reference() -> dict:
+    """Inspect the configured reference file on disk and validate its WAV header."""
+    result = {
+        "reference_uploaded": False,
+        "path": str(_REFERENCE_PATH),
+        "size_bytes": 0,
+        "sample_rate": None,
+    }
+    try:
+        if not _REFERENCE_PATH.is_file():
+            return result
+        result["size_bytes"] = _REFERENCE_PATH.stat().st_size
+        if result["size_bytes"] <= 44:
+            return result
+        with wave.open(str(_REFERENCE_PATH), "rb") as reference:
+            if reference.getcomptype() != "NONE" or reference.getnframes() <= 0:
+                return result
+            result["sample_rate"] = reference.getframerate()
+            result["reference_uploaded"] = True
+    except (OSError, EOFError, wave.Error):
+        return result
+    return result
+
+
 def _save_reference(data: bytes) -> dict:
-    if len(data) < 12 or len(data) > _MAX_REFERENCE_BYTES:
+    if len(data) <= 44 or len(data) > _MAX_REFERENCE_BYTES:
         raise ValueError("حجم تسجيل الصوت غير صالح.")
-    if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
-        raise ValueError("يجب إرسال تسجيل WAV صالح.")
+    try:
+        with wave.open(io.BytesIO(data), "rb") as reference:
+            if reference.getcomptype() != "NONE" or reference.getnframes() <= 0:
+                raise ValueError("يجب أن يكون تسجيل WAV بصيغة PCM ويحتوي على صوت.")
+            sample_rate = reference.getframerate()
+    except (EOFError, wave.Error) as exc:
+        raise ValueError("ملف WAV تالف أو غير صالح.") from exc
     _REFERENCE_PATH.parent.mkdir(parents=True, exist_ok=True)
     temp_path = _REFERENCE_PATH.with_suffix(_REFERENCE_PATH.suffix + ".tmp")
     temp_path.write_bytes(data)
     temp_path.replace(_REFERENCE_PATH)
-    return {"saved": True, "bytes": len(data)}
-
+    return {"saved": True, "bytes": len(data), "sample_rate": sample_rate}
 
 def _synthesize_chunk(model, text: str) -> bytes:
     fd, output_name = tempfile.mkstemp(prefix="nabil-ar-", suffix=".wav")
@@ -137,9 +165,10 @@ def _synthesize_chunk(model, text: str) -> bytes:
 
 
 def _synthesize(text: str) -> bytes:
-    if not _REFERENCE_PATH.is_file():
+    reference = _inspect_reference()
+    if not reference["reference_uploaded"]:
         raise FileNotFoundError(
-            "لم يُرفع تسجيل صوت نبيل بعد إلى خدمة الصوت المحلية."
+            "تسجيل صوت نبيل مفقود أو تالف؛ لن يُستخدم صوت SILMA الافتراضي."
         )
     chunks = split_arabic_text_for_tts(text)
     if not chunks:
@@ -151,19 +180,10 @@ def _synthesize(text: str) -> bytes:
 
 @router.get("/api/voice/status")
 async def voice_status():
-    # Report the actual on-disk reference state, not an in-memory upload flag.
-    reference_exists = _REFERENCE_PATH.is_file()
-    try:
-        reference_bytes = _REFERENCE_PATH.stat().st_size if reference_exists else 0
-    except OSError:
-        reference_bytes = 0
-    reference_valid = reference_exists and reference_bytes > 44
+    reference = _inspect_reference()
     return {
         "engine": "silma-tts-local",
-        "reference_uploaded": reference_valid,
-        "reference_exists": reference_exists,
-        "reference_bytes": reference_bytes,
-        "reference_path_configured": bool(str(_REFERENCE_PATH)),
+        **reference,
         "model_loaded": _tts is not None,
         "language": "ar",
         "external_tts_api": False,
@@ -192,10 +212,11 @@ async def upload_voice_reference(request: Request):
 async def synthesize_arabic(payload: SynthesisRequest):
     if not payload.text.strip():
         raise HTTPException(status_code=422, detail="النص فارغ.")
-    if not _REFERENCE_PATH.is_file():
+    reference = _inspect_reference()
+    if not reference["reference_uploaded"]:
         raise HTTPException(
             status_code=503,
-            detail="تسجيل صوت نبيل غير مهيأ بعد على خدمة الصوت المحلية.",
+            detail="تسجيل صوت نبيل مفقود أو تالف؛ ارفع ملف WAV مرجعياً صالحاً أولاً.",
         )
     try:
         async with _inference_lock:
