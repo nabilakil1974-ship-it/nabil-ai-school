@@ -903,10 +903,12 @@ function withTimeout(promise,ms,label){
 function playWavSafe(wav,epoch){
  return new Promise(resolve=>{
   if(!isEpochValid(epoch)||!wav){resolve({played:false,reason:'stale-or-empty'});return}
-  let url=null,audio=null,settled=false,guard=null;
+  let url=null,audio=null,source=null,filters=[],settled=false,guard=null;
   const settle=(played,reason)=>{
    if(settled)return;settled=true;clearTimeout(guard);
    if(activePlaybackCancel===cancelNow){activePlaybackCancel=null;activePlaybackEpoch=-1}
+   if(source){try{source.disconnect()}catch(_){}}
+   for(const filter of filters){try{filter.disconnect()}catch(_){}}
    if(audio){audio.onended=null;audio.onerror=null;try{audio.pause()}catch(_){}try{audio.removeAttribute('src');audio.load()}catch(_){}}
    if(url){try{URL.revokeObjectURL(url)}catch(_){}}
    resolve({played,reason});
@@ -915,6 +917,32 @@ function playWavSafe(wav,epoch){
   try{
    if(!isEpochValid(epoch)){settle(false,'stale-epoch');return}
    url=URL.createObjectURL(wav);audio=new Audio(url);audio.preload='auto';audio.volume=1;
+   // Gentle Juniper-inspired EQ on Piper output only; no pitch/time alteration.
+   // Low rumble trim, mild warmth reduction, clearer presence and airy top end.
+   if(audioContext&&(audioContext.state==='running'||audioContext.state==='suspended')&&typeof audioContext.createMediaElementSource==='function'){
+    try{
+     if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
+     source=audioContext.createMediaElementSource(audio);
+     const makeFilter=(type,frequency,gain,q)=>{
+      const f=audioContext.createBiquadFilter();f.type=type;f.frequency.value=frequency;
+      if(gain!==undefined)f.gain.value=gain;if(q!==undefined)f.Q.value=q;
+      filters.push(f);return f;
+     };
+     const chain=[
+      makeFilter('highpass',75),
+      makeFilter('lowshelf',180,-1.5),
+      makeFilter('peaking',500,-1,0.8),
+      makeFilter('peaking',3200,2,0.9),
+      makeFilter('peaking',5500,1.5,1),
+      makeFilter('highshelf',9000,1.5)
+     ];
+     let node=source;for(const filter of chain){node.connect(filter);node=filter}node.connect(audioContext.destination);
+    }catch(eqError){
+     console.warn('NABIL Piper EQ unavailable; using original playback:',eqError);
+     if(source){try{source.disconnect()}catch(_){}source=null}
+     for(const filter of filters){try{filter.disconnect()}catch(_){}}filters=[];
+    }
+   }
    activePlaybackCancel=cancelNow;activePlaybackEpoch=epoch;
    guard=setTimeout(()=>settle(false,'timeout'),30000);
    audio.onended=()=>settle(true,'ended');
