@@ -716,7 +716,7 @@ C8DyrNrLZ5cEb9iUEUeH/9k=" alt="صورة الأستاذ نبيل"><div id="status
  <label for="voiceLongText">جملة الاختبار الواحدة (توليد عينة قصيرة فقط)</label><textarea id="voiceLongText">أهلاً وسهلاً فيكن، أنا الأستاذ نبيل، ويلا نبلّش درسنا.</textarea>
  <div class="vt-actions"><button id="voiceSynthesize" type="button">توليد العينة test_nabil.wav وتشغيلها</button></div>
  <p>اختبار واحد فقط؛ لا دفعات دروس ولا manifest.json ولا أتمتة.</p>
- <output id="voiceTestResult" aria-live="polite">بانتظار الاختبار.</output><audio id="voiceTestAudio" controls playsinline></audio>
+ <output id="voiceTestResult" aria-live="polite">بانتظار الاختبار.</output><audio id="voiceTestAudio" controls playsinline></audio><p><a id="voiceDownload" hidden download="test_nabil.wav">تنزيل العينة test_nabil.wav</a></p>
 </details>
 </main>
 <script>
@@ -1044,7 +1044,7 @@ $('#stop').onclick=()=>{
   vtReport('جارٍ توليد عينة واحدة عبر SILMA المحلي…');
   try{const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.detail||('HTTP '+response.status))}
    const blob=await response.blob(),type=response.headers.get('content-type')||'غير محدد';if(!type.toLowerCase().includes('audio/wav'))throw new Error('نوع الملف الناتج غير متوقع: '+type);
-   vtAudioUrl=URL.createObjectURL(blob);audio.src=vtAudioUrl;audio.setAttribute('data-download-name','test_nabil.wav');vtReport('نجح توليد عينة WAV واحدة.\\nContent-Type: '+type+'\\nحجم الملف: '+blob.size+' بايت\\nاضغط مطولاً على مشغل الصوت أو افتح قائمة التنزيل لحفظ العينة باسم test_nabil.wav.');await audio.play();
+   vtAudioUrl=URL.createObjectURL(blob);audio.src=vtAudioUrl;const downloadLink=vt('voiceDownload');downloadLink.href=vtAudioUrl;downloadLink.download='test_nabil.wav';downloadLink.hidden=false;vtReport('نجح توليد عينة WAV واحدة.\\nContent-Type: '+type+'\\nحجم الملف: '+blob.size+' بايت\\nاضغط مطولاً على مشغل الصوت أو افتح قائمة التنزيل لحفظ العينة باسم test_nabil.wav.');await audio.play();
   }catch(error){vtReport('فشل توليد/تشغيل الصوت: '+error.message)}finally{button.disabled=false}
  });
  window.addEventListener('pagehide',()=>{if(vtAudioUrl)URL.revokeObjectURL(vtAudioUrl)});
