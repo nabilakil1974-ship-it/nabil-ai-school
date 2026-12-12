@@ -108,7 +108,6 @@ def _inspect_reference() -> dict:
     """Inspect the configured reference file on disk and validate its WAV header."""
     result = {
         "reference_uploaded": False,
-        "path": str(_REFERENCE_PATH),
         "size_bytes": 0,
         "sample_rate": None,
     }
