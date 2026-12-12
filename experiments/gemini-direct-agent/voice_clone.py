@@ -192,6 +192,7 @@ async def voice_status():
         "engine": "silma-tts-local",
         **reference,
         "model_loaded": _tts is not None,
+        "reference_text_configured": bool(_REFERENCE_TEXT),
         "language": "ar",
         "external_tts_api": False,
     }
