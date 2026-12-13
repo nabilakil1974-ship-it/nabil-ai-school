@@ -1,0 +1,30 @@
+# Trial service for the single NABIL AI assistant (branch feat/nabil-one-assistant only).
+# One free web service; nothing else in the repo is deployed by this file.
+services:
+  - type: web
+    name: nabil-one-assistant-trial
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: feat/nabil-one-assistant
+    rootDir: experiments/gemini-direct-agent
+    buildCommand: pip install -r requirements-render.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: GEMINI_API_KEY
+        sync: false          # Render asks for it during setup; never stored in the repo
+      - key: GEMINI_BILLING
+        value: free
+      - key: NABIL_SPEND_CAP_USD
+        value: "25"
+      - key: NABIL_DAILY_QUESTIONS
+        value: "20"
+      - key: NABIL_AR_VOICE
+        value: browser
+      - key: NABIL_ADMIN_TOKEN
+        generateValue: true
+      - key: NABIL_SEED_STUDENTS
+        sync: false          # trial accounts "user:password:Name;…", entered during setup
