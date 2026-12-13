@@ -14,14 +14,13 @@ from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/video-studio", tags=["video-studio"])
 
-# Platform-wide invariant: every teacher-requested video uses the same official
-# NABIL teacher avatar. The approved media asset is attached separately.
+# Use the existing NABIL robot artwork already referenced by the lesson UI.
+# This is a repository asset, not a generated or human substitute.
 NABIL_TEACHER_IDENTITY = {
     "mode": "avatar",
     "identity_key": "nabil-official-teacher",
-    "asset_id": None,
-    "asset_selection_required": True,
-    "asset_description": "approved NABIL AI robot avatar from the live assistant interface",
+    "asset_id": "/static/nabil-lesson-avatar.png",
+    "asset_selection_required": False,
     "locked_across_all_scenes": True,
     "lip_sync_required": True,
     "no_face_or_wardrobe_drift": True,
@@ -36,7 +35,6 @@ class Beat(BaseModel):
     example: str = Field(default="", max_length=2000)
     bridge_from_previous: str = Field(default="", max_length=1000)
     student_prompt: str = Field(default="", max_length=1000)
-    # Optional override only. If omitted, estimate from narration and teaching work.
     estimated_seconds: int | None = Field(default=None, ge=8)
 
 
@@ -54,7 +52,6 @@ def _estimate_seconds(beat: Beat) -> int:
         beat.explanation, beat.bridge_from_previous, beat.student_prompt
     ]))
     words = len(re.findall(r"\S+", spoken))
-    # Approx. 130 spoken words/minute, plus time to write and explain visuals.
     narration_seconds = words / (130 / 60)
     board_seconds = 8 if beat.board_action else 3
     example_seconds = 12 if beat.example else 0
