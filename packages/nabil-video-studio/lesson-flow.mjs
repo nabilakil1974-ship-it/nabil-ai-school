@@ -26,7 +26,7 @@ function estimateBeatSeconds(beat, wordsPerMinute = DEFAULTS.speakingWordsPerMin
   const spokenText = [beat.explanation || beat.narration, beat.bridgeFromPrevious, beat.studentPrompt]
     .filter(value => typeof value === "string")
     .join(" ");
-  const words = spokenText.trim().split(/\\s+/).filter(Boolean).length;
+  const words = spokenText.trim().split(/\s+/).filter(Boolean).length;
   const narrationSeconds = words / (Math.max(60, Number(wordsPerMinute) || 130) / 60);
   const boardSeconds = beat.boardAction ? 8 : 3;
   const exampleSeconds = beat.example ? 12 : 0;
