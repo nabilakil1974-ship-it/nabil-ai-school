@@ -5,12 +5,23 @@ teacher identity, classroom and board state continuous. Rendering is separate.
 """
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/video-studio", tags=["video-studio"])
+
+# Platform-wide invariant: every teacher-requested video uses the same official
+# NABIL teacher avatar. The approved media asset is attached separately.
+NABIL_TEACHER_IDENTITY = {
+    "mode": "avatar",
+    "identity_key": "nabil-official-teacher",
+    "asset_id": None,
+    "locked_across_all_scenes": True,
+    "lip_sync_required": True,
+    "no_face_or_wardrobe_drift": True,
+}
 
 
 class Beat(BaseModel):
@@ -28,14 +39,6 @@ class LessonRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     language: str = Field(default="ar-LB", max_length=20)
     format: str = Field(default="16:9", pattern=r"^(16:9|9:16|1:1)$")
-    teacher_mode: Literal["avatar", "photo", "footage"] = "avatar"
-    teacher_description: str = Field(
-        default="Use one consistent approved NABIL teacher avatar throughout the entire lesson.",
-        max_length=1000,
-    )
-    avatar_asset_id: str = Field(default="", max_length=200)
-    lock_teacher_identity: bool = True
-    require_lip_sync: bool = True
     opening: str = Field(default="", max_length=2000)
     closing: str = Field(default="", max_length=2000)
     beats: list[Beat] = Field(min_length=2, max_length=40)
@@ -57,14 +60,7 @@ def _build(payload: LessonRequest) -> dict[str, Any]:
             "purpose": "continuous-teaching-beat",
             "concept": beat.concept,
             "narration": beat.explanation,
-            "teacher_identity": {
-                "mode": payload.teacher_mode,
-                "description": payload.teacher_description,
-                "asset_id": payload.avatar_asset_id,
-                "locked_across_all_scenes": payload.lock_teacher_identity,
-                "lip_sync_required": payload.require_lip_sync,
-                "no_face_or_wardrobe_drift": True,
-            },
+            "teacher_identity": dict(NABIL_TEACHER_IDENTITY),
             "classroom_identity": "same-classroom-throughout",
             "transition": (
                 "Teacher introduces the lesson naturally in the classroom."
@@ -93,11 +89,8 @@ def _build(payload: LessonRequest) -> dict[str, Any]:
         "format": payload.format,
         "direction": "rtl" if payload.language.lower().startswith("ar") else "auto",
         "intent": "one connected classroom lesson, not a slide presentation",
-        "teacher_mode": payload.teacher_mode,
-        "teacher_description": payload.teacher_description,
-        "avatar_asset_id": payload.avatar_asset_id,
-        "lock_teacher_identity": payload.lock_teacher_identity,
-        "require_lip_sync": payload.require_lip_sync,
+        "teacher_identity_policy": "platform-wide-fixed-nabil-avatar",
+        "teacher_identity": dict(NABIL_TEACHER_IDENTITY),
         "opening": payload.opening or f"نبدأ درسنا: {payload.title}.",
         "closing": payload.closing or
             "نربط الأفكار ونراجع كيف تكمل كل فكرة الفكرة التي سبقتها.",
@@ -105,8 +98,8 @@ def _build(payload: LessonRequest) -> dict[str, Any]:
         "continuity_rules": [
             "Narration is one continuous lesson and must not restart at scene boundaries.",
             "Every concept is verbally connected to the previous concept.",
-            "Use one locked teacher identity and one approved avatar asset across the full lesson by default.",
-            "Keep the same face, apparent age, wardrobe, classroom, lighting and camera language.",
+            "Every video requested by any teacher on the platform must use the same locked official NABIL teacher avatar; no per-video teacher substitution.",
+            "Keep the same official avatar face, apparent age, wardrobe, classroom, lighting and camera language in every platform video.",
             "Synchronize visible mouth movement to narration when supported; report lip-sync as unverified until reviewed.",
             "Maintain persistent whiteboard state; add, connect, underline or erase with purpose.",
             "Time marker writing to narration; scientific formulas and diagrams must be exact.",
