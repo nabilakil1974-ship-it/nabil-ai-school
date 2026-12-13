@@ -56,6 +56,7 @@ class MessageRequest(BaseModel):
     session: str = Field(default="", max_length=80)
     room: str = Field(default="", max_length=80)  # platform page room: the page posts its board/lesson there
     request_id: str = Field(default="", max_length=64)  # one id per question: a retry with the same id is never charged twice
+    lesson_context: str = Field(default="", max_length=2000)  # the board lesson and the step the student is on, when asking during a lesson
 
 
 SYSTEM_INSTRUCTIONS = """
@@ -170,6 +171,8 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
     screen = await nabil_tools.screen_context(payload.room)
     if screen:
         message += "\n\n[ما على شاشة الطالب الآن في منصة نبيل (اللوح والصفحة): " + screen + "]"
+    if payload.lesson_context.strip():
+        message += "\n\n[الطالب في حصة على لوح الأستاذ نبيل، وسؤاله عن هذه الخطوة؛ أجب عنها ثم شجّعه على متابعة الحصة: " + payload.lesson_context.strip() + "]"
     contents.append(types.Content(role="user", parts=[types.Part(text=message)]))
     config = types.GenerateContentConfig(
         system_instruction=SYSTEM_INSTRUCTIONS,
@@ -256,6 +259,170 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
     )
+
+
+# ---------------- Ustaz Nabil teaches a library lesson on his board ----------------
+import figures
+import images
+import library
+import teach
+from pydantic import BaseModel as _BM
+
+
+async def _gemini_json(system: str, prompt: str):
+    client = genai.Client(api_key=API_KEY)
+    resp = await client.aio.models.generate_content(model=MODEL, contents=prompt, config=types.GenerateContentConfig(
+        system_instruction=system, temperature=0.35, max_output_tokens=16000, response_mime_type="application/json"))
+    meta = getattr(resp, "usage_metadata", None)
+    tin = (getattr(meta, "prompt_token_count", 0) or 0) if meta else 0
+    tout = ((getattr(meta, "candidates_token_count", 0) or 0) + (getattr(meta, "thoughts_token_count", 0) or 0)) if meta else 0
+    return resp.text or "", tin, tout
+
+
+_teacher = None
+_images = None
+
+
+def teacher() -> "teach.Teacher":
+    global _teacher
+    if _teacher is None or _teacher.store is not auth_routes.store():
+        _teacher = teach.Teacher(auth_routes.store(), lambda s, p: _gemini_json(s, p), MODEL)
+    return _teacher
+
+
+def image_quota() -> "images.ImageQuota":
+    global _images
+    if _images is None or _images.store is not auth_routes.store():
+        _images = images.ImageQuota(auth_routes.store())
+    return _images
+
+
+async def _student(request: Request):
+    if not REQUIRE_LOGIN:
+        return {"student_id": "dev", "daily_quota": None, "must_change_password": False, "username": "dev"}
+    s = await run_in_threadpool(auth_routes.current_student, request)
+    if not s:
+        raise HTTPException(status_code=401, detail={"kind": "login", "message": "سجّل دخولك أولاً."})
+    if s["must_change_password"]:
+        raise HTTPException(status_code=403, detail={"kind": "password", "message": "غيّر كلمة السر المؤقتة أولاً."})
+    return s
+
+
+async def _metered(student, request_id: str, call):
+    """One AI call taken from the student's daily questions: reserve, call, settle with the real tokens (refund on failure)."""
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+    rid = request_id or uuid.uuid4().hex
+    if REQUIRE_LOGIN:
+        try:
+            await run_in_threadpool(auth_routes.store().reserve, student, rid, MODEL, accounts.cost_usd(MODEL, 8000, 3000))
+        except accounts.QuotaError as exc:
+            raise HTTPException(status_code=exc.code, detail={"kind": exc.kind, "message": exc.message})
+    try:
+        result, tin, tout = await call()
+    except Exception as exc:
+        if REQUIRE_LOGIN:
+            await run_in_threadpool(auth_routes.store().settle, rid, 0, 0, 0, True, type(exc).__name__)
+        raise HTTPException(status_code=503, detail={"kind": "ai", "message": "تعذّر الرد الآن. جرّب بعد قليل."})
+    if REQUIRE_LOGIN:
+        await run_in_threadpool(auth_routes.store().settle, rid, tin, tout, 0, False, "lesson")
+    return result
+
+
+class TeachStart(_BM):
+    lesson_id: str = Field(min_length=2, max_length=64)
+    board_lang: str = Field(default="en", pattern="^(en|fr|ar)$")
+    request_id: str = Field(default="", max_length=64)
+
+
+class TeachStep(TeachStart):
+    section: int = Field(ge=0, le=20)
+    step: int = Field(default=0, ge=0, le=20)
+    note: str = Field(default="", max_length=400)
+    answer: str = Field(default="", max_length=500)
+
+
+class FigureRequest(_BM):
+    spec: dict
+
+
+@app.get("/api/library")
+async def library_list(grade: int = 0, subject: str = ""):
+    items = library.lessons(grade, subject)
+    return {"ok": True, "count": len(items), "lessons": items}
+
+
+@app.post("/api/teach/start")
+async def teach_start(payload: TeachStart, request: Request = None):
+    student = await _student(request)
+    t = teacher()
+    hit = await run_in_threadpool(t.cached, payload.lesson_id, payload.board_lang)
+    if hit:
+        return {"ok": True, "cached": True, "script": hit}
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+    # preparing a new lesson uses one of the student's questions; every later student gets it free
+    rid = payload.request_id or uuid.uuid4().hex
+    if REQUIRE_LOGIN:
+        try:
+            await run_in_threadpool(auth_routes.store().reserve, student, rid, MODEL, accounts.cost_usd(MODEL, 30000, 16000))
+        except accounts.QuotaError as exc:
+            raise HTTPException(status_code=exc.code, detail={"kind": exc.kind, "message": exc.message})
+    try:
+        script = await t.script(payload.lesson_id, payload.board_lang)
+    except (teach.ScriptError, accounts.QuotaError) as exc:
+        if REQUIRE_LOGIN:
+            await run_in_threadpool(auth_routes.store().settle, rid, 0, 0, 0, True, "script")
+        raise HTTPException(status_code=503, detail={"kind": "script", "message": "ما قدرت حضّر هالدرس هلّق. جرّب بعد شوي.", "why": str(getattr(exc, "message", exc))[:200]})
+    if REQUIRE_LOGIN:
+        await run_in_threadpool(auth_routes.store().settle, rid, 0, 0, 0, False, "lesson script (platform cost)")
+    return {"ok": True, "cached": script.get("cached", False), "script": script}
+
+
+def _script_or_404(payload) -> dict:
+    s = teacher().cached(payload.lesson_id, payload.board_lang)
+    if not s or payload.section >= len(s["sections"]):
+        raise HTTPException(status_code=404, detail="ابدأ الدرس أولاً.")
+    return s
+
+
+@app.post("/api/teach/reexplain")
+async def teach_reexplain(payload: TeachStep, request: Request = None):
+    student = await _student(request)
+    s = _script_or_404(payload)
+    return {"ok": True, **await _metered(student, payload.request_id, lambda: teacher().reexplain(s, payload.section, payload.step, payload.note))}
+
+
+@app.post("/api/teach/check")
+async def teach_check(payload: TeachStep, request: Request = None):
+    student = await _student(request)
+    s = _script_or_404(payload)
+    chk = s["sections"][payload.section].get("check")
+    if not chk:
+        raise HTTPException(status_code=404, detail="ما في سؤال تحقّق هون.")
+    if teach.local_match(payload.answer, chk["answers"]):          # free: no AI call, no quota
+        return {"ok": True, "correct": True, "judged": "local", "feedback": "", "explain": chk.get("explain", "")}
+    out = await _metered(student, payload.request_id, lambda: teacher().judge(chk, payload.answer))
+    return {"ok": True, "judged": "ai", **out, "explain": chk.get("explain", "") if not out["correct"] else ""}
+
+
+@app.post("/api/figure")
+async def figure(payload: FigureRequest, request: Request = None):
+    await _student(request)
+    out = await run_in_threadpool(figures.render, payload.spec)
+    return out
+
+
+@app.get("/api/images/status")
+async def images_status(request: Request = None):
+    s = await _student(request)
+    return await run_in_threadpool(image_quota().status, s["student_id"])
+
+
+@app.post("/api/images/illustrate")
+async def images_illustrate(request: Request = None):
+    s = await _student(request)
+    return await images.illustrate(image_quota(), s["student_id"], "", provider=None)   # locked: no provider is wired until approved
 
 
 if __name__ == "__main__":

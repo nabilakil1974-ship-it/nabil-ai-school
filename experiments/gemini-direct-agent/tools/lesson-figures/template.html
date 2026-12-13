@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Functional Groups — المجموعات الوظيفية</title>
+<meta name="claude:search" content="An interactive chemistry lesson on organic functional groups, explained in Arabic with English scientific terms. Students see each group drawn as a structure with the group highlighted, compare look-alike groups, follow worked examples and answer graded practice questions. It resembles a mobile textbook chapter with a built-in quiz.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,500;7..72,700&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8ebf1);--mute:light-dark(#4a5263,#a7afbf);--red:light-dark(#c1121f,#ff6b74);--blue:light-dark(#0b4f8a,#7cb8ee);--line:light-dark(#dde2ea,#2a303b);--card:light-dark(#f6f8fb,#171b22);--ok:light-dark(#1d7a3a,#6fdc8f);--fig:#ffffff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.75 "Noto Naskh Arabic","Literata",serif;overflow-x:clip}
+h1,h2,h3{font-family:"Literata","Noto Naskh Arabic",serif;line-height:1.15;margin:0}
+.en,bdi.en{font-family:"Literata",serif;direction:ltr;unicode-bidi:isolate}
+.wrap{max-width:860px;margin:auto;padding:0 18px}
+section{padding:34px 0;border-top:1px solid var(--line)}
+.f{font-family:"Literata",serif;direction:ltr;unicode-bidi:isolate;font-weight:700;color:var(--blue);white-space:nowrap}
+.fig{background:var(--fig);border-radius:14px;border:1px solid var(--line);display:flex;justify-content:center;padding:4px}
+.fig svg{width:100%;max-width:420px;height:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--blue);color:#fff;padding:26px 0 30px}
+header .k{font:600 14px/1.4 "Literata",serif;opacity:.85;direction:ltr;text-align:right}
+header h1{font-size:clamp(32px,8vw,50px);margin:8px 0 4px;color:#fff}
+header p{margin:6px 0 0;max-width:62ch;opacity:.95}
+.map{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:22px;direction:ltr}
+.map a{display:block;text-decoration:none;color:#10131a;background:#fff;border-radius:12px;padding:10px 12px;border-top:6px solid var(--c);min-height:44px}
+.map b{display:block;font:700 22px/1.2 "Literata",serif}
+.map span{font:600 14px/1.3 "Literata",serif;color:#4a5263}
+.map i{font:normal 14px/1.3 "Noto Naskh Arabic",serif;color:#4a5263;display:block;direction:rtl;text-align:left}
+</style>
+<header>
+ <div class="wrap">
+  <div class="k">Chemistry · Chapter 8 · Organic chemistry</div>
+  <h1>Functional Groups<br>المجموعات الوظيفية</h1>
+  <p>مع الأستاذ نبيل: نتعلّم كيف نقرأ صيغة المركّب العضوي ونكتشف «عائلته» من نظرة واحدة.</p>
+  <nav class="map" aria-label="خريطة المجموعات">
+   <a href="#alcohol" style="--c:#f28c8c"><b>R–OH</b><span>Alcohol</span><i>كحول</i></a>
+   <a href="#ether" style="--c:#fdb86b"><b>R–O–R′</b><span>Ether</span><i>إيثر</i></a>
+   <a href="#aldehyde" style="--c:#73d9bf"><b>R–CHO</b><span>Aldehyde</span><i>ألدهيد</i></a>
+   <a href="#ketone" style="--c:#73d9bf"><b>R–CO–R′</b><span>Ketone</span><i>كيتون</i></a>
+   <a href="#acid" style="--c:#8cbff9"><b>R–COOH</b><span>Carboxylic acid</span><i>حمض كربوكسيلي</i></a>
+   <a href="#ester" style="--c:#8cbff9"><b>R–COO–R′</b><span>Ester</span><i>إستر</i></a>
+   <a href="#amine" style="--c:#cc9ef2"><b>R–NH₂</b><span>Amine</span><i>أمين</i></a>
+   <a href="#amide" style="--c:#8cbff9"><b>R–CONH₂</b><span>Amide</span><i>أميد</i></a>
+  </nav>
+ </div>
+</header>
+
+<style>
+.note{background:var(--card);border-inline-start:5px solid var(--red);border-radius:10px;padding:12px 14px;margin:16px 0}
+.def{background:var(--card);border-radius:12px;padding:14px 16px;margin:14px 0}
+.def p{margin:4px 0}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:14px 0}
+.duo>div{background:var(--card);border-radius:12px;padding:10px}
+.duo h3{font-size:18px;margin:6px 4px}
+.duo p{margin:6px 4px;font-size:15.5px}
+h2{font-size:clamp(26px,6vw,34px);margin-bottom:10px}
+</style>
+<main class="wrap">
+<section id="idea">
+ <h2>الفكرة الكبيرة</h2>
+ <p>خذ مركّبين لهما <b>نفس الصيغة الجزيئية</b> <span class="f">C₂H₆O</span>. الأول هو الإيثانول، سائل يغلي على حوالي <span class="f">78 °C</span>. والثاني هو ثنائي ميثيل الإيثر، غاز يغلي على حوالي <span class="f">−24 °C</span>. نفس الذرّات تماماً، فلماذا هذا الفرق الكبير؟ لأن الذرّات مرتّبة بطريقة مختلفة: عند الأول مجموعة <span class="f">–OH</span>، وعند الثاني ذرّة أوكسجين بين ذرّتَي كربون.</p>
+ <div class="duo">
+  <div><h3>Ethanol · إيثانول</h3>{{fig:alcohol}}</div>
+  <div><h3>Dimethyl ether · ثنائي ميثيل الإيثر</h3>{{fig:ether}}</div>
+ </div>
+ <div class="def">
+  <p class="en"><b>Functional group:</b> an atom or group of atoms in an organic molecule that gives the compound its characteristic chemical properties.</p>
+  <p><b>المجموعة الوظيفية:</b> ذرّة أو مجموعة ذرّات داخل الجزيء العضوي، هي التي تحدّد خواصّه الكيميائية المميّزة. المركّبات التي لها نفس المجموعة الوظيفية تتصرّف بطريقة متشابهة، وتشكّل «عائلة» واحدة.</p>
+ </div>
+ <p><b>ماذا يعني الحرف <span class="f">R</span>؟</b> ليس عنصراً كيميائياً. هو اختصار لبقية السلسلة الكربونية (مثل <span class="f">CH₃–</span> أو <span class="f">CH₃–CH₂–</span>). عندما نكتب <span class="f">R</span> و<span class="f">R′</span> فقد تكون السلسلتان متشابهتين أو مختلفتين.</p>
+ <div class="note">💡 <b>القاعدة الذهبية:</b> لا تحفظ الأسماء فقط. انظر إلى الصيغة وابحث أولاً عن <span class="f">C=O</span>: هل موجودة؟ وبماذا ترتبط ذرّة الكربون فيها؟ هذا السؤال وحده يفرز نصف العائلات.</div>
+</section>
+
+<style>
+.grp{padding-top:26px}
+.grp .head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:6px}
+.grp h3{font-size:clamp(24px,5.5vw,30px)}
+.grp .gen{font:700 22px/1.3 "Literata",serif;direction:ltr;color:var(--red)}
+.grp .row{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:16px;align-items:center}
+@media(max-width:640px){.grp .row{grid-template-columns:minmax(0,1fr)}}
+.grp ul{margin:6px 0;padding-inline-start:20px}
+.cap{font-size:14.5px;color:var(--mute);text-align:center;margin:4px 0 0}
+.chk{color:var(--ok);font:600 13.5px/1.4 "Literata",serif;direction:ltr;text-align:center;margin:2px 0 0}
+.trap{background:var(--card);border-radius:10px;padding:10px 12px;margin-top:10px;font-size:16px}
+.fam{font:700 15px/1.3 "Noto Naskh Arabic",serif;color:var(--blue);margin:34px 0 0}
+</style>
+<section id="oxygen">
+ <h2>عائلات تحتوي على الأوكسجين</h2>
+ {{groups:alcohol,ether,aldehyde,ketone,acid,ester}}
+</section>
+
+<section id="compare1">
+ <h2>انتبه! أزواج تتشابه في الشكل</h2>
+ <h3>Aldehyde ↔ Ketone</h3>
+ <p>الاثنان فيهما مجموعة الكربونيل <span class="f">C=O</span>. الفرق في <b>مكانها</b>: في الألدهيد ذرّة كربون الكربونيل مرتبطة بذرّة <span class="f">H</span> (لذلك تكون في طرف السلسلة)، وفي الكيتون مرتبطة بذرّتَي كربون (لذلك تكون داخل السلسلة).</p>
+ <div class="duo">
+  <div><h3>Propanal · بروبانال</h3>{{fig:propanal}}<p class="chk">✓ C₃H₆O</p></div>
+  <div><h3>Propanone · بروبانون</h3>{{fig2:propanone}}<p class="chk">✓ C₃H₆O</p></div>
+ </div>
+ <p>لاحظ: الصيغة الجزيئية واحدة <span class="f">C₃H₆O</span>، لكنهما من عائلتين مختلفتين. لذلك الصيغة الجزيئية وحدها لا تكفي؛ نحتاج الصيغة البنائية أو نصف المفصّلة.</p>
+ <h3 style="margin-top:22px">Alcohol ↔ Carboxylic acid</h3>
+ <p>وجود <span class="f">–OH</span> لا يعني دائماً كحولاً. إذا كانت ذرّة الكربون التي تحمل <span class="f">OH</span> مرتبطة أيضاً بـ <span class="f">=O</span> فالمجموعة كلها <span class="f">–COOH</span> (كربوكسيل)، والمركّب <b>حمض</b> وليس كحولاً.</p>
+ <div class="duo">
+  <div><h3>Ethanol</h3><p class="f" style="text-align:center;font-size:22px">CH₃–CH₂–<span style="color:var(--red)">OH</span></p><p>الـ OH على كربون مشبع (روابط أحادية فقط) ← كحول.</p></div>
+  <div><h3>Ethanoic acid</h3><p class="f" style="text-align:center;font-size:22px">CH₃–<span style="color:var(--red)">COOH</span></p><p>الـ OH على كربون يحمل =O ← حمض كربوكسيلي.</p></div>
+ </div>
+ <h3 style="margin-top:22px">Ester ↔ Ether + Ketone</h3>
+ <p>في الإستر <span class="f">R–COO–R′</span> ترى <span class="f">C=O</span> وترى أوكسجيناً بين ذرّتَي كربون. لا تقل «كيتون وإيثر»! عندما يلتصقان على نفس ذرّة الكربون فهما مجموعة واحدة اسمها <b>إستر</b>.</p>
+</section>
+
+<section id="nitrogen">
+ <h2>عائلات تحتوي على النيتروجين</h2>
+ {{groups:amine,amide}}
+ <h3 style="margin-top:26px">Amine ↔ Amide</h3>
+ <p>الاثنان فيهما نيتروجين. السؤال الحاسم: <b>هل ذرّة الكربون المرتبطة بالنيتروجين تحمل <span class="f">=O</span>؟</b> إذا لا ← أمين <span class="f">R–NH₂</span>. إذا نعم ← أميد <span class="f">R–CO–NH₂</span>.</p>
+</section>
+
+<section id="others">
+ <h2>مجموعات أخرى قد تلتقي بها</h2>
+ <p>هذه أيضاً تُعامل كمجموعات وظيفية في كثير من الكتب. راجع كتابك لتعرف أيّها مطلوب في فصلك:</p>
+ <ul>
+  <li><b class="en">Alkene</b> (ألكين): رابطة ثنائية بين ذرّتَي كربون <span class="f">C=C</span>، مثل <span class="f">CH₂=CH₂</span> (ethene).</li>
+  <li><b class="en">Alkyne</b> (ألكاين): رابطة ثلاثية <span class="f">C≡C</span>، مثل <span class="f">HC≡CH</span> (ethyne).</li>
+  <li><b class="en">Haloalkane</b> (هالوجينو ألكان): ذرّة هالوجين مرتبطة بالكربون <span class="f">R–X</span> حيث <span class="f">X = F, Cl, Br, I</span>، مثل <span class="f">CH₃–Cl</span>.</li>
+ </ul>
+</section>
+
+<style>
+.steps{counter-reset:s;list-style:none;padding:0;margin:12px 0}
+.steps li{counter-increment:s;position:relative;padding:10px 46px 10px 12px;margin:8px 0;background:var(--card);border-radius:10px}
+.steps li::before{content:counter(s);position:absolute;right:10px;top:10px;width:26px;height:26px;border-radius:50%;background:var(--blue);color:#fff;font:700 15px/26px "Literata",serif;text-align:center}
+</style>
+<section id="method">
+ <h2>طريقة الأستاذ نبيل: كيف أتعرّف على المجموعة؟</h2>
+ <ol class="steps">
+  <li>هل في الجزيء <span class="f">N</span>؟ إذا نعم: هل الكربون المرتبط به يحمل <span class="f">=O</span>؟ نعم ← <b>Amide</b>. لا ← <b>Amine</b>.</li>
+  <li>هل في الجزيء <span class="f">C=O</span>؟ انظر بماذا يرتبط كربونها أيضاً:
+   <span class="f">–OH</span> ← <b>Acid</b> ·
+   <span class="f">–O–C</span> ← <b>Ester</b> ·
+   <span class="f">–H</span> ← <b>Aldehyde</b> ·
+   ذرّتا كربون ← <b>Ketone</b>.</li>
+  <li>لا يوجد <span class="f">C=O</span>؟ <span class="f">–OH</span> على كربون مشبع ← <b>Alcohol</b>. أوكسجين بين ذرّتَي كربون ← <b>Ether</b>.</li>
+  <li>قد يحمل الجزيء أكثر من مجموعة. سمِّ كل واحدة على حدة.</li>
+ </ol>
+</section>
+
+<section id="examples">
+ <h2>أمثلة محلولة</h2>
+ <div class="duo">
+  <div>
+   <h3>مثال 1 · Lactic acid</h3>
+   {{fig2:lactic}}
+   <p class="chk">✓ C₃H₆O₃</p>
+   <p><b>المعطى:</b> <span class="f">CH₃–CH(OH)–COOH</span> (حمض اللبن، يتكوّن في العضلات عند الجهد).</p>
+   <p><b>الحل:</b> الـ <span class="f">OH</span> الأولى على كربون مشبع ← <b>Alcohol</b> (بالأحمر). المجموعة <span class="f">COOH</span> في الطرف ← <b>Carboxylic acid</b> (بالأزرق).</p>
+   <p>✅ مجموعتان وظيفيتان: كحول وحمض كربوكسيلي.</p>
+  </div>
+  <div>
+   <h3>مثال 2 · Glycine</h3>
+   {{fig2:glycine}}
+   <p class="chk">✓ C₂H₅NO₂</p>
+   <p><b>المعطى:</b> <span class="f">H₂N–CH₂–COOH</span> (أبسط حمض أميني في البروتينات).</p>
+   <p><b>الحل:</b> النيتروجين على كربون لا يحمل <span class="f">=O</span> ← <b>Amine</b> (بالبنفسجي). وفي الطرف الآخر <span class="f">COOH</span> ← <b>Carboxylic acid</b>.</p>
+   <p>✅ لهذا اسمه «حمض أميني»: <span class="en">amino acid</span>.</p>
+  </div>
+ </div>
+ <div class="def">
+  <h3>مثال 3 · من أين يأتي الإستر؟</h3>
+  <p>تفاعل حمض كربوكسيلي مع كحول يعطي إستراً وماء (<span class="en">esterification</span>):</p>
+  <p class="f" style="font-size:clamp(15px,4.2vw,20px);text-align:center;white-space:normal">CH₃–COOH + CH₃–CH₂–OH ⇌ CH₃–COO–CH₂–CH₃ + H₂O</p>
+  <p>تحقّق من التوازن: يسار <span class="f">C₄ H₁₀ O₃</span> = يمين <span class="f">C₄ H₁₀ O₃</span> ✓. الإستر الناتج هو <span class="en">ethyl ethanoate</span>.</p>
+ </div>
+</section>
+
+<style>
+.sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:12px 0;direction:ltr}
+.sum div{background:var(--card);border-radius:10px;padding:8px 12px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.sum b{font:700 15px "Literata",serif}
+.sum span{font:700 17px "Literata",serif;color:var(--red)}
+</style>
+<section id="summary">
+ <h2>خلاصة الحفظ السريع</h2>
+ <div class="sum">
+  <div><b>Alcohol</b><span>–OH</span></div><div><b>Ether</b><span>–O–</span></div>
+  <div><b>Aldehyde</b><span>–CHO</span></div><div><b>Ketone</b><span>–CO–</span></div>
+  <div><b>Carboxylic acid</b><span>–COOH</span></div><div><b>Ester</b><span>–COO–</span></div>
+  <div><b>Amine</b><span>–NH₂</span></div><div><b>Amide</b><span>–CONH₂</span></div>
+ </div>
+</section>
+
+<style>
+.q{background:var(--card);border-radius:14px;padding:14px;margin:14px 0}
+.q h3{font-size:18px;font-family:"Noto Naskh Arabic","Literata",serif;margin-bottom:8px}
+.opts{display:grid;gap:8px}
+.opts button,.q .go{font:600 17px/1.3 "Literata","Noto Naskh Arabic",serif;min-height:46px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 12px;text-align:start;cursor:pointer}
+.opts button:focus-visible,.q input:focus-visible,.q .go:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.opts button.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--bg))}
+.opts button.no{border-color:var(--red);background:color-mix(in srgb,var(--red) 12%,var(--bg))}
+.q input{font:16px "Literata",serif;min-height:46px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 12px;width:100%;direction:ltr}
+.q .line{display:flex;gap:8px;flex-wrap:wrap}.q .line input{flex:1 1 180px}
+.q .go{background:var(--blue);color:#fff;border-color:var(--blue);text-align:center}
+.fb{margin-top:10px;font-size:16px}.fb b{color:var(--ok)}.fb b.no{color:var(--red)}
+#score{position:sticky;bottom:0;background:var(--blue);color:#fff;border-radius:12px 12px 0 0;padding:10px 16px;font-weight:700;text-align:center}
+</style>
+<section id="practice">
+ <h2>دورك! تمارين مع تصحيح فوري</h2>
+ <p>جاوب، والأستاذ نبيل يصحّح لك ويشرح لماذا.</p>
+ <div id="quiz"></div>
+ <div id="score" aria-live="polite">0 من 10</div>
+</section>
+
+<section id="end">
+ <div class="note" style="border-color:var(--blue)">🌹 <b>رسالة الأستاذ نبيل:</b> الكيميائي الشاطر لا يحفظ قائمة أسماء. يقرأ الصيغة مثل قصّة: أين الـ <span class="f">C=O</span>؟ بماذا يرتبط؟ هل في نيتروجين؟ ثلاثة أسئلة، وتعرف العائلة.</div>
+ <p class="cap">شرح تأسيسي لعنوان الفصل. رتّب ما تحتاجه حسب كتابك، وكل صيغة ورسمة هنا مفحوصة.</p>
+</section>
+</main>
+
+<script>
+{
+const Q=[
+ {t:'mc',q:'أي مجموعة وظيفية تميّز الكحول؟',o:['–COOH','–OH على كربون مشبع','–CHO','–NH₂'],a:1,e:'الكحول: مجموعة هيدروكسيل –OH على كربون كل روابطه أحادية. أما –COOH فهي حمض، رغم أنها تحتوي OH.'},
+ {t:'mc',q:'ما المجموعة الوظيفية في CH₃–COOH؟',o:['Ester','Ketone','Carboxylic acid','Alcohol'],a:2,e:'الكربون نفسه يحمل =O و –OH، أي COOH: حمض كربوكسيلي (ethanoic acid).'},
+ {t:'mc',q:'المركّب CH₃–CO–CH₂–CH₃ (butanone) هو:',o:['Aldehyde','Ketone','Ester','Ether'],a:1,e:'كربون الكربونيل مرتبط بذرّتَي كربون، في داخل السلسلة ← كيتون. لو كان مرتبطاً بـ H لكان ألدهيداً.'},
+ {t:'mc',q:'ما الفرق الأساسي بين Amine وAmide؟',o:['في الأميد، الكربون المرتبط بالنيتروجين يحمل =O','الأمين يحتوي على C=O','لا يوجد فرق','الأمين يحتوي على –COOH'],a:0,e:'الأميد: –CO–NH₂، أي كربونيل ملتصق بالنيتروجين. الأمين: –NH₂ بلا كربونيل.'},
+ {t:'mc',q:'CH₃–O–CH₃ و CH₃–CH₂–OH لهما نفس الصيغة الجزيئية C₂H₆O. ما العلاقة بينهما؟',o:['هما نفس المركّب','متماكبان (isomers) من عائلتين مختلفتين','كلاهما كحول','كلاهما إيثر'],a:1,e:'نفس الذرّات بترتيب مختلف = isomers. الأول إيثر والثاني كحول، ولذلك خواصّهما مختلفة جداً.'},
+ {t:'mc',q:'ما المجموعة الوظيفية في CH₃–CH₂–COO–CH₃ ؟',o:['Ether وKetone','Ester','Carboxylic acid','Aldehyde'],a:1,e:'C=O وأوكسجين بين ذرّتَي كربون على نفس الكربون = مجموعة واحدة: إستر (methyl propanoate).'},
+ {t:'mc',q:'كم مجموعة وظيفية في الغليسين H₂N–CH₂–COOH؟',o:['واحدة','اثنتان: amine و carboxylic acid','اثنتان: amide و alcohol','ثلاث'],a:1,e:'NH₂ على كربون بلا =O ← أمين، و COOH ← حمض كربوكسيلي. لهذا يسمّى حمضاً أمينياً.'},
+ {t:'txt',q:'اكتب اسم العائلة (بالإنكليزية) للمركّب: CH₃–CH₂–CHO',a:['aldehyde','aldehydes','an aldehyde','ألدهيد','الدهيد'],e:'–CHO: كربون الكربونيل مرتبط بـ H في طرف السلسلة ← Aldehyde (propanal).'},
+ {t:'txt',q:'اكتب اسم العائلة (بالإنكليزية) للمركّب: CH₃–CO–NH₂',a:['amide','amides','an amide','أميد','اميد'],e:'C=O ملتصق بـ NH₂ ← Amide (ethanamide).'},
+ {t:'mc',q:'🧠 تحدّي: حمض + كحول ← ؟ + ماء',o:['Ether','Ester','Ketone','Amine'],a:1,e:'هذا تفاعل الأسترة: CH₃COOH + C₂H₅OH ⇌ CH₃COOC₂H₅ + H₂O. الناتج إستر.'}
+];
+const norm=s=>String(s).toLowerCase().normalize('NFKC').replace(/[أإآ]/g,'ا').replace(/[\s.\-]+/g,' ').trim();
+const box=document.getElementById('quiz'),score=document.getElementById('score');
+const done=new Array(Q.length).fill(null);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lat=s=>esc(s).replace(/[–=]?[A-Za-z(][\w₀-₉⁻=≡–()′.,+⇌]*(?:\s+[–=+⇌]?\s*[A-Za-z(][\w₀-₉⁻=≡–()′.,+⇌]*)*/g,m=>'<bdi dir="ltr" class="en">'+m+'</bdi>');
+box.innerHTML=Q.map((x,i)=>`<div class="q" id="q${i}"><h3>${i+1}. ${lat(x.q)}</h3>`+(x.t==='mc'
+ ?`<div class="opts">${x.o.map((o,j)=>`<button type="button" data-q="${i}" data-o="${j}">${lat(o)}</button>`).join('')}</div>`
+ :`<form class="line" data-q="${i}"><input aria-label="جوابك" autocomplete="off" placeholder="اكتب هنا…"><button class="go" type="submit">صحّح</button></form>`)
+ +`<div class="fb" aria-live="polite"></div></div>`).join('');
+const show=(i,ok)=>{
+ if(done[i]===null) done[i]=ok;
+ const fb=document.querySelector(`#q${i} .fb`);
+ fb.innerHTML=(ok?'<b>✅ صحيح! أحسنت.</b> ':'<b class="no">❌ ليس تماماً.</b> ')+lat(Q[i].e);
+ const n=done.filter(v=>v===true).length,m=done.filter(v=>v!==null).length;
+ score.textContent=`${n} صحيحة من ${m} أجبتَ عنها (من أصل ${Q.length})`+(m===Q.length?(n>=8?' — ممتاز! 🌟':' — راجع الأمثلة وجرّب مرة ثانية'):'');
+};
+box.addEventListener('click',e=>{
+ const b=e.target.closest('button[data-o]'); if(!b) return;
+ const i=+b.dataset.q,x=Q[i],ok=+b.dataset.o===x.a;
+ b.parentElement.querySelectorAll('button').forEach((c,j)=>{c.classList.toggle('ok',j===x.a&&(ok||done[i]!==null));});
+ b.classList.toggle('no',!ok); if(!ok) b.parentElement.children[x.a].classList.add('ok');
+ show(i,ok);
+});
+box.addEventListener('submit',e=>{
+ e.preventDefault(); const f=e.target,i=+f.dataset.q,v=norm(f.querySelector('input').value);
+ if(!v) return; show(i,Q[i].a.some(a=>norm(a)===v));
+});
+}
+</script>
+</body>
+</html>

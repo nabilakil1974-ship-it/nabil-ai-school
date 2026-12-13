@@ -1,0 +1,255 @@
+"""Exact scientific figures drawn by code (free), each checked before it is drawn.
+
+kinds:
+  molecule  {smiles, name?}                       RDKit: impossible structures are refused; formula computed
+  reaction  {reactants:[smiles], products:[smiles], coefficients?:[ints]}   refused unless atoms balance
+  plot      {expr, xmin, xmax, xlabel?, ylabel?, title?, marks?:[{x, label}]}   values computed from the expression
+  geometry  {points:{A:[x,y]}, segments:[[A,B]], circles:[{c:A, r}], right_angles:[[A,B,C]], labels?}
+            right angles claimed are checked numerically
+  lesson_fig {svg, vb}                            a figure of the platform lesson itself (already in the library)
+  illustration {prompt}                           paid image model: locked unless NABIL_IMAGE_API=on (see images.py)
+Every figure returns {ok, svg, vb, caption, checks:[...]} or {ok: False, error}.
+"""
+from __future__ import annotations
+
+import ast
+import math
+import re
+from collections import Counter
+from typing import Any, Dict, List
+
+MAX_SVG = 200_000
+
+
+class FigureError(ValueError):
+    pass
+
+
+# ---------------- chemistry ----------------
+def _mol(smiles: str):
+    from rdkit import Chem
+    from rdkit import RDLogger
+    RDLogger.DisableLog("rdApp.*")
+    m = Chem.MolFromSmiles(str(smiles or "").strip())  # sanitizes: wrong valences, bad rings → None
+    if m is None:
+        raise FigureError("تركيب كيميائي غير صالح: " + str(smiles)[:60])
+    return m
+
+
+def _formula(m) -> str:
+    from rdkit.Chem.rdMolDescriptors import CalcMolFormula
+    return CalcMolFormula(m)
+
+
+def _atoms(m) -> Counter:
+    from rdkit import Chem
+    mh = Chem.AddHs(m)
+    return Counter(a.GetSymbol() for a in mh.GetAtoms())
+
+
+def _svg_mol(m, w=520, h=300) -> str:
+    from rdkit.Chem.Draw import rdMolDraw2D
+    d = rdMolDraw2D.MolDraw2DSVG(w, h)
+    o = d.drawOptions()
+    o.bondLineWidth = 2
+    o.clearBackground = False
+    d.DrawMolecule(m)
+    d.FinishDrawing()
+    return d.GetDrawingText()
+
+
+def molecule(spec: Dict[str, Any]) -> Dict[str, Any]:
+    m = _mol(spec.get("smiles"))
+    f = _formula(m)
+    name = str(spec.get("name") or "").strip()
+    return {"ok": True, "kind": "molecule", "svg": _svg_mol(m), "vb": [520, 300], "caption": (name + " — " if name else "") + f,
+            "checks": ["valid structure (RDKit sanitization)", "formula " + f]}
+
+
+def reaction(spec: Dict[str, Any]) -> Dict[str, Any]:
+    from rdkit.Chem import AllChem
+    from rdkit.Chem.Draw import rdMolDraw2D
+    rs, ps = list(spec.get("reactants") or []), list(spec.get("products") or [])
+    if not rs or not ps:
+        raise FigureError("التفاعل ناقص: لازم متفاعلات ونواتج.")
+    coef = list(spec.get("coefficients") or [1] * (len(rs) + len(ps)))
+    if len(coef) != len(rs) + len(ps) or any(not isinstance(c, int) or c < 1 or c > 20 for c in coef):
+        raise FigureError("معاملات التفاعل غير صالحة.")
+    left, right = Counter(), Counter()
+    for s, c in zip(rs, coef[:len(rs)]):
+        for k, v in _atoms(_mol(s)).items():
+            left[k] += v * c
+    for s, c in zip(ps, coef[len(rs):]):
+        for k, v in _atoms(_mol(s)).items():
+            right[k] += v * c
+    if left != right:
+        diff = {k: left[k] - right[k] for k in set(left) | set(right) if left[k] != right[k]}
+        raise FigureError("التفاعل غير موزون: " + ", ".join(f"{k} {v:+d}" for k, v in sorted(diff.items())))
+    rxn = AllChem.ReactionFromSmarts(".".join(rs) + ">>" + ".".join(ps), useSmiles=True)
+    d = rdMolDraw2D.MolDraw2DSVG(900, 260)
+    d.drawOptions().bondLineWidth = 2
+    d.drawOptions().clearBackground = False
+    d.DrawReaction(rxn)
+    d.FinishDrawing()
+    eq = " + ".join((f"{c} " if c > 1 else "") + _formula(_mol(s)) for s, c in zip(rs, coef)) + " → " + \
+         " + ".join((f"{c} " if c > 1 else "") + _formula(_mol(s)) for s, c in zip(ps, coef[len(rs):]))
+    return {"ok": True, "kind": "reaction", "svg": d.GetDrawingText(), "vb": [900, 260], "caption": eq,
+            "checks": ["all structures valid", "atoms balanced: " + ", ".join(f"{k}{v}" for k, v in sorted(left.items()))]}
+
+
+# ---------------- plots ----------------
+_FUNCS = {"sin": math.sin, "cos": math.cos, "tan": math.tan, "exp": math.exp, "log": math.log, "ln": math.log,
+          "sqrt": math.sqrt, "abs": abs, "log10": math.log10}
+_CONST = {"pi": math.pi, "e": math.e}
+_OPS = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.USub, ast.UAdd,
+        ast.Call, ast.Name, ast.Load, ast.Constant)
+
+
+def _compile_expr(expr: str):
+    src = str(expr or "").replace("^", "**").replace("×", "*").replace("−", "-").strip()
+    if not src or len(src) > 200:
+        raise FigureError("عبارة الدالة فارغة أو طويلة.")
+    tree = ast.parse(src, mode="eval")
+    for node in ast.walk(tree):
+        if not isinstance(node, _OPS):
+            raise FigureError("عبارة غير مسموحة في الرسم: " + type(node).__name__)
+        if isinstance(node, ast.Name) and node.id not in _FUNCS and node.id not in _CONST and node.id != "x":
+            raise FigureError("رمز غير معروف في الدالة: " + node.id)
+        if isinstance(node, ast.Call) and not (isinstance(node.func, ast.Name) and node.func.id in _FUNCS):
+            raise FigureError("دالة غير مسموحة.")
+        if isinstance(node, ast.Constant) and not isinstance(node.value, (int, float)):
+            raise FigureError("قيمة غير رقمية.")
+    code = compile(tree, "<expr>", "eval")
+
+    def f(x):
+        try:
+            return float(eval(code, {"__builtins__": {}}, {**_FUNCS, **_CONST, "x": x}))
+        except (ValueError, ZeroDivisionError, OverflowError):
+            return float("nan")
+    return f
+
+
+def plot(spec: Dict[str, Any]) -> Dict[str, Any]:
+    import io
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    f = _compile_expr(spec.get("expr"))
+    a, b = float(spec.get("xmin", -5)), float(spec.get("xmax", 5))
+    if not (a < b) or b - a > 1e6:
+        raise FigureError("مجال الرسم غير صالح.")
+    xs = [a + (b - a) * i / 600 for i in range(601)]
+    ys = [f(x) for x in xs]
+    finite = [y for y in ys if math.isfinite(y)]
+    if len(finite) < 20:
+        raise FigureError("الدالة غير معرّفة على معظم المجال.")
+    lo, hi = sorted(finite)[len(finite) // 50], sorted(finite)[-len(finite) // 50 - 1]
+    pad = (hi - lo) * 0.15 or 1
+    ys = [y if math.isfinite(y) and lo - 3 * pad <= y <= hi + 3 * pad else float("nan") for y in ys]
+    fig, ax = plt.subplots(figsize=(6.4, 4.2), dpi=100)
+    ax.plot(xs, ys, lw=2.4, color="#1f5fbf")
+    ax.axhline(0, color="#555", lw=0.8)
+    ax.axvline(0, color="#555", lw=0.8) if a < 0 < b else None
+    ax.set_ylim(lo - pad, hi + pad)
+    ax.grid(alpha=0.3)
+    checks = []
+    for mk in (spec.get("marks") or [])[:6]:
+        x0 = float(mk.get("x"))
+        y0 = f(x0)
+        if math.isfinite(y0):
+            ax.plot([x0], [y0], "o", color="#c0392b")
+            ax.annotate(str(mk.get("label") or f"({x0:g}, {y0:.3g})")[:40], (x0, y0), xytext=(8, 8), textcoords="offset points", fontsize=10)
+            checks.append(f"f({x0:g}) = {y0:.4g} computed")
+    ax.set_xlabel(str(spec.get("xlabel") or "x")[:60])
+    ax.set_ylabel(str(spec.get("ylabel") or "y")[:60])
+    if spec.get("title"):
+        ax.set_title(str(spec["title"])[:80])
+    fig.tight_layout()
+    buf = io.StringIO()
+    fig.savefig(buf, format="svg")
+    plt.close(fig)
+    svg = re.sub(r"^.*?(<svg)", r"\1", buf.getvalue(), flags=re.S)
+    return {"ok": True, "kind": "plot", "svg": svg, "vb": [640, 420], "caption": "y = " + str(spec.get("expr")),
+            "checks": ["values computed from y = " + str(spec.get("expr"))] + checks}
+
+
+# ---------------- geometry ----------------
+def _esc(s: str) -> str:
+    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def geometry(spec: Dict[str, Any]) -> Dict[str, Any]:
+    pts = {str(k)[:4]: (float(v[0]), float(v[1])) for k, v in (spec.get("points") or {}).items()}
+    if not pts or len(pts) > 20:
+        raise FigureError("نقاط الشكل ناقصة.")
+    checks = []
+    for a, b, c in (spec.get("right_angles") or []):
+        if a not in pts or b not in pts or c not in pts:
+            raise FigureError("زاوية قائمة على نقطة غير موجودة.")
+        u = (pts[a][0] - pts[b][0], pts[a][1] - pts[b][1])
+        v = (pts[c][0] - pts[b][0], pts[c][1] - pts[b][1])
+        cosang = (u[0] * v[0] + u[1] * v[1]) / ((math.hypot(*u) * math.hypot(*v)) or 1)
+        if abs(cosang) > 0.01:
+            raise FigureError(f"الزاوية {a}{b}{c} مش قائمة بالإحداثيات المعطاة.")
+        checks.append(f"angle {a}{b}{c} = 90° checked")
+    xs = [p[0] for p in pts.values()] + [pts[c["c"]][0] + s * float(c["r"]) for c in spec.get("circles") or [] if c.get("c") in pts for s in (-1, 1)]
+    ys = [p[1] for p in pts.values()] + [pts[c["c"]][1] + s * float(c["r"]) for c in spec.get("circles") or [] if c.get("c") in pts for s in (-1, 1)]
+    minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
+    span = max(maxx - minx, maxy - miny) or 1
+    k = 360 / span
+    W, H = int((maxx - minx) * k) + 80, int((maxy - miny) * k) + 80
+    X = lambda x: 40 + (x - minx) * k
+    Y = lambda y: H - 40 - (y - miny) * k   # mathematical y axis points up
+    parts = []
+    for c in spec.get("circles") or []:
+        if c.get("c") in pts:
+            parts.append(f'<circle cx="{X(pts[c["c"]][0]):.1f}" cy="{Y(pts[c["c"]][1]):.1f}" r="{float(c["r"]) * k:.1f}" fill="none" stroke="#1e63d6" stroke-width="2.5"/>')
+    for s in spec.get("segments") or []:
+        a, b = s[0], s[1]
+        if a in pts and b in pts:
+            parts.append(f'<line x1="{X(pts[a][0]):.1f}" y1="{Y(pts[a][1]):.1f}" x2="{X(pts[b][0]):.1f}" y2="{Y(pts[b][1]):.1f}" stroke="#0b3d5c" stroke-width="2.5"/>')
+    for a, b, c in (spec.get("right_angles") or []):
+        ux, uy = pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]
+        vx, vy = pts[c][0] - pts[b][0], pts[c][1] - pts[b][1]
+        lu, lv = math.hypot(ux, uy), math.hypot(vx, vy)
+        q = 14 / k
+        p1 = (pts[b][0] + ux / lu * q, pts[b][1] + uy / lu * q)
+        p3 = (pts[b][0] + vx / lv * q, pts[b][1] + vy / lv * q)
+        p2 = (p1[0] + vx / lv * q, p1[1] + vy / lv * q)
+        parts.append(f'<path d="M{X(p1[0]):.1f} {Y(p1[1]):.1f} L{X(p2[0]):.1f} {Y(p2[1]):.1f} L{X(p3[0]):.1f} {Y(p3[1]):.1f}" fill="none" stroke="#e53935" stroke-width="2"/>')
+    for name, (x, y) in pts.items():
+        parts.append(f'<circle cx="{X(x):.1f}" cy="{Y(y):.1f}" r="3.5" fill="#e53935"/>')
+        parts.append(f'<text x="{X(x) + 8:.1f}" y="{Y(y) - 8:.1f}" font-size="18" fill="#0b3d5c" font-family="sans-serif">{_esc(name)}</text>')
+    for lab in (spec.get("labels") or [])[:12]:
+        parts.append(f'<text x="{X(float(lab["x"])):.1f}" y="{Y(float(lab["y"])):.1f}" font-size="16" fill="#2e7d32" font-family="sans-serif">{_esc(str(lab.get("text"))[:30])}</text>')
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}">' + "".join(parts) + "</svg>"
+    return {"ok": True, "kind": "geometry", "svg": svg, "vb": [W, H], "caption": str(spec.get("caption") or "")[:120],
+            "checks": checks or ["drawn from the given coordinates"]}
+
+
+def lesson_fig(spec: Dict[str, Any]) -> Dict[str, Any]:
+    svg, vb = str(spec.get("svg") or ""), spec.get("vb") or [660, 440]
+    if not svg or len(svg) > MAX_SVG or re.search(r"<script|on\w+=|javascript:", svg, re.I):
+        raise FigureError("رسم الدرس غير صالح.")
+    return {"ok": True, "kind": "lesson_fig", "svg": svg, "vb": vb, "caption": str(spec.get("caption") or ""), "checks": ["figure of the platform lesson"]}
+
+
+RENDERERS = {"molecule": molecule, "reaction": reaction, "plot": plot, "geometry": geometry, "lesson_fig": lesson_fig}
+
+
+def render(spec: Dict[str, Any]) -> Dict[str, Any]:
+    kind = str((spec or {}).get("kind") or "")
+    if kind == "illustration":
+        return {"ok": False, "kind": kind, "error": "locked", "message": "الصور التوضيحية الاحترافية مقفولة حالياً."}
+    fn = RENDERERS.get(kind)
+    if not fn:
+        return {"ok": False, "kind": kind, "error": "unknown kind"}
+    try:
+        out = fn(spec)
+    except FigureError as exc:
+        return {"ok": False, "kind": kind, "error": "invalid", "message": str(exc)}
+    except Exception as exc:  # a figure never breaks the lesson
+        return {"ok": False, "kind": kind, "error": "failed", "message": type(exc).__name__}
+    if len(out["svg"]) > MAX_SVG:
+        return {"ok": False, "kind": kind, "error": "too large"}
+    return out
