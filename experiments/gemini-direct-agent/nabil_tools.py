@@ -161,4 +161,4 @@ async def screen_context(room: str) -> str:
         return ""
     if not data.get("ok"):
         return ""
-    return (str(data.get("title", "")) + " — " + str(data.get("text", "")))[:1800]
+    return (str(data.get("title", "")) + " — " + str(data.get("text", "")))[:3800]

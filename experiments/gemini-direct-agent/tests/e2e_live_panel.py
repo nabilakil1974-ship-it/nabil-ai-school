@@ -37,7 +37,7 @@ def on_screen(route):
     body = json.loads(route.request.post_data or "{}"); posts.append(body)
     BOARD[body.get("room", "")] = body.get("title", "") + " — " + body.get("text", "")
     route.fulfill(status=200, content_type="application/json", body='{"ok":true}')
-ans = "**الكحول**\nمجموعة الهيدروكسيل على كربون مشبع.\n[[DRAW:mol ethanol]]\nانتهى."
+ans = "**الكحول**\nمجموعة الهيدروكسيل على كربون مشبع. [[NOTE: OH مرتبطة بكربون كل روابطه أحادية، لذلك كحول وليس حمضاً]]\n[[DRAW:mol ethanol]]\nالكتلة المولية \\(M = 46\\) g/mol [[NOTE: 46 = 2×12 + 6×1 + 16 من C2H6O]]\nانتهى."
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(); ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
@@ -50,7 +50,7 @@ try:
         pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto("http://localhost:5058/assistant.html"); pg.wait_for_timeout(2500)
         pg.fill("#q", "اشرح درس المجموعات الوظيفية"); pg.click("#send")
-        pg.wait_for_selector("#hbt ellipse", timeout=20000)
+        pg.wait_for_selector("#hbt ellipse", timeout=20000); pg.wait_for_timeout(4000)
         pg.click("#conv")
         pg.wait_for_selector("#nl-panel iframe", timeout=5000)
         src = pg.get_attribute("#nl-panel iframe", "src")
@@ -58,6 +58,9 @@ try:
         pg.wait_for_timeout(3000)
         room = src.split("room=")[1]
         check(any(x.get("room") == room and "ethanol" in x.get("text", "") for x in posts), "the board (with ethanol) is sent for this room")
+        check(not any("2×12" in t or "NOTE" in t for t in pg.evaluate("window.__ss")), "and never spoken")
+        check("NOTE" not in pg.inner_text("#hbt") and "2×12" not in pg.inner_text("#hbt"), "the hidden notes are not shown on the board")
+        check(any("2×12 + 6×1 + 16" in x.get("text", "") for x in posts), "but they are sent with the board to the live Nabil")
         fr = pg.frame_locator("#nl-panel iframe")
         fr.locator("#typed").wait_for(timeout=15000)
         check(not fr.locator("#loginVeil").is_visible(), "no login screen inside the board panel (guest device)")
@@ -65,6 +68,7 @@ try:
         fr.locator("text=على اللوح شايف ethanol").wait_for(timeout=15000)
         check(True, "Nabil answers about what is on the board")
         check(any("ethanol" in m for m in seen), "the board text reached the AI with the question")
+        check(any("2×12 + 6×1 + 16" in m for m in seen), "and so did the hidden note on how 46 was found")
         pg.wait_for_timeout(2500)
         check(len(tts_calls) > 0, "Arabic goes to Rami's natural voice first")
         frame = [f for f in pg.frames if "8768" in f.url][0]
