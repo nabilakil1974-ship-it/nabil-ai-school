@@ -64,6 +64,7 @@ from app.api import (
     routes_parent,
     routes_live_avatar,
     routes_timetable,
+    routes_video_studio,
 )
 
 
@@ -357,6 +358,7 @@ app.include_router(routes_lesson_export.router, prefix="/api")
 app.include_router(routes_smart_labs.router, prefix="/api")
 app.include_router(routes_live_avatar.router, prefix="/api", tags=["live-avatar"])
 app.include_router(routes_timetable.router, prefix="/api")
+app.include_router(routes_video_studio.router, prefix="/api")
 
 # routes_admin already contains:
 # /admin
