@@ -19,6 +19,10 @@ async def health():
 
 @app.post("/token")
 async def create_token(body: TokenRequest):
+    # 13/12/2026: Ustaz Nabil stopped LiveKit (its free inference credit ran out and it routed through regions he refuses).
+    # No new LiveKit room is opened; talking about the board now happens on the platform itself (browser voice, free).
+    if os.getenv("NABIL_LIVEKIT_ENABLED", "off").strip().lower() != "on":
+        raise HTTPException(status_code=410, detail="المحادثة الصوتية صارت من داخل منصة الأستاذ نبيل نفسها. افتح المنصة واضغط زر المحادثة 🗣")
     api_key = os.getenv("LIVEKIT_API_KEY")
     api_secret = os.getenv("LIVEKIT_API_SECRET")
     livekit_url = os.getenv("LIVEKIT_URL")
