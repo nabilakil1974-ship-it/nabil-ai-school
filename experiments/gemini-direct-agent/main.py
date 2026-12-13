@@ -33,6 +33,12 @@ import auth_routes
 from starlette.concurrency import run_in_threadpool
 
 app.include_router(auth_routes.router)
+
+
+@app.on_event("startup")
+def _require_database():
+    if REQUIRE_LOGIN:
+        auth_routes.store()  # raises without a permanent database: the service does not start half-working
 # Every question needs a logged-in student with quota left, and stays under the central monthly spend cap.
 REQUIRE_LOGIN = os.getenv("NABIL_REQUIRE_LOGIN", "1") != "0"
 MAX_TOOL_ROUNDS = 4

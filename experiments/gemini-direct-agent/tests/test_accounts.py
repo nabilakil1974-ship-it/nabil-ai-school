@@ -44,7 +44,13 @@ FAKE_CLIENT = pytypes.SimpleNamespace(aio=pytypes.SimpleNamespace(models=FakeMod
 class Base(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
-        self.store = accounts.Store("sqlite:///" + os.path.join(self.dir, "t.db"))
+        pg = os.getenv("NABIL_TEST_DATABASE_URL")   # run the same tests on a real PostgreSQL when set
+        if pg:
+            from sqlalchemy import create_engine
+            e = create_engine(pg.replace("postgresql://", "postgresql+psycopg://", 1))
+            accounts.metadata.drop_all(e)
+            e.dispose()
+        self.store = accounts.Store(pg or "sqlite:///" + os.path.join(self.dir, "t.db"))
         auth_routes.use_store(self.store)
         self.patches = [patch.object(main, "API_KEY", "k"), patch.object(main.genai, "Client", lambda **kw: FAKE_CLIENT),
                         patch.object(main, "REQUIRE_LOGIN", True), patch.object(auth_routes, "ADMIN_TOKEN", "admin-secret"),
@@ -185,16 +191,34 @@ class AccountFlowTest(Base):
         self.assertEqual(self.ask(c, "z")[0].status_code, 401)
 
 
-class SeedTest(Base):
-    def test_seeded_trial_accounts(self):
-        with patch.dict(os.environ, {"NABIL_SEED_STUDENTS": "trial1:pass-111:Trial One;trial2:pass-222"}):
-            auth_routes.seed_students(self.store)
-            auth_routes.seed_students(self.store)          # second start-up: no duplicates, no error
-        c = TestClient(main.app)
-        r = c.post("/api/auth/login", json={"username": "trial1", "password": "pass-111"})
-        self.assertEqual(r.status_code, 200)
-        self.assertFalse(r.json()["must_change_password"])
-        self.assertEqual(self.ask(c, "s1")[0].status_code, 200)
+class PermanentDatabaseTest(unittest.TestCase):
+    def test_no_start_without_a_permanent_database(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("DATABASE_URL", None)
+            os.environ.pop("NABIL_ALLOW_SQLITE", None)
+            with self.assertRaises(RuntimeError):
+                accounts.Store()
+
+    def test_app_refuses_to_start_without_database(self):
+        os.environ.pop("DATABASE_URL", None)
+        os.environ.pop("NABIL_ALLOW_SQLITE", None)
+        old = auth_routes._store
+        auth_routes._store = None
+        try:
+            with patch.object(main, "REQUIRE_LOGIN", True), self.assertRaises(RuntimeError):
+                with TestClient(main.app):
+                    pass
+        finally:
+            auth_routes._store = old
+
+    def test_postgres_urls_use_psycopg(self):
+        captured = {}
+        with patch.object(accounts, "create_engine", lambda url, **kw: captured.setdefault("url", url) and (_ for _ in ()).throw(SystemExit)):
+            for given in ("postgres://u:p@h/db", "postgresql://u:p@h/db"):
+                captured.clear()
+                with self.assertRaises(SystemExit):
+                    accounts.Store(given)
+                self.assertEqual(captured["url"], "postgresql+psycopg://u:p@h/db")
 
 
 class ConcurrencyTest(Base):

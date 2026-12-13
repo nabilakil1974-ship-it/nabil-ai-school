@@ -177,9 +177,17 @@ class Store:
     """All database work. Thread-safe; every limit check is a single conditional UPDATE (atomic on SQLite and PostgreSQL)."""
 
     def __init__(self, url: Optional[str] = None):
-        url = url or os.getenv("DATABASE_URL") or "sqlite:///" + os.path.join(os.path.dirname(__file__), ".private", "nabil_accounts.db")
+        url = url or os.getenv("DATABASE_URL", "").strip()
+        if not url:
+            # A service must keep accounts, quotas and the ledger across restarts: no permanent database, no start.
+            # NABIL_ALLOW_SQLITE=1 is for a developer's own machine only (a local file that a host may wipe).
+            if os.getenv("NABIL_ALLOW_SQLITE") != "1":
+                raise RuntimeError("DATABASE_URL (PostgreSQL) is required: accounts and quotas must survive restarts.")
+            url = "sqlite:///" + os.path.join(os.path.dirname(__file__), ".private", "nabil_accounts.db")
         if url.startswith("postgres://"):
             url = "postgresql://" + url[len("postgres://"):]
+        if url.startswith("postgresql://"):
+            url = "postgresql+psycopg://" + url[len("postgresql://"):]   # psycopg 3 driver
         if url.startswith("sqlite:///") and not url.endswith(":memory:"):
             os.makedirs(os.path.dirname(url[len("sqlite:///"):]) or ".", exist_ok=True)
         kwargs: Dict[str, Any] = {"future": True, "pool_pre_ping": True}

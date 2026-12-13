@@ -26,5 +26,5 @@ services:
         value: browser
       - key: NABIL_ADMIN_TOKEN
         generateValue: true
-      - key: NABIL_SEED_STUDENTS
-        sync: false          # trial accounts "user:password:Name;…", entered during setup
+      - key: DATABASE_URL
+        sync: false          # permanent PostgreSQL (e.g. a free Neon project); without it the service refuses to start

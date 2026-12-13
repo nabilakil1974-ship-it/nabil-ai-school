@@ -93,7 +93,7 @@ central monthly spend cap. Files: `accounts.py` (database, limits, ledger), `aut
 
 | setting | default | meaning |
 |---|---|---|
-| `DATABASE_URL` | `sqlite:///.private/nabil_accounts.db` | same code on PostgreSQL (`postgresql://…`) later |
+| `DATABASE_URL` | – (required) | permanent PostgreSQL (`postgresql://…`, psycopg 3). Without it the service refuses to start, so quotas can never reset with a restart. `NABIL_ALLOW_SQLITE=1` only on a developer's own machine |
 | `NABIL_ADMIN_TOKEN` | – | header `X-Nabil-Admin` for the admin routes |
 | `NABIL_DAILY_QUESTIONS` | 20 | default questions per student per day (Asia/Beirut) |
 | `NABIL_SPEND_CAP_USD` | 25 | monthly cap of money actually spent on AI; never above 30 |
@@ -113,9 +113,10 @@ central monthly spend cap. Files: `accounts.py` (database, limits, ledger), `aut
 - Root directory: `experiments/gemini-direct-agent`, branch `feat/nabil-one-assistant`, plan Free.
 - Build: `pip install -r requirements-render.txt` (no `silma-tts`/torch: too big for the free plan).
 - Start: `uvicorn main:app --host 0.0.0.0 --port $PORT`
-- Environment: `GEMINI_API_KEY`, `GEMINI_BILLING=free`, `NABIL_ADMIN_TOKEN`, `NABIL_SEED_STUDENTS` (trial accounts),
-  `NABIL_DAILY_QUESTIONS`, `NABIL_AR_VOICE=browser`.
+- Environment: `GEMINI_API_KEY`, `GEMINI_BILLING=free`, `NABIL_ADMIN_TOKEN`, `DATABASE_URL` (permanent PostgreSQL),
+  `NABIL_DAILY_QUESTIONS`, `NABIL_AR_VOICE=browser`. Student accounts are created by the admin route into that database.
+- No payment possible from the key: create `GEMINI_API_KEY` in Google AI Studio in a project with no billing account;
+  when its free quota is used up Gemini refuses and Nabil says he is busy. The 25 $ cap in code is a second guard only.
 - Arabic is spoken sentence by sentence with the phone's Arabic voice (Lebanese if the phone has one) until Nabil's own
   voice runs on a server; English `en-US` and French `fr-FR` browser voices are unchanged.
-- The free plan has no permanent disk: the SQLite file is reset when the service restarts or sleeps; seeded trial
-  accounts come back, their usage of the day does not.
+- Accounts, quotas and the usage ledger live in `DATABASE_URL`, so a restart or sleep of the free service changes nothing.
