@@ -5,10 +5,11 @@ import asyncio
 import json
 import logging
 import os
+import uuid
 from pathlib import Path
 from typing import AsyncIterator, List
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -27,6 +28,14 @@ from voice_clone import router as local_voice_router
 app.include_router(local_voice_router)
 
 import nabil_tools
+import accounts
+import auth_routes
+from starlette.concurrency import run_in_threadpool
+
+app.include_router(auth_routes.router)
+# Every question needs a logged-in student with quota left, and stays under the central monthly spend cap.
+REQUIRE_LOGIN = os.getenv("NABIL_REQUIRE_LOGIN", "1") != "0"
+MAX_TOOL_ROUNDS = 4
 
 
 class Turn(BaseModel):
@@ -40,6 +49,7 @@ class MessageRequest(BaseModel):
     history: List[Turn] = Field(default_factory=list, max_length=8)
     session: str = Field(default="", max_length=80)
     room: str = Field(default="", max_length=80)  # platform page room: the page posts its board/lesson there
+    request_id: str = Field(default="", max_length=64)  # one id per question: a retry with the same id is never charged twice
 
 
 SYSTEM_INSTRUCTIONS = """
@@ -103,10 +113,38 @@ async def health():
     return {"ok": True, "service": "nabil-gemini-direct-agent", "configured": bool(API_KEY), "model": MODEL}
 
 
+def _usage_of(chunk) -> tuple:
+    meta = getattr(chunk, "usage_metadata", None)
+    if not meta:
+        return None
+    prompt = (getattr(meta, "prompt_token_count", 0) or 0) + (getattr(meta, "tool_use_prompt_token_count", 0) or 0)
+    output = (getattr(meta, "candidates_token_count", 0) or 0) + (getattr(meta, "thoughts_token_count", 0) or 0)
+    return prompt, output
+
+
+def _reserve_usd(message: str, history: list) -> float:
+    # Worst case for one question: every tool round re-sends the conversation plus tool results, at the longest answer.
+    base_in = (len(SYSTEM_INSTRUCTIONS) + len(message) + sum(len(t.text) for t in history)) // 3 + 500
+    return accounts.cost_usd(MODEL, MAX_TOOL_ROUNDS * (base_in + 3000), MAX_TOOL_ROUNDS * 1400)
+
+
 @app.post("/api/chat/stream")
-async def chat_stream(payload: MessageRequest):
+async def chat_stream(payload: MessageRequest, request: Request = None):
     if not API_KEY:
         raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+    request_id = payload.request_id or uuid.uuid4().hex
+    quota = None
+    if REQUIRE_LOGIN:
+        student = await run_in_threadpool(auth_routes.current_student, request)
+        if not student:
+            raise HTTPException(status_code=401, detail={"kind": "login", "message": "سجّل دخولك أولاً."})
+        if student["must_change_password"]:
+            raise HTTPException(status_code=403, detail={"kind": "password", "message": "غيّر كلمة السر المؤقتة أولاً."})
+        try:
+            quota = await run_in_threadpool(auth_routes.store().reserve, student, request_id, MODEL,
+                                            _reserve_usd(payload.message, payload.history))
+        except accounts.QuotaError as exc:
+            raise HTTPException(status_code=exc.code, detail={"kind": exc.kind, "message": exc.message})
 
     client = genai.Client(api_key=API_KEY)
     contents = []
@@ -128,14 +166,21 @@ async def chat_stream(payload: MessageRequest):
     )
     session = payload.session or payload.room
 
+    usage = {"in": 0, "out": 0, "tools": 0, "measured": True, "text": 0}
+
     async def generate() -> AsyncIterator[str]:
+        received = False
+        failed_note = ""
         try:
-            received = False
+            if quota:
+                yield ndjson({"type": "quota", **quota})
             # Gemini may ask for platform tools first; their results go back to it, then its answer streams.
-            for _round in range(4):
+            for _round in range(MAX_TOOL_ROUNDS):
+                round_usage = None
                 stream = await client.aio.models.generate_content_stream(model=MODEL, contents=contents, config=config)
                 calls = []  # the model's own function-call parts (kept whole: Gemini needs their thought signatures)
                 async for chunk in stream:
+                    round_usage = _usage_of(chunk) or round_usage
                     parts = []
                     for cand in (getattr(chunk, "candidates", None) or [])[:1]:
                         parts = list(getattr(getattr(cand, "content", None), "parts", None) or [])
@@ -145,15 +190,23 @@ async def chat_stream(payload: MessageRequest):
                                 calls.append(part)
                             elif getattr(part, "text", None) and not getattr(part, "thought", False):
                                 received = True
+                                usage["text"] += len(part.text)
                                 yield ndjson({"type": "delta", "text": part.text})
                     else:
                         piece = getattr(chunk, "text", None)
                         if piece:
                             received = True
+                            usage["text"] += len(piece)
                             yield ndjson({"type": "delta", "text": piece})
+                if round_usage:
+                    usage["in"] += round_usage[0]
+                    usage["out"] += round_usage[1]
+                else:
+                    usage["measured"] = False
                 if not calls:
                     break
                 names = [c.function_call.name for c in calls]
+                usage["tools"] += len(names)
                 yield ndjson({"type": "status", "text": nabil_tools.TOOL_STATUS.get(names[0], "لحظة…"), "tools": names})
                 results = await asyncio.gather(*[
                     nabil_tools.run_tool(c.function_call.name, dict(c.function_call.args or {}), session) for c in calls
@@ -164,6 +217,7 @@ async def chat_stream(payload: MessageRequest):
                     for c, r in zip(calls, results)
                 ]))
             if not received:
+                failed_note = "empty answer"
                 yield ndjson({"type": "error", "message": "وصل رد فارغ من Gemini. أعد السؤال."})
             else:
                 yield ndjson({"type": "done"})
@@ -171,7 +225,18 @@ async def chat_stream(payload: MessageRequest):
             # Keep the browser message generic; record a redacted provider diagnostic on Render.
             detail = str(exc).replace(API_KEY, "[REDACTED]") if API_KEY else str(exc)
             logger.error("Gemini request failed (%s): %s", type(exc).__name__, detail[:2000])
+            failed_note = type(exc).__name__
             yield ndjson({"type": "error", "message": "تعذّر إكمال الرد الآن. حاول مجدداً بعد قليل."})
+        finally:
+            # Settle with the real token counts (also when the student closed the page mid-answer).
+            if quota:
+                if not usage["measured"]:
+                    # no usage numbers from the provider: count conservatively from the text, and say so in the ledger
+                    usage["in"] = max(usage["in"], (len(SYSTEM_INSTRUCTIONS) + len(payload.message)) // 3)
+                    usage["out"] = max(usage["out"], usage["text"] // 2)
+                    failed_note = (failed_note + " tokens estimated from text").strip()
+                await run_in_threadpool(auth_routes.store().settle, request_id, usage["in"], usage["out"], usage["tools"],
+                                        not received, failed_note)
 
     return StreamingResponse(
         generate(),

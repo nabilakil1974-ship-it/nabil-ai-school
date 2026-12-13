@@ -85,3 +85,25 @@ service restarts or is redeployed. A truly one-time upload that survives restart
 requires persistent storage on the host. The SILMA model also needs CPU/GPU
 memory and inference time; a low-resource free web instance is not guaranteed
 to run it responsively. No deployment is performed by these code changes.
+
+## Student accounts, daily quota and the spend cap (trial: SQLite, fake students)
+
+Every question needs a logged-in student (`NABIL_REQUIRE_LOGIN=1`, default) with questions left today, and stays under one
+central monthly spend cap. Files: `accounts.py` (database, limits, ledger), `auth_routes.py` (HTTP), tests in `tests/test_accounts.py`.
+
+| setting | default | meaning |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///.private/nabil_accounts.db` | same code on PostgreSQL (`postgresql://…`) later |
+| `NABIL_ADMIN_TOKEN` | – | header `X-Nabil-Admin` for the admin routes |
+| `NABIL_DAILY_QUESTIONS` | 20 | default questions per student per day (Asia/Beirut) |
+| `NABIL_SPEND_CAP_USD` | 25 | monthly cap of money actually spent on AI; never above 30 |
+| `GEMINI_BILLING` | free | `free`: nothing is paid, only the estimated cost is recorded; `paid`: actual cost counts against the cap |
+| `NABIL_COOKIE_SECURE` | 1 | set 0 only for http://localhost tests |
+
+- Student: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`, `POST /api/auth/change-password`.
+- Admin: `POST /api/admin/students` (returns a temporary password), `…/{student_id}/reset-password`, `…/quota`, `…/top-up`, `…/status`, `GET /api/admin/report`.
+- Before each answer: one question is taken from today's quota and the worst-case cost is reserved (paid mode), in one
+  transaction with conditional updates (no race). After the answer: settled from Gemini's real token counts; a failed
+  answer gives the question back. The same `request_id` is never charged twice.
+- The student's quota is counted in questions, never in dollars; estimated cost (official paid prices) and actual cost are
+  stored separately in `usage_ledger` and `monthly_budget`.

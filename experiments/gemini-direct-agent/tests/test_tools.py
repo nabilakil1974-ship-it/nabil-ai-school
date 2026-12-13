@@ -8,6 +8,7 @@ from unittest.mock import patch
 from google.genai import types
 
 import main
+main.REQUIRE_LOGIN = False  # tool loop only; accounts are tested in test_accounts.py
 import nabil_tools
 
 

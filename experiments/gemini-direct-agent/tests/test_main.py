@@ -20,6 +20,7 @@ except ImportError:
     google_pkg.genai = genai_module
 
 import main
+main.REQUIRE_LOGIN = False  # these tests cover the stream itself; accounts are tested in test_accounts.py
 
 
 class FakeChunk:
