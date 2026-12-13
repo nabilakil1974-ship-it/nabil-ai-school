@@ -721,6 +721,9 @@ C8DyrNrLZ5cEb9iUEUeH/9k=" alt="صورة الأستاذ نبيل"><div id="status
 </main>
 <script>
 (()=>{'use strict';const $=s=>document.querySelector(s),chat=$('#chat'),status=$('#status'),typed=$('#typed');
+// one conversation id per page; ?room= is the platform page's room (its board/lesson is read from there)
+const NABIL_ROOM=(new URLSearchParams(location.search).get('room')||'').slice(0,80);
+const NABIL_SESSION=NABIL_ROOM||('nabil-one-'+Math.random().toString(36).slice(2,10));
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let currentRecognition=null,currentRecognitionSession=0,recognitionActive=false,restartTimer=null;const recognitionAbortedMap=new WeakMap();
 let busy=false,conversationActive=false,controller=null,streamFinished=false,pendingSpeech=0,sentenceBuffer='',activeAssistant=null,history=[];
@@ -957,7 +960,8 @@ function beginTurn(message,options={}){
   if(event.type==='delta'){
    activeAssistant.textContent+=event.text;sentenceBuffer+=event.text;
    if(lang!=='ar')queueCompleteSentences(lang,false,epoch);chat.scrollTop=chat.scrollHeight;
-  }else if(event.type==='error')throw new Error(event.message||'تعذّر إكمال الرد');
+  }else if(event.type==='status'){setStatus(event.text||'لحظة…');
+ }else if(event.type==='error')throw new Error(event.message||'تعذّر إكمال الرد');
   else if(event.type==='done'){
    if(lang==='ar'){sentenceBuffer='';speakChunkWithNabil(activeAssistant.textContent,'ar',epoch)}else queueCompleteSentences(lang,true,epoch);recordHistory();streamFinished=true;finishIfReady(epoch);
   }
@@ -966,7 +970,7 @@ function beginTurn(message,options={}){
   try{
    const response=await fetch('/api/chat/stream',{
     method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({message,language:lang,history}),signal:turnController.signal
+    body:JSON.stringify({message,language:lang,history,session:NABIL_SESSION,room:NABIL_ROOM}),signal:turnController.signal
    });
    if(!isEpochValid(epoch))return;
    if(!response.ok){

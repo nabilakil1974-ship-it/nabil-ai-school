@@ -1,6 +1,18 @@
 # NABIL Gemini Direct Voice (isolated experiment)
 
-A standalone voice conversation test. It does not import or start LiveKit and does not connect to the teaching platform, a board, a database, or external storage.
+The single NABIL AI assistant. It does not import or start LiveKit. The platform tools of the former LiveKit
+agent now run here through Gemini function calling (`nabil_tools.py`), as plain HTTPS calls to the free endpoints
+of the tutor service (`NABIL_API_URL`, default `https://nabil-ai-tutor-preview.onrender.com`):
+
+| tool | endpoint | use |
+|---|---|---|
+| `ask_nabil_brain` | `/api/voice/ask` | regulations 1130/1845/112, school administration, people, platform |
+| `ask_nabil_platform` | `/api/ask` | curriculum lessons, exercises, model exams |
+| `open_nabil_library` | `/api/voice/library` | a precise official session / model exam / lesson question |
+| `open_school_book` | `/api/voice/book` | the pupil's textbook page, exercise or lesson |
+| screen context | `/api/voice/screen` | the board/lesson of the platform page (`?room=` in the page URL) |
+
+While a tool runs the page shows its status line ("لحظة، عم افتح كتابك…"). No database or browser storage.
 
 ## Conversation flow
 

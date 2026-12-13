@@ -1,6 +1,7 @@
 """Standalone NABIL voice conversation: browser speech recognition -> Gemini streaming -> browser speech."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -25,6 +26,8 @@ app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 from voice_clone import router as local_voice_router
 app.include_router(local_voice_router)
 
+import nabil_tools
+
 
 class Turn(BaseModel):
     role: str = Field(pattern="^(user|assistant)$")
@@ -35,6 +38,8 @@ class MessageRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2500)
     language: str = Field(default="ar", max_length=12)
     history: List[Turn] = Field(default_factory=list, max_length=8)
+    session: str = Field(default="", max_length=80)
+    room: str = Field(default="", max_length=80)  # platform page room: the page posts its board/lesson there
 
 
 SYSTEM_INSTRUCTIONS = """
@@ -73,7 +78,13 @@ SYSTEM_INSTRUCTIONS = """
 شرح الدروس:
 - إذا طلب الطالب شرح درس، ابدأ بالفكرة الأساسية والتعريفات ثم القواعد والأمثلة والتطبيقات، ولا تختصر شرحاً طلبه بالتفصيل.
 - لا تخترع حقائق أو حلولاً أو مراجع أو أرقام صفحات. إذا لم تكن متأكداً، صرّح بذلك واطلب المعطى الناقص.
-- في هذه النسخة لا تفترض أن لديك وصولاً إلى كتب المنصة أو دروسها أو ملفاتها؛ اعتمد فقط على ما يصل إليك في المحادثة.
+
+أدوات المنصة (استعملها قبل أن تجيب، ولا تقل إنك لا تملك وصولاً قبل أن تجرّبها):
+- ask_nabil_brain: لكل سؤال عن شخص (الأستاذ نبيل عقيل الحقيقي، سونيا عقيل، أي معلّم أو مدير) أو عن النظام الداخلي للمدارس الرسمية (القرار 1130)، صناديق المدارس (1845)، نظام الموظفين (112)، الدوام والغياب والرواتب وأنظمة الامتحانات والمنصة. أجب من جوابها ولا تخترع.
+- open_nabil_library: فوراً لأي دورة رسمية (مثل «دورة 2017 رقم 1») أو نموذج امتحان أو سؤال برقمه من درس، ثم حلّ السؤال المطلوب بنفسك خطوة خطوة؛ لا تطلب من الطالب إرسال الورقة قبل تجربتها.
+- open_school_book: فوراً عندما يذكر الطالب كتابه المدرسي أو صفحة أو تمريناً منه. إذا أعادت سؤالاً (أي صف، أي لغة للكتاب، أي فرع) فاسأل الطالب؛ وإذا قالت إنها ما زالت تقرأ فاستدعها مرة أخرى بالمعطيات نفسها.
+- ask_nabil_platform: لأي تمرين أو درس آخر من المنهاج. إذا لم تكفِ أداة فجرّب الأخرى، واذكر المرجع أو اسم الدرس أو رقم الصفحة عندما يتوفر.
+- قد تصلك رسالة تبدأ بـ «[ما على شاشة الطالب الآن…]» فيها نص اللوح أو الصفحة: استعملها عندما يسأل الطالب عمّا أمامه، ولا تقل إنك لا ترى اللوح ما دامت موجودة.
 - اجعل الردود الصوتية طبيعية ومقسمة إلى جمل واضحة، ولا تقرأ تعليمات التنسيق أو رموز LaTeX حرفياً.
 """.strip()
 
@@ -104,25 +115,54 @@ async def chat_stream(payload: MessageRequest):
             role="user" if turn.role == "user" else "model",
             parts=[types.Part(text=turn.text)],
         ))
-    contents.append(types.Content(role="user", parts=[types.Part(text=payload.message.strip())]))
+    message = payload.message.strip()
+    screen = await nabil_tools.screen_context(payload.room)
+    if screen:
+        message += "\n\n[ما على شاشة الطالب الآن في منصة نبيل (اللوح والصفحة): " + screen + "]"
+    contents.append(types.Content(role="user", parts=[types.Part(text=message)]))
+    config = types.GenerateContentConfig(
+        system_instruction=SYSTEM_INSTRUCTIONS,
+        temperature=0.45,
+        max_output_tokens=1400,
+        tools=[types.Tool(function_declarations=nabil_tools.DECLARATIONS)],
+    )
+    session = payload.session or payload.room
 
     async def generate() -> AsyncIterator[str]:
         try:
-            stream = await client.aio.models.generate_content_stream(
-                model=MODEL,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_INSTRUCTIONS,
-                    temperature=0.45,
-                    max_output_tokens=1400,
-                ),
-            )
             received = False
-            async for chunk in stream:
-                piece = getattr(chunk, "text", None)
-                if piece:
-                    received = True
-                    yield ndjson({"type": "delta", "text": piece})
+            # Gemini may ask for platform tools first; their results go back to it, then its answer streams.
+            for _round in range(4):
+                stream = await client.aio.models.generate_content_stream(model=MODEL, contents=contents, config=config)
+                calls = []  # the model's own function-call parts (kept whole: Gemini needs their thought signatures)
+                async for chunk in stream:
+                    parts = []
+                    for cand in (getattr(chunk, "candidates", None) or [])[:1]:
+                        parts = list(getattr(getattr(cand, "content", None), "parts", None) or [])
+                    if parts:
+                        for part in parts:
+                            if getattr(part, "function_call", None):
+                                calls.append(part)
+                            elif getattr(part, "text", None) and not getattr(part, "thought", False):
+                                received = True
+                                yield ndjson({"type": "delta", "text": part.text})
+                    else:
+                        piece = getattr(chunk, "text", None)
+                        if piece:
+                            received = True
+                            yield ndjson({"type": "delta", "text": piece})
+                if not calls:
+                    break
+                names = [c.function_call.name for c in calls]
+                yield ndjson({"type": "status", "text": nabil_tools.TOOL_STATUS.get(names[0], "لحظة…"), "tools": names})
+                results = await asyncio.gather(*[
+                    nabil_tools.run_tool(c.function_call.name, dict(c.function_call.args or {}), session) for c in calls
+                ])
+                contents.append(types.Content(role="model", parts=calls))
+                contents.append(types.Content(role="user", parts=[
+                    types.Part.from_function_response(name=c.function_call.name, response={"result": r})
+                    for c, r in zip(calls, results)
+                ]))
             if not received:
                 yield ndjson({"type": "error", "message": "وصل رد فارغ من Gemini. أعد السؤال."})
             else:
