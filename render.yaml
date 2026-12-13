@@ -24,6 +24,8 @@ services:
         value: "20"
       - key: NABIL_MAX_STUDENTS
         value: "60"         # places in the trial; students register themselves
+      - key: NABIL_DEEPSEEK_CAP_USD
+        value: "5"          # DeepSeek text-only backup: hard monthly cap (the code never allows more than 5)
       - key: NABIL_AR_VOICE
         value: browser
       - key: NABIL_ADMIN_TOKEN

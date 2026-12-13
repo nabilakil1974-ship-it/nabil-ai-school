@@ -231,4 +231,7 @@ async def admin_status(student_id: str, payload: StatusChange, request: Request)
 @router.get("/api/admin/report")
 async def admin_report(request: Request, month: Optional[str] = None):
     require_admin(request)
-    return await run_in_threadpool(store().report, month)
+    rep = await run_in_threadpool(store().report, month)
+    import deepseek
+    rep["deepseek_backup"] = await run_in_threadpool(deepseek.Budget(store()).status)
+    return rep

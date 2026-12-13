@@ -252,7 +252,24 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
             detail = str(exc).replace(API_KEY, "[REDACTED]") if API_KEY else str(exc)
             logger.error("Gemini request failed (%s): %s", type(exc).__name__, detail[:2000])
             failed_note = type(exc).__name__
-            yield ndjson({"type": "error", "message": "تعذّر إكمال الرد الآن. حاول مجدداً بعد قليل."})
+            answered = False
+            if not received and deepseek.enabled():
+                # Gemini refused before saying anything: the text-only backup answers, inside its own 5 $ monthly cap.
+                yield ndjson({"type": "status", "text": "لحظة، عم جاوبك من الخط الاحتياطي…"})
+                try:
+                    msgs = [{"role": "user" if t.role == "user" else "assistant", "content": t.text} for t in payload.history[-8:]]
+                    msgs.append({"role": "user", "content": message})
+                    text, _, _ = await deepseek.complete(backup_budget(), SYSTEM_INSTRUCTIONS, msgs)
+                    if text.strip():
+                        received = answered = True
+                        usage["text"] += len(text)
+                        failed_note = "gemini failed; answered by deepseek backup"
+                        yield ndjson({"type": "delta", "text": text})
+                        yield ndjson({"type": "done"})
+                except Exception as exc2:
+                    logger.error("DeepSeek backup unavailable (%s): %s", type(exc2).__name__, str(exc2)[:300])
+            if not answered:
+                yield ndjson({"type": "error", "message": "تعذّر إكمال الرد الآن. حاول مجدداً بعد قليل."})
         finally:
             # Settle with the real token counts (also when the student closed the page mid-answer).
             if quota:
@@ -272,6 +289,16 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
 
 
 # ---------------- Ustaz Nabil teaches a library lesson on his board ----------------
+import deepseek
+_backup = None
+
+
+def backup_budget() -> "deepseek.Budget":
+    global _backup
+    if _backup is None or _backup.store is not auth_routes.store():
+        _backup = deepseek.Budget(auth_routes.store())
+    return _backup
+
 import figures
 import images
 import library
@@ -280,6 +307,17 @@ from pydantic import BaseModel as _BM
 
 
 async def _gemini_json(system: str, prompt: str):
+    try:
+        return await _gemini_json_only(system, prompt)
+    except Exception as exc:
+        if not deepseek.enabled():
+            raise
+        logger.error("Gemini JSON failed (%s); trying the DeepSeek backup", type(exc).__name__)
+        return await deepseek.complete(backup_budget(), system + "\nAnswer with JSON only.", [{"role": "user", "content": prompt}],
+                                       max_tokens=8000, json_mode=True)
+
+
+async def _gemini_json_only(system: str, prompt: str):
     client = genai.Client(api_key=API_KEY)
     resp = await client.aio.models.generate_content(model=MODEL, contents=prompt, config=types.GenerateContentConfig(
         system_instruction=system, temperature=0.35, max_output_tokens=16000, response_mime_type="application/json"))
