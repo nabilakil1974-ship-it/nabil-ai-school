@@ -25,10 +25,18 @@
 - Remotion: https://github.com/remotion-dev/remotion
   - Source-available license with commercial conditions; not selected as default because we prioritize permissive, low-cost self-hosting.
 
+## Teacher/avatar identity policy
+- Default teacher visual mode is one approved avatar, not a newly generated person per scene.
+- The same avatar asset/identity, face, apparent age, wardrobe and visual style must remain locked for the whole lesson.
+- The avatar is the on-screen teacher and remains present as the lesson progresses; scientific graphics and board writing are supporting layers, not replacements for the teacher.
+- Narration must be aligned to the avatar's mouth movement when the selected renderer/avatar pipeline supports it. If true lip-sync is unavailable, use a restrained speaking animation and label the result honestly; never claim verified lip-sync without reviewing the rendered MP4.
+- A user photo or recorded teacher footage can be selected later as an alternative, but the default is the stable NABIL avatar.
+- Do not invent the avatar's facial appearance. The approved avatar image/asset must be supplied or selected before final rendering.
+
 ## Pedagogical acceptance criteria (hard requirements)
 1. One lesson-long narrative, not a set of disconnected scenes/cards.
 2. Every concept is verbally bridged from the previous concept.
-3. One consistent teacher, classroom, wardrobe, lighting and camera grammar.
+3. One locked NABIL avatar, classroom, wardrobe, lighting and camera grammar; no identity drift between scenes.
 4. Whiteboard state persists; previous useful work stays visible and is connected/annotated.
 5. Formula and diagram writing is synchronized to narration and scientifically exact.
 6. Camera movement, gestures and demonstrations carry continuity; no repetitive title-card transitions.
