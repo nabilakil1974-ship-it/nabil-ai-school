@@ -185,6 +185,18 @@ class AccountFlowTest(Base):
         self.assertEqual(self.ask(c, "z")[0].status_code, 401)
 
 
+class SeedTest(Base):
+    def test_seeded_trial_accounts(self):
+        with patch.dict(os.environ, {"NABIL_SEED_STUDENTS": "trial1:pass-111:Trial One;trial2:pass-222"}):
+            auth_routes.seed_students(self.store)
+            auth_routes.seed_students(self.store)          # second start-up: no duplicates, no error
+        c = TestClient(main.app)
+        r = c.post("/api/auth/login", json={"username": "trial1", "password": "pass-111"})
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.json()["must_change_password"])
+        self.assertEqual(self.ask(c, "s1")[0].status_code, 200)
+
+
 class ConcurrencyTest(Base):
     def test_parallel_questions_never_exceed_the_daily_quota(self):
         info = self.store.create_student("race", password="pw-123456", daily_quota=5)

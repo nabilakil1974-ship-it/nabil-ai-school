@@ -819,7 +819,12 @@ function frVoice(){
   const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];
   return vs.find(v=>/^fr[-_]FR/i.test(v.lang))||vs.find(v=>/^fr/i.test(v.lang))||null}
 let speed=0.7;function rate(){return Math.min(1.6,0.55+speed*0.45)}
-function arVoiceObj(){const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];return vs.find(v=>/^ar/i.test(v.lang))||null}
+function arVoiceObj(){const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];const ar=vs.filter(v=>/^ar/i.test(v.lang));
+  // Lebanese first, then a male voice (Maged/Naayf/Hamed/Shakir…), then any Arabic voice of the phone
+  return ar.find(v=>/^ar[-_]LB/i.test(v.lang))||ar.find(v=>/maged|naayf|hamed|shakir|tarik|male/i.test(v.name))||ar[0]||null}
+// Arabic voice: "silma" = the self-hosted Nabil voice (when the server has it), "browser" = the phone's Arabic voice (trial)
+let AR_MODE='browser';
+fetch('/api/voice/mode').then(r=>r.json()).then(d=>{AR_MODE=d.arabic==='silma'?'silma':'browser'}).catch(()=>{});
 function speakableAr(t){
   return String(t||'').replace(/\^\{\s*(-?[^{}]+)\s*\}/g,' أُس $1 ')
     .replace(/(\d+(?:[.,]\d+)?)\s*°/g,'$1 درجة ').replace(/°/g,' درجة ').replace(/([A-Z])\u0302/g,' زاوية $1').replace(/∠/g,' زاوية ').replace(/≅/g,' يطابق ').replace(/↔/g,' يناظر ').replace(/△/g,' المثلث ').replace(/∥/g,' يوازي ').replace(/⟂/g,' يعامد ')
@@ -854,8 +859,8 @@ function speakChunkWithNabil(text,lang,epoch){
   if(!isEpochValid(epoch)){finish(false,'stale');return}
   const speechText=lang==='ar'?speakableAr(text):lang==='fr'?String(text||'').replace(/×/g,' fois ').replace(/÷/g,' divisé par ').replace(/=/g,' égal à ').replace(/\\s+/g,' ').trim():speakable(text);
   activePlaybackEpoch=epoch;
-  if(lang==='ar'){
-   // Arabic output is exclusively the self-hosted Nabil voice; never fall back to the phone voice.
+  if(lang==='ar'&&AR_MODE==='silma'){
+   // Arabic output with the self-hosted Nabil voice.
    aborter=new AbortController();
    activePlaybackCancel=()=>{try{aborter.abort()}catch(_){};finish(false,'cancelled')};
    timer=setTimeout(()=>finish(false,'timeout'),90000);
@@ -877,10 +882,10 @@ function speakChunkWithNabil(text,lang,epoch){
    });
    return;
   }
-  // English and French retain their existing browser voices unchanged.
+  // English and French keep their browser voices; Arabic uses the phone's Arabic voice until Nabil's voice is on the server.
   const u=new SpeechSynthesisUtterance(speechText);
-  u.lang=lang==='fr'?'fr-FR':'en-US';u.rate=rate();
-  const v=lang==='fr'?frVoice():enVoice();if(v)u.voice=v;
+  u.lang=lang==='fr'?'fr-FR':lang==='ar'?'ar-LB':'en-US';u.rate=rate();
+  const v=lang==='fr'?frVoice():lang==='ar'?arVoiceObj():enVoice();if(v){u.voice=v;if(lang==='ar')u.lang=v.lang}
   u.onend=()=>finish(true,'ended');u.onerror=e=>finish(false,e.error||'speech-error');
   timer=setTimeout(()=>finish(false,'timeout'),30000);
   activePlaybackCancel=()=>{try{speechSynthesis.cancel()}catch(_){};finish(false,'cancelled')};
@@ -961,12 +966,12 @@ function beginTurn(message,options={}){
   if(!isEpochValid(epoch))return;
   if(event.type==='delta'){
    activeAssistant.textContent+=event.text;sentenceBuffer+=event.text;
-   if(lang!=='ar')queueCompleteSentences(lang,false,epoch);chat.scrollTop=chat.scrollHeight;
+   if(lang!=='ar'||AR_MODE!=='silma')queueCompleteSentences(lang,false,epoch);chat.scrollTop=chat.scrollHeight;
   }else if(event.type==='quota'){showQuota(event);
   }else if(event.type==='status'){setStatus(event.text||'لحظة…');
  }else if(event.type==='error')throw new Error(event.message||'تعذّر إكمال الرد');
   else if(event.type==='done'){
-   if(lang==='ar'){sentenceBuffer='';speakChunkWithNabil(activeAssistant.textContent,'ar',epoch)}else queueCompleteSentences(lang,true,epoch);recordHistory();streamFinished=true;finishIfReady(epoch);
+   if(lang==='ar'&&AR_MODE==='silma'){sentenceBuffer='';speakChunkWithNabil(activeAssistant.textContent,'ar',epoch)}else queueCompleteSentences(lang,true,epoch);recordHistory();streamFinished=true;finishIfReady(epoch);
   }
  };
  (async()=>{

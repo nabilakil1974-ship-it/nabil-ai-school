@@ -107,3 +107,15 @@ central monthly spend cap. Files: `accounts.py` (database, limits, ledger), `aut
   answer gives the question back. The same `request_id` is never charged twice.
 - The student's quota is counted in questions, never in dollars; estimated cost (official paid prices) and actual cost are
   stored separately in `usage_ledger` and `monthly_budget`.
+
+## Free trial service on Render (no SILMA)
+
+- Root directory: `experiments/gemini-direct-agent`, branch `feat/nabil-one-assistant`, plan Free.
+- Build: `pip install -r requirements-render.txt` (no `silma-tts`/torch: too big for the free plan).
+- Start: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+- Environment: `GEMINI_API_KEY`, `GEMINI_BILLING=free`, `NABIL_ADMIN_TOKEN`, `NABIL_SEED_STUDENTS` (trial accounts),
+  `NABIL_DAILY_QUESTIONS`, `NABIL_AR_VOICE=browser`.
+- Arabic is spoken sentence by sentence with the phone's Arabic voice (Lebanese if the phone has one) until Nabil's own
+  voice runs on a server; English `en-US` and French `fr-FR` browser voices are unchanged.
+- The free plan has no permanent disk: the SQLite file is reset when the service restarts or sleeps; seeded trial
+  accounts come back, their usage of the day does not.

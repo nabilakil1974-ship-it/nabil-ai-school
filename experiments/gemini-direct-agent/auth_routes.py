@@ -23,7 +23,24 @@ def store() -> accounts.Store:
     global _store
     if _store is None:
         _store = accounts.Store()
+        seed_students(_store)
     return _store
+
+
+def seed_students(s: accounts.Store) -> None:
+    """Trial on a host without a permanent database: NABIL_SEED_STUDENTS="user:password:Name;user2:password2:Name2"
+    recreates these accounts at start-up when they are missing (their daily usage restarts with the server)."""
+    for item in filter(None, os.getenv("NABIL_SEED_STUDENTS", "").split(";")):
+        parts = item.strip().split(":")
+        if len(parts) < 2:
+            continue
+        try:
+            info = s.create_student(parts[0], parts[2] if len(parts) > 2 else parts[0], None, parts[1])
+            with s.engine.begin() as c:
+                c.execute(accounts.update(accounts.students).where(accounts.students.c.student_id == info["student_id"])
+                          .values(must_change_password=False))
+        except ValueError:
+            pass  # already there
 
 
 def use_store(s: accounts.Store) -> None:

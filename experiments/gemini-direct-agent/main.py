@@ -108,6 +108,13 @@ async def home():
     return FileResponse(ROOT / "static" / "index.html")
 
 
+@app.get("/api/voice/mode")
+async def voice_mode():
+    # NABIL_AR_VOICE=silma only on a host that runs the self-hosted Nabil voice; otherwise the phone's Arabic voice.
+    return {"arabic": "silma" if os.getenv("NABIL_AR_VOICE", "browser").strip().lower() == "silma" else "browser",
+            "english": "browser en-US", "french": "browser fr-FR"}
+
+
 @app.get("/health")
 async def health():
     return {"ok": True, "service": "nabil-gemini-direct-agent", "configured": bool(API_KEY), "model": MODEL}
