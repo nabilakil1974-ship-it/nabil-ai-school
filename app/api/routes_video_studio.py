@@ -19,7 +19,7 @@ router = APIRouter(prefix="/video-studio", tags=["video-studio"])
 NABIL_TEACHER_IDENTITY = {
     "mode": "avatar",
     "identity_key": "nabil-official-teacher",
-    "asset_id": "/static/nabil-profile.jpg",
+    "asset_id": None,\n    "asset_selection_required": True,\n    "asset_description": "approved NABIL AI robot avatar from the live assistant interface",
     "locked_across_all_scenes": True,
     "lip_sync_required": True,
     "no_face_or_wardrobe_drift": True,
