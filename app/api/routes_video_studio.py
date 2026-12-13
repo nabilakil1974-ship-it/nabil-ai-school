@@ -51,7 +51,7 @@ def _estimate_seconds(beat: Beat) -> int:
     spoken = " ".join(filter(None, [
         beat.explanation, beat.bridge_from_previous, beat.student_prompt
     ]))
-    words = len(re.findall(r"\\S+", spoken))
+    words = len(re.findall(r"\S+", spoken))
     # Approx. 130 spoken words/minute, plus time to write and explain visuals.
     narration_seconds = words / (130 / 60)
     board_seconds = 8 if beat.board_action else 3
