@@ -1,10 +1,12 @@
 """NABIL Video Studio: lesson-first, continuous teaching plans.
 
-This API creates a connected lesson timeline for a renderer. It keeps narration,
-teacher identity, classroom and board state continuous. Rendering is separate.
+This API creates a connected lesson timeline for a renderer. Duration is
+content-driven: there is no fixed total lesson-length cap. Rendering is separate.
 """
 from __future__ import annotations
 
+import math
+import re
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -32,7 +34,8 @@ class Beat(BaseModel):
     example: str = Field(default="", max_length=2000)
     bridge_from_previous: str = Field(default="", max_length=1000)
     student_prompt: str = Field(default="", max_length=1000)
-    estimated_seconds: int = Field(default=18, ge=8, le=300)
+    # Optional override only. If omitted, estimate from narration and teaching work.
+    estimated_seconds: int | None = Field(default=None, ge=8)
 
 
 class LessonRequest(BaseModel):
@@ -44,6 +47,18 @@ class LessonRequest(BaseModel):
     beats: list[Beat] = Field(min_length=2, max_length=40)
 
 
+def _estimate_seconds(beat: Beat) -> int:
+    spoken = " ".join(filter(None, [
+        beat.explanation, beat.bridge_from_previous, beat.student_prompt
+    ]))
+    words = len(re.findall(r"\\S+", spoken))
+    # Approx. 130 spoken words/minute, plus time to write and explain visuals.
+    narration_seconds = words / (130 / 60)
+    board_seconds = 8 if beat.board_action else 3
+    example_seconds = 12 if beat.example else 0
+    return max(8, math.ceil(narration_seconds + board_seconds + example_seconds))
+
+
 def _build(payload: LessonRequest) -> dict[str, Any]:
     scenes = []
     for i, beat in enumerate(payload.beats):
@@ -53,10 +68,11 @@ def _build(payload: LessonRequest) -> dict[str, Any]:
                 f"Continue the same spoken explanation and connect the previous "
                 f"idea naturally to {beat.concept}; do not restart the lesson."
             )
+        duration_seconds = beat.estimated_seconds or _estimate_seconds(beat)
         scenes.append({
             "id": beat.id.strip() or f"beat-{i + 1}",
             "sequence": i + 1,
-            "duration_seconds": beat.estimated_seconds,
+            "duration_seconds": duration_seconds,
             "purpose": "continuous-teaching-beat",
             "concept": beat.concept,
             "narration": beat.explanation,
@@ -89,6 +105,8 @@ def _build(payload: LessonRequest) -> dict[str, Any]:
         "format": payload.format,
         "direction": "rtl" if payload.language.lower().startswith("ar") else "auto",
         "intent": "one connected classroom lesson, not a slide presentation",
+        "duration_policy": "content-driven-no-fixed-lesson-length",
+        "estimated_duration_seconds": sum(scene["duration_seconds"] for scene in scenes),
         "teacher_identity_policy": "platform-wide-fixed-nabil-avatar",
         "teacher_identity": dict(NABIL_TEACHER_IDENTITY),
         "opening": payload.opening or f"نبدأ درسنا: {payload.title}.",
@@ -106,6 +124,7 @@ def _build(payload: LessonRequest) -> dict[str, Any]:
             "Prefer motivated camera movement, teacher gestures and demonstrations over slide transitions.",
             "Examples and questions are taught in context, never as detached presentation cards.",
             "Conclude by synthesizing the whole lesson into one connected mental model.",
+            "Never truncate a lesson to meet a preset duration; render until every required teaching beat and the final synthesis are complete.",
         ],
         "forbidden_patterns": [
             "PowerPoint-like sequence of title cards",
@@ -133,4 +152,5 @@ def video_studio_health():
         "teacher_default": "locked-avatar",
         "renderer": "not-connected-yet",
         "mp4_rendering": False,
+        "duration_policy": "content-driven-no-fixed-lesson-length",
     }
