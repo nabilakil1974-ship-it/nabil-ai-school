@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>الأستاذ نبيل — إدارة الطلاب</title>
+<style>
+:root{--bg:#0d1b2a;--ink:#eef3f8;--mute:#9fb2c6;--card:#14273b;--line:#284a6b;--yel:#ffd966;--ok:#6fdc8f;--red:#ff6b6b;--blue:#5ea8ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Tahoma,Arial,sans-serif;padding:12px;max-width:760px;margin-inline:auto}
+h1{font-size:20px;margin:6px 0 12px}h2{font-size:17px;margin:18px 0 8px;color:var(--yel)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+input,select,button{font:inherit;color:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#0b1726;padding:6px 10px;font-size:16px}
+button{background:var(--card);cursor:pointer}button.main{background:var(--yel);color:#1b1b1b;border-color:var(--yel);font-weight:700}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row>input{flex:1 1 150px}
+.msg{min-height:22px;color:var(--mute)}.ok{color:var(--ok)}.no{color:var(--red)}
+.pw{font:700 20px monospace;direction:ltr;background:#0b1726;border-radius:8px;padding:4px 10px;display:inline-block;user-select:all}
+.st{border-top:1px solid var(--line);padding:10px 0}.st:first-child{border-top:0}
+.st b{font-size:17px}.st small{color:var(--mute)}
+.st .row button{min-height:40px;font-size:14px}
+</style>
+</head>
+<body>
+<h1>🎓 الأستاذ نبيل — إدارة الطلاب</h1>
+<div class="box" id="login">
+ <div>الصق «رمز الإدارة» (NABIL_ADMIN_TOKEN من إعدادات الخدمة على Render). بيبقى بس على هالجهاز لحد ما تسكّر الصفحة.</div>
+ <form class="row" id="tf"><input id="tok" type="password" autocomplete="off" aria-label="رمز الإدارة" placeholder="رمز الإدارة"><button class="main">دخول</button></form>
+ <div class="msg" id="tm" aria-live="polite"></div>
+</div>
+<div id="app" hidden>
+ <div class="box">
+  <h2>➕ طالب جديد</h2>
+  <form class="row" id="nf">
+   <input id="nu" required minlength="3" autocomplete="off" aria-label="اسم المستخدم" placeholder="اسم المستخدم (إنكليزي)" dir="ltr">
+   <input id="nn" aria-label="الاسم" placeholder="الاسم الكامل">
+   <input id="ng" type="number" min="1" max="12" aria-label="الصف" placeholder="الصف" style="max-width:90px">
+   <button class="main">أنشئ</button>
+  </form>
+  <div class="msg" id="nm" aria-live="polite"></div>
+ </div>
+ <div class="box"><h2>📊 هالشهر</h2><div id="rep" class="msg">…</div></div>
+ <div class="box"><h2>👥 الطلاب</h2><div id="list">…</div></div>
+</div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tok = ''; try { tok = sessionStorage.getItem('nabil.admin') || ''; } catch (e) {}
+async function call(path, body) {
+  const r = await fetch(path, {method: body ? 'POST' : 'GET', headers: {'X-Nabil-Admin': tok, 'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) { const d = j && j.detail; throw new Error(r.status === 403 ? 'الرمز غلط.' : (typeof d === 'string' ? d : (d && d.message) || 'صار خطأ.')); }
+  return j;
+}
+const pwBox = (who, pw) => `✅ ${esc(who)} — كلمة السر المؤقتة: <span class="pw">${esc(pw)}</span><br><small>ابعتلو ياها مع اسم المستخدم. أوّل ما يفوت بيغيّرها.</small>`;
+async function load() {
+  try {
+    const [l, r] = await Promise.all([call('/api/admin/students'), call('/api/admin/report')]);
+    $('login').hidden = true; $('app').hidden = false;
+    const b = r.budget || {};
+    $('rep').innerHTML = `طلاب مسجّلين: <b>${r.registered_students}</b> · ناشطين هالشهر: <b>${r.active_students}</b> · أسئلة: <b>${(r.requests || {}).settled || 0}</b><br>الكلفة الفعلية: <b>$${(r.actual_usd_total || 0).toFixed(2)}</b> (المقدّرة لو كان مدفوع: $${(r.estimated_usd_total || 0).toFixed(2)}) · السقف الشهري: $${b.cap_usd ?? ''}`;
+    $('list').innerHTML = l.students.length ? l.students.map(s => `<div class="st" data-id="${esc(s.student_id)}">
+      <b>${esc(s.display_name || s.username)}</b> <small dir="ltr">${esc(s.username)}</small> <small>${s.grade ? 'الصف ' + s.grade : ''} · اليوم ${s.used}/${s.total} ${s.status === 'disabled' ? '· <span class="no">موقوف</span>' : ''}${s.must_change_password ? ' · لسّا ما غيّر كلمة السر' : ''}</small>
+      <div class="row"><button data-a="reset">🔑 كلمة سر جديدة</button><button data-a="top">➕ 10 أسئلة اليوم</button><button data-a="${s.status === 'disabled' ? 'on' : 'off'}">${s.status === 'disabled' ? '▶ فعّل' : '⏸ أوقف'}</button></div><div class="msg" aria-live="polite"></div></div>`).join('') : '<div class="msg">ما في طلاب بعد.</div>';
+  } catch (e) { $('login').hidden = false; $('app').hidden = true; $('tm').textContent = e.message; $('tm').className = 'msg no'; }
+}
+$('tf').onsubmit = e => { e.preventDefault(); tok = $('tok').value.trim(); try { sessionStorage.setItem('nabil.admin', tok); } catch (e) {} load(); };
+$('nf').onsubmit = async e => {
+  e.preventDefault(); const m = $('nm'); m.className = 'msg'; m.textContent = '…';
+  try {
+    const g = parseInt($('ng').value, 10);
+    const r = await call('/api/admin/students', {username: $('nu').value.trim(), display_name: $('nn').value.trim(), grade: g >= 1 && g <= 12 ? g : null});
+    m.innerHTML = pwBox(r.username, r.temporary_password); $('nf').reset(); load();
+  } catch (err) { m.className = 'msg no'; m.textContent = err.message; }
+};
+$('list').onclick = async e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const st = b.closest('.st'), id = st.dataset.id, m = st.querySelector('.msg');
+  try {
+    if (b.dataset.a === 'reset') { const r = await call(`/api/admin/students/${encodeURIComponent(id)}/reset-password`, {}); m.innerHTML = pwBox(st.querySelector('b').textContent, r.temporary_password); return; }
+    if (b.dataset.a === 'top') await call(`/api/admin/students/${encodeURIComponent(id)}/top-up`, {extra_questions: 10});
+    if (b.dataset.a === 'off' || b.dataset.a === 'on') await call(`/api/admin/students/${encodeURIComponent(id)}/status`, {status: b.dataset.a === 'off' ? 'disabled' : 'active'});
+    load();
+  } catch (err) { m.className = 'msg no'; m.textContent = err.message; }
+};
+if (tok) load();
+}
+</script>
+</body>
+</html>

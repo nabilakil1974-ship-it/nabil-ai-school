@@ -407,6 +407,16 @@ class Store:
         b["percent"] = round(100 * (b["actual_usd"] + b["reserved_usd"]) / b["cap_usd"]) if b["cap_usd"] else 100
         return b
 
+    def list_students(self) -> list:
+        with self.engine.connect() as c:
+            rows = c.execute(select(students).order_by(students.c.id)).mappings().all()
+        out = []
+        for r in rows:
+            q = self.quota_status(dict(r))
+            out.append({"student_id": r["student_id"], "username": r["username"], "display_name": r["display_name"], "grade": r["grade"],
+                        "status": r["status"], "must_change_password": bool(r["must_change_password"]), "used": q["used"], "total": q["total"]})
+        return out
+
     def report(self, month: Optional[str] = None) -> Dict[str, Any]:
         month = month or this_month()
         with self.engine.connect() as c:

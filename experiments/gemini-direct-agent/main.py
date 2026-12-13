@@ -115,6 +115,11 @@ async def home():
     return FileResponse(ROOT / "static" / "index.html")
 
 
+@app.get("/admin")
+async def admin_page():
+    return FileResponse(ROOT / "static" / "admin.html")
+
+
 @app.get("/board")
 async def board_page():
     return FileResponse(ROOT / "static" / "board.html")

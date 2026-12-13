@@ -127,6 +127,12 @@ async def change_password(payload: PasswordChange, request: Request):
 
 
 # ---------------- administration (header X-Nabil-Admin: NABIL_ADMIN_TOKEN) ----------------
+@router.get("/api/admin/students")
+async def admin_list(request: Request):
+    require_admin(request)
+    return {"students": await run_in_threadpool(store().list_students)}
+
+
 @router.post("/api/admin/students")
 async def admin_create(payload: NewStudent, request: Request):
     require_admin(request)
