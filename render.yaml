@@ -22,6 +22,8 @@ services:
         value: "25"
       - key: NABIL_DAILY_QUESTIONS
         value: "20"
+      - key: NABIL_MAX_STUDENTS
+        value: "60"         # places in the trial; students register themselves
       - key: NABIL_AR_VOICE
         value: browser
       - key: NABIL_ADMIN_TOKEN

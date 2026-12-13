@@ -238,7 +238,7 @@ $('start').onclick = async () => {
     pos = saved && saved.id === id && saved.lang === lang && saved.sec < S.sections.length ? {sec: saved.sec, step: 0, cur: 0} : {sec: 0, step: 0, cur: 0};
     history = [];
     play();
-  } catch (e) { status.textContent = e.code === 401 ? 'سجّل دخولك من صفحة المحادثة أولاً.' : e.message; }
+  } catch (e) { if (e.code === 401) { status.innerHTML = 'لازم تفوت على حسابك أوّل: <a href="/" style="color:#ffd966">ادخل أو سجّل ببلاش</a>'; } else status.textContent = e.message; }
 };
 $('pause').onclick = () => {
   if (state === 'playing') { hush(); state = 'paused'; $('pause').textContent = '▶ كمّل'; sayBox.textContent = 'وقّفت. كبوس «كمّل» أو اسألني.'; }

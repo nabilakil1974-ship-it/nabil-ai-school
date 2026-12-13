@@ -53,6 +53,14 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=200)
 
 
+class Register(BaseModel):
+    username: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=6, max_length=200)
+    display_name: str = Field(min_length=2, max_length=120)
+    grade: Optional[int] = Field(default=None, ge=1, le=12)
+    signup_code: str = Field(default="", max_length=64)
+
+
 class PasswordChange(BaseModel):
     old_password: str = Field(min_length=1, max_length=200)
     new_password: str = Field(min_length=6, max_length=200)
@@ -91,6 +99,48 @@ async def login(payload: LoginRequest, request: Request, response: Response):
         result = await run_in_threadpool(store().login, payload.username, payload.password, request.headers.get("user-agent", ""))
     except accounts.QuotaError as exc:
         raise _quota_error(exc)
+    response.set_cookie(COOKIE, result["token"], max_age=accounts.SESSION_DAYS * 86400, httponly=True,
+                        secure=COOKIE_SECURE, samesite="lax", path="/")
+    student = await run_in_threadpool(store().student_for_token, result["token"])
+    return _profile(student)
+
+
+# ---------------- the student registers himself ----------------
+# NABIL_SIGNUP_CODE (optional): a class code the teacher shares; NABIL_MAX_STUDENTS: places in the trial (default 60);
+# at most 5 new accounts a day from one connection, so nobody fills the places or the free AI quota with fake accounts.
+SIGNUP_CODE = os.getenv("NABIL_SIGNUP_CODE", "").strip()
+MAX_STUDENTS = int(os.getenv("NABIL_MAX_STUDENTS", "60"))
+_signups: dict = {}
+
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    return (fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "")) or "?"
+
+
+@router.get("/api/auth/signup-info")
+async def signup_info():
+    return {"open": True, "code_required": bool(SIGNUP_CODE)}
+
+
+@router.post("/api/auth/register")
+async def register(payload: Register, request: Request, response: Response):
+    if SIGNUP_CODE and not secrets.compare_digest(payload.signup_code.strip(), SIGNUP_CODE):
+        raise HTTPException(status_code=403, detail={"kind": "code", "message": "رمز الصف غلط. اطلبو من أستاذك."})
+    day, ip = accounts.today(), _client_ip(request)
+    key = (day, ip)
+    if _signups.get(key, 0) >= 5:
+        raise HTTPException(status_code=429, detail={"kind": "signup", "message": "في كتير حسابات جديدة من هالجهاز اليوم. جرّب بكرا."})
+    if await run_in_threadpool(store().count_students) >= MAX_STUDENTS:
+        raise HTTPException(status_code=403, detail={"kind": "full", "message": "الأماكن بالتجربة امتلت. تواصل مع الأستاذ نبيل."})
+    try:
+        await run_in_threadpool(store().create_student, payload.username, payload.display_name, payload.grade, payload.password, None, False)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail={"kind": "username", "message": str(exc)})
+    for k in [k for k in _signups if k[0] != day]:
+        _signups.pop(k, None)
+    _signups[key] = _signups.get(key, 0) + 1
+    result = await run_in_threadpool(store().login, payload.username, payload.password, request.headers.get("user-agent", ""))
     response.set_cookie(COOKIE, result["token"], max_age=accounts.SESSION_DAYS * 86400, httponly=True,
                         secure=COOKIE_SECURE, samesite="lax", path="/")
     student = await run_in_threadpool(store().student_for_token, result["token"])

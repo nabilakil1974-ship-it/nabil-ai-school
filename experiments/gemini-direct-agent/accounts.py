@@ -206,7 +206,7 @@ class Store:
 
     # ---------------- accounts ----------------
     def create_student(self, username: str, display_name: str = "", grade: Optional[int] = None,
-                       password: Optional[str] = None, daily_quota: Optional[int] = None) -> Dict[str, Any]:
+                       password: Optional[str] = None, daily_quota: Optional[int] = None, must_change: bool = True) -> Dict[str, Any]:
         username = username.strip().lower()
         if not (3 <= len(username) <= 64) or not username.replace("_", "").replace(".", "").replace("-", "").isalnum():
             raise ValueError("اسم المستخدم: 3 أحرف على الأقل، أحرف وأرقام فقط.")
@@ -216,11 +216,11 @@ class Store:
             try:
                 c.execute(insert(students).values(
                     student_id=sid, username=username, password_hash=hash_password(temp), display_name=display_name.strip(),
-                    grade=grade, status="active", must_change_password=True, daily_quota=daily_quota,
+                    grade=grade, status="active", must_change_password=must_change, daily_quota=daily_quota,
                     failed_logins=0, created_at=now()))
             except IntegrityError:
                 raise ValueError("اسم المستخدم مستعمل.")
-            c.execute(insert(admin_log).values(action="create_student", student_id=sid, detail=username, created_at=now()))
+            c.execute(insert(admin_log).values(action="create_student" if must_change else "self_register", student_id=sid, detail=username, created_at=now()))
         return {"student_id": sid, "username": username, "temporary_password": temp}
 
     def login(self, username: str, password: str, user_agent: str = "") -> Dict[str, Any]:
@@ -406,6 +406,10 @@ class Store:
         b["remaining_usd"] = round(max(0.0, b["cap_usd"] - b["actual_usd"] - b["reserved_usd"]), 6)
         b["percent"] = round(100 * (b["actual_usd"] + b["reserved_usd"]) / b["cap_usd"]) if b["cap_usd"] else 100
         return b
+
+    def count_students(self) -> int:
+        with self.engine.connect() as c:
+            return c.execute(select(func.count()).select_from(students)).scalar() or 0
 
     def list_students(self) -> list:
         with self.engine.connect() as c:
