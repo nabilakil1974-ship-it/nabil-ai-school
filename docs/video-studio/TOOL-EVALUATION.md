@@ -30,7 +30,7 @@
 - Teachers may choose the lesson, subject, grade, language and teaching content; they do not choose or replace the on-screen teacher identity.
 - The avatar identity is global and locked across every scene and every video: same face, apparent age, wardrobe and visual style.
 - Do not generate a different teacher for a new video or for an individual scene.
-- The approved avatar media asset must be attached to the global identity before production. Until then, the identity key is defined but no actual avatar asset is claimed to exist.
+- Reuse the existing repository image `app/static/nabil-profile.jpg` (served by the app as `/static/nabil-profile.jpg`) as the single global NABIL teacher avatar asset. Do not generate or substitute a new face.
 - Lip-sync is a required quality target. It must be checked in rendered output; never report it as working until verified.
 
 ## Teacher/avatar identity policy
