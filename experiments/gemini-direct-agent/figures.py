@@ -47,13 +47,58 @@ def _atoms(m) -> Counter:
     return Counter(a.GetSymbol() for a in mh.GetAtoms())
 
 
+CHALK = {6: (0.957, 0.969, 0.933), 1: (0.957, 0.969, 0.933), 8: (1, .75, .75), 7: (.75, .85, 1), 17: (.75, 1, .75),
+         35: (1, .8, .6), 9: (.8, 1, .8), 16: (1, .95, .6), 53: (.9, .75, 1), -1: (0.957, 0.969, 0.933)}
+# functional groups, most specific first; the atoms marked :1 are coloured on the board
+GROUPS = [("anhydride", "[CX3:1](=[O:1])[OX2:1][CX3:1]=[O:1]"), ("acyl chloride", "[CX3:1](=[O:1])[Cl:1]"),
+          ("ester", "[CX3:1](=[O:1])[OX2:1][#6]"), ("carboxylic acid", "[CX3:1](=[O:1])[OX2H1:1]"), ("amide", "[CX3:1](=[O:1])[NX3:1]"),
+          ("aldehyde", "[CX3;H1,H2:1](=[O:1])"), ("ketone", "[#6][CX3:1](=[O:1])[#6]"), ("amine", "[NX3;!$(NC=O):1]"),
+          ("alcohol", "[CX4][OX2H:1]"), ("phenol", "c[OX2H:1]"), ("ether", "[#6;!$(C=O)][OX2:1][#6;!$(C=O)]"),
+          ("alkyne", "[CX2:1]#[CX2:1]"), ("alkene", "[CX3:1]=[CX3:1]"), ("halide", "[#6][F,Cl,Br,I:1]")]
+GCOL = {"alcohol": (1, .45, .45, .55), "phenol": (1, .45, .45, .55), "ether": (1, .7, .3, .55), "aldehyde": (.3, .9, .75, .5),
+        "ketone": (.3, .9, .75, .5), "amine": (.8, .55, 1, .55), "alkene": (1, .9, .3, .5), "alkyne": (1, .9, .3, .5), "halide": (.5, 1, .5, .5)}
+
+
+def functional_groups(m):
+    from rdkit import Chem
+    taken, cols, found = set(), {}, []
+    for g, sm in GROUPS:
+        patt = Chem.MolFromSmarts(sm)
+        mk = [a.GetIdx() for a in patt.GetAtoms() if a.GetAtomMapNum() == 1]
+        for t in m.GetSubstructMatches(patt):
+            at = {t[i] for i in mk}
+            if at & taken:
+                continue
+            taken |= at
+            found.append(g)
+            for i in at:
+                cols[i] = GCOL.get(g, (.45, .7, 1, .55))
+    return cols, sorted(set(found), key=[g for g, _ in GROUPS].index)
+
+
+def _chalk(o) -> None:
+    o.clearBackground = False
+    o.bondLineWidth = 2
+    o.updateAtomPalette(CHALK)
+
+
 def _svg_mol(m, w=520, h=300) -> str:
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
     from rdkit.Chem.Draw import rdMolDraw2D
+    m = Chem.Mol(m)
+    cols, _ = functional_groups(m)
+    for a in m.GetAtoms():                          # condensed carbons, as in the book: CH3, CH2
+        if a.GetSymbol() == "C" and not a.GetIsAromatic():
+            n = a.GetTotalNumHs()
+            a.SetProp("atomLabel", "C" + ("H" if n else "") + (f"<sub>{n}</sub>" if n > 1 else ""))
+    AllChem.Compute2DCoords(m)
+    bonds = {b.GetIdx(): cols[b.GetBeginAtomIdx()] for b in m.GetBonds() if b.GetBeginAtomIdx() in cols and b.GetEndAtomIdx() in cols}
     d = rdMolDraw2D.MolDraw2DSVG(w, h)
     o = d.drawOptions()
-    o.bondLineWidth = 2
-    o.clearBackground = False
-    d.DrawMolecule(m)
+    _chalk(o)
+    o.highlightRadius = 0.45
+    d.DrawMolecule(m, highlightAtoms=list(cols), highlightAtomColors=cols, highlightBonds=list(bonds), highlightBondColors=bonds)
     d.FinishDrawing()
     return d.GetDrawingText()
 
@@ -62,8 +107,9 @@ def molecule(spec: Dict[str, Any]) -> Dict[str, Any]:
     m = _mol(spec.get("smiles"))
     f = _formula(m)
     name = str(spec.get("name") or "").strip()
+    _, groups = functional_groups(m)
     return {"ok": True, "kind": "molecule", "svg": _svg_mol(m), "vb": [520, 300], "caption": (name + " — " if name else "") + f,
-            "checks": ["valid structure (RDKit sanitization)", "formula " + f]}
+            "groups": groups, "checks": ["valid structure (RDKit sanitization)", "formula " + f, "groups: " + (", ".join(groups) or "none")]}
 
 
 def reaction(spec: Dict[str, Any]) -> Dict[str, Any]:
@@ -87,8 +133,7 @@ def reaction(spec: Dict[str, Any]) -> Dict[str, Any]:
         raise FigureError("التفاعل غير موزون: " + ", ".join(f"{k} {v:+d}" for k, v in sorted(diff.items())))
     rxn = AllChem.ReactionFromSmarts(".".join(rs) + ">>" + ".".join(ps), useSmiles=True)
     d = rdMolDraw2D.MolDraw2DSVG(900, 260)
-    d.drawOptions().bondLineWidth = 2
-    d.drawOptions().clearBackground = False
+    _chalk(d.drawOptions())
     d.DrawReaction(rxn)
     d.FinishDrawing()
     eq = " + ".join((f"{c} " if c > 1 else "") + _formula(_mol(s)) for s, c in zip(rs, coef)) + " → " + \

@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الأستاذ نبيل — الحصة على اللوح</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+:root{--bg:#0d1b2a;--ink:#eef3f8;--mute:#9fb2c6;--board:#1f4a39;--chalk:#f4f7ee;--yel:#ffd966;--blue:#5ea8ff;--red:#ff6b6b;--ok:#6fdc8f;--card:#14273b;--line:#284a6b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Naskh Arabic",Tahoma,Arial,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:6px 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.main{background:var(--yel);color:#1b1b1b;border-color:var(--yel);font-weight:700}
+select,input{min-height:44px;border-radius:10px;border:1px solid var(--line);background:#0b1726;padding:6px 10px;font-size:16px}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px}
+header h1{font-size:18px;margin:0;flex:1 1 200px}
+#pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;padding:0 12px 10px}
+#pick select#lesson{grid-column:1/-1}
+#board{position:relative;margin:0 10px;background:radial-gradient(ellipse at 50% 30%,#2b5a46,#173a2d 75%);border:8px solid #8a6a43;border-radius:16px;height:min(58vh,560px);overflow:auto;padding:12px 14px 70px;color:var(--chalk);direction:ltr;text-align:left;scroll-behavior:smooth}
+#board h3{color:var(--yel);margin:4px 0 8px;font-size:19px}
+#board .it{margin:6px 0;animation:in .5s ease both;font-size:18px;line-height:1.7}
+#board .it.f{text-align:center;font-size:20px}
+#board .it.fig{background:transparent;text-align:center}
+#board .it.fig svg{max-width:100%;max-height:min(34vh,300px);height:auto}
+#board .cap{font-size:13px;color:var(--yel);text-align:center;margin-top:-4px}
+#board .ar{direction:rtl;text-align:right;font-family:"Noto Naskh Arabic",Tahoma,sans-serif}
+#board .now{outline:2px dashed rgba(255,217,102,.45);outline-offset:4px;border-radius:6px}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#say{margin:8px 10px 0;min-height:48px;background:var(--card);border-radius:12px;padding:8px 12px;color:var(--mute);font-size:15px}
+#ctrl{display:flex;flex-wrap:wrap;gap:8px;padding:10px}
+#ctrl button{flex:1 1 auto}
+#ask{display:flex;gap:8px;padding:0 10px 10px}
+#ask input{flex:1}
+#mic{background:#22c55e;border-color:#22c55e;color:#06210f;font-weight:700}
+#mic.on{background:var(--red);border-color:var(--red);color:#fff}
+.card{margin:10px 0;background:rgba(10,30,22,.85);border:1px solid rgba(244,247,238,.25);border-radius:12px;padding:10px 12px;direction:rtl;text-align:right;font-family:"Noto Naskh Arabic",Tahoma,sans-serif;animation:in .4s both}
+.card b{color:var(--yel)}
+.card .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.card input{flex:1 1 160px;direction:auto}
+.card .fb.ok{color:var(--ok)}.card .fb.no{color:var(--red)}
+.qa{border-color:var(--blue)}
+#status{padding:0 12px;color:var(--mute);font-size:14px;min-height:22px}
+#quota{padding:0 12px 14px;color:var(--mute);font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+ <h1>🎓 الأستاذ نبيل — الحصة على اللوح</h1>
+ <a href="/" style="color:var(--blue)">المحادثة</a>
+</header>
+<div id="pick">
+ <select id="grade" aria-label="الصف"></select>
+ <select id="subject" aria-label="المادة"></select>
+ <select id="blang" aria-label="لغة اللوح"><option value="en">English board</option><option value="fr">Tableau en français</option><option value="ar">اللوح بالعربي</option></select>
+ <select id="lesson" aria-label="الدرس"></select>
+ <button class="main" id="start" type="button">ابدأ الدرس</button>
+</div>
+<div id="status" aria-live="polite"></div>
+<section id="board" aria-label="اللوح" aria-live="polite"></section>
+<div id="say" aria-live="polite">اختر الصف والمادة والدرس، ثم «ابدأ الدرس». فيك تقاطعني بأي وقت بالميكروفون أو بالكتابة.</div>
+<div id="ctrl">
+ <button id="pause" type="button" disabled>⏸ توقّف</button>
+ <button id="again" type="button" disabled>🔁 أعد الخطوة</button>
+ <button id="lost" type="button" disabled>🤔 ما فهمت</button>
+ <button id="next" type="button" disabled>⏭ التالي</button>
+</div>
+<form id="ask">
+ <button id="mic" type="button" aria-label="اسأل بالصوت">🎤</button>
+ <input id="q" autocomplete="off" placeholder="قاطع واسأل عن هالخطوة…" aria-label="سؤالك">
+ <button class="main" type="submit">اسأل</button>
+</form>
+<div id="quota"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const board = $('board'), sayBox = $('say'), status = $('status');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SUBJ = {mathematics:'رياضيات', chemistry:'كيمياء', physics:'فيزياء', biology:'علوم حياة'};
+let LIB = [], S = null, pos = {sec: 0, step: 0, cur: 0}, state = 'idle', run = 0, history = [];
+const KEY = 'nabil.board.v1';
+
+// ---------- voice: Arabic for what Nabil says; English/French voices untouched (board language) ----------
+const synth = window.speechSynthesis;
+function voiceFor(lang) {
+  const vs = synth ? synth.getVoices() : [];
+  const want = lang === 'ar' ? ['ar-LB', 'ar-SA', 'ar'] : lang === 'fr' ? ['fr-FR', 'fr'] : ['en-US', 'en'];
+  for (const w of want) { const v = vs.find(v => v.lang && v.lang.toLowerCase().startsWith(w.toLowerCase())); if (v) return v; }
+  return null;
+}
+function speakOne(text, lang) {
+  return new Promise(res => {
+    if (!synth || !text) return res();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang === 'ar' ? 'ar-LB' : lang === 'fr' ? 'fr-FR' : 'en-US';
+    const v = voiceFor(lang); if (v) u.voice = v;
+    u.rate = lang === 'ar' ? 0.95 : 1;
+    u.onend = u.onerror = () => res();
+    synth.speak(u);
+  });
+}
+async function speak(text, my) {
+  // sentence by sentence, so an interruption stops Nabil at once
+  const parts = String(text || '').replace(/\$[^$]*\$/g, ' ').split(/(?<=[.!؟?،:])\s+/).filter(Boolean);
+  for (const p of parts) { if (my !== run) return false; await speakOne(p, /[؀-ۿ]/.test(p) ? 'ar' : ($('blang').value || 'en')); }
+  return my === run;
+}
+function hush() { run++; if (synth) synth.cancel(); }
+const wait = (ms, my) => new Promise(r => setTimeout(() => r(my === run), ms));
+
+// ---------- library ----------
+async function api(path, body) {
+  const r = await fetch(path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) { const d = j && j.detail; const m = (d && (d.message || d)) || 'تعذّر الطلب.'; const e = new Error(typeof m === 'string' ? m : 'تعذّر الطلب.'); e.code = r.status; throw e; }
+  return j;
+}
+function fillPick() {
+  const g = $('grade'), s = $('subject'), l = $('lesson');
+  const grades = [...new Set(LIB.map(x => x.grade))].sort((a, b) => a - b);
+  if (!g.options.length) g.innerHTML = grades.map(x => `<option value="${x}">الصف ${x}</option>`).join('');
+  const subs = [...new Set(LIB.filter(x => x.grade == g.value).map(x => x.subject))];
+  if (![...s.options].some(o => subs.includes(o.value)) || s.dataset.g !== g.value) { s.innerHTML = subs.map(x => `<option value="${x}">${SUBJ[x] || x}</option>`).join(''); s.dataset.g = g.value; }
+  const ls = LIB.filter(x => x.grade == g.value && x.subject === s.value);
+  l.innerHTML = ls.map(x => `<option value="${esc(x.id)}">${esc(x.ar)}${x.en && x.en !== x.ar ? ' — ' + esc(x.en) : ''}${x.track ? ' (' + esc(x.track) + ')' : ''}</option>`).join('');
+}
+async function loadLibrary() {
+  try { LIB = (await api('/api/library')).lessons || []; } catch (e) { status.textContent = 'ما قدرت إفتح المكتبة: ' + e.message; return; }
+  fillPick();
+  try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved) { const it = LIB.find(x => x.id === saved.id); if (it) { $('grade').value = it.grade; fillPick(); $('subject').value = it.subject; fillPick(); $('lesson').value = it.id; $('blang').value = saved.lang || 'en'; status.textContent = 'آخر درس: ' + it.ar + ' — كبوس «ابدأ الدرس» لتكمّل من وين وقفت.'; } } } catch (e) {}
+}
+$('grade').onchange = $('subject').onchange = fillPick;
+
+// ---------- board drawing ----------
+function tex(t) {
+  try { return katex.renderToString(t, {throwOnError: false, displayMode: true}); }
+  catch (e) {   // KaTeX not loaded yet: still readable — subscripts, superscripts, arrows
+    return esc(t).replace(/_\{([^}]*)\}|_(\w)/g, (m, a, b) => '<sub>' + (a || b) + '</sub>').replace(/\^\{([^}]*)\}|\^(\w)/g, (m, a, b) => '<sup>' + (a || b) + '</sup>')
+      .replace(/\\(rightarrow|to)/g, '→').replace(/\\(rightleftharpoons|leftrightharpoons)/g, '⇌').replace(/\\times/g, '×').replace(/\\cdot/g, '·').replace(/\\,|\\ /g, ' ');
+  }
+}
+function cleanSvg(s) { return String(s || '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+=("[^"]*"|'[^']*')/gi, '').replace(/(href|xlink:href)=("|')\s*javascript:[^"']*\2/gi, ''); }
+function itemHtml(it) {
+  if (it.k === 't') return `<div class="it${/[؀-ۿ]/.test(it.text) ? ' ar' : ''}">${esc(it.text)}</div>`;
+  if (it.k === 'f') return `<div class="it f">${tex(it.latex)}</div>`;
+  if (it.k === 'fig') return `<div class="it fig">${cleanSvg(it.svg)}${it.caption ? `<div class="cap">${esc(it.caption)}</div>` : ''}</div>`;
+  return '';
+}
+function steps(sec) { return S.sections[sec].steps || []; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify({id: S.lesson_id, lang: S.board_lang, sec: pos.sec, step: pos.step})); } catch (e) {} }
+function controls(on) { ['pause', 'again', 'lost', 'next'].forEach(id => $(id).disabled = !on); }
+function bottom() { board.scrollTop = board.scrollHeight; }
+
+async function showStep(my) {
+  const sec = S.sections[pos.sec], st = steps(pos.sec)[pos.step];
+  if (pos.step === 0 && !board.querySelector(`[data-sec="${pos.sec}"]`)) {
+    board.insertAdjacentHTML('beforeend', `<h3 data-sec="${pos.sec}">${pos.sec + 1}. ${esc(sec.heading)}</h3>`);
+  }
+  board.querySelectorAll('.now').forEach(e => e.classList.remove('now'));
+  const at = pos.sec + ':' + st._id;
+  let wrap = board.querySelector(`[data-at="${at}"]`);
+  if (wrap) {                                         // back to a step already on the board: point at it and say it again
+    wrap.classList.add('now'); wrap.scrollIntoView({block: 'nearest'});
+    sayBox.textContent = st.say || ''; return await speak(st.say, my);
+  }
+  wrap = document.createElement('div'); wrap.className = 'now'; wrap.dataset.at = at;
+  board.appendChild(wrap);
+  for (const it of st.board || []) {                 // writes item by item, like chalk
+    if (my !== run) return false;
+    wrap.insertAdjacentHTML('beforeend', itemHtml(it)); bottom();
+    if (!await wait(it.k === 'fig' ? 900 : 450, my)) return false;
+  }
+  sayBox.textContent = st.say || '';
+  return await speak(st.say, my);
+}
+async function play() {
+  if (!S) return;
+  state = 'playing'; controls(true); $('pause').textContent = '⏸ توقّف';
+  const my = ++run;
+  while (my === run && state === 'playing') {
+    if (pos.sec >= S.sections.length) return finish();
+    if (pos.step < steps(pos.sec).length) {
+      save(); pos.cur = pos.step;
+      if (!await showStep(my)) return;
+      pos.step++;
+      if (!await wait(350, my)) return;
+      continue;
+    }
+    const chk = S.sections[pos.sec].check;          // the student's turn before the next idea
+    if (chk && !board.querySelector(`.check[data-sec="${pos.sec}"]`)) { askCheck(pos.sec, chk); state = 'check'; return; }
+    pos.sec++; pos.step = 0;
+  }
+}
+function finish() {
+  state = 'done'; controls(false);
+  board.insertAdjacentHTML('beforeend', `<div class="card"><b>🧾 الخلاصة</b>${(S.summary || []).map(x => `<div>• ${esc(x)}</div>`).join('')}<div class="row"><button type="button" id="restart">🔁 من الأول</button></div></div>`);
+  bottom(); sayBox.textContent = 'خلصنا الدرس 🌹 إذا في شي مش واضح، اسألني.';
+  speak('خلصنا الدرس. إذا في شي مش واضح، اسألني.', run);
+  $('restart').onclick = () => { board.innerHTML = ''; pos = {sec: 0, step: 0, cur: 0}; play(); };
+  try { localStorage.removeItem(KEY); } catch (e) {}
+}
+
+// ---------- the student's turn: check question ----------
+function askCheck(sec, chk) {
+  const id = 'c' + sec;
+  board.insertAdjacentHTML('beforeend', `<div class="card check" data-sec="${sec}"><b>✍️ دورك:</b> ${esc(chk.question)}<form class="row" id="${id}"><input aria-label="جوابك" autocomplete="off" placeholder="جوابك…"><button class="main" type="submit">صحّح</button><button type="button" class="skip">كمّل</button></form><div class="fb" aria-live="polite"></div></div>`);
+  bottom(); sayBox.textContent = chk.question;
+  speak(chk.question, run);
+  const f = $(id), fb = f.parentElement.querySelector('.fb');
+  f.querySelector('.skip').onclick = () => { pos.sec = sec + 1; pos.step = 0; play(); };
+  f.onsubmit = async e => {
+    e.preventDefault(); const v = f.querySelector('input').value.trim(); if (!v) return;
+    fb.className = 'fb'; fb.textContent = 'عم صحّح…';
+    try {
+      const r = await api('/api/teach/check', {lesson_id: S.lesson_id, board_lang: S.board_lang, section: sec, answer: v, request_id: rid()});
+      fb.className = 'fb ' + (r.correct ? 'ok' : 'no');
+      fb.textContent = (r.correct ? '✅ صح! ' : '❌ مش تماماً. ') + (r.feedback || '') + (r.explain ? ' — ' + r.explain : '');
+      hush(); speak(fb.textContent.replace(/[✅❌]/g, ''), run);
+      if (r.correct) { const my = run; await wait(1800, my); if (my === run) { pos.sec = sec + 1; pos.step = 0; play(); } }
+    } catch (err) { fb.className = 'fb no'; fb.textContent = err.message; }
+  };
+}
+
+// ---------- controls ----------
+const rid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/-/g, '').slice(0, 32);
+$('start').onclick = async () => {
+  const id = $('lesson').value, lang = $('blang').value; if (!id) return;
+  hush(); controls(false); board.innerHTML = ''; status.textContent = 'عم حضّر الدرس بأسلوبي… (أوّل مرة بياخد شوي، بعدها بيكون جاهز لكل الطلاب)';
+  try {
+    const r = await api('/api/teach/start', {lesson_id: id, board_lang: lang, request_id: rid()});
+    S = r.script; let n = 0; S.sections.forEach(sec => sec.steps.forEach((st, i) => { st._o = i; st._id = n++; }));
+    status.textContent = (S.lesson_title && S.lesson_title.ar || '') + (S.from_library ? '' : ' — المكتبة فيها عنوان الدرس فقط، فشرحتو حسب المنهج.');
+    let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    pos = saved && saved.id === id && saved.lang === lang && saved.sec < S.sections.length ? {sec: saved.sec, step: 0, cur: 0} : {sec: 0, step: 0, cur: 0};
+    history = [];
+    play();
+  } catch (e) { status.textContent = e.code === 401 ? 'سجّل دخولك من صفحة المحادثة أولاً.' : e.message; }
+};
+$('pause').onclick = () => {
+  if (state === 'playing') { hush(); state = 'paused'; $('pause').textContent = '▶ كمّل'; sayBox.textContent = 'وقّفت. كبوس «كمّل» أو اسألني.'; }
+  else if (S) { if (state === 'paused') pos.step = pos.cur; play(); }
+};
+$('again').onclick = () => { if (!S) return; hush(); pos.step = pos.cur; play(); };
+$('next').onclick = () => { if (!S) return; hush(); if (pos.step >= steps(pos.sec).length) { pos.sec++; pos.step = 0; } play(); };
+$('lost').onclick = async () => {
+  if (!S) return; hush(); state = 'paused';
+  const at = pos.cur, st = steps(pos.sec)[at] || {};
+  status.textContent = 'ولا يهمّك، رح إشرحها بطريقة أبسط ومثال تاني…';
+  try {
+    const r = await api('/api/teach/reexplain', {lesson_id: S.lesson_id, board_lang: S.board_lang, section: pos.sec, step: st._o || 0, request_id: rid()});
+    let n = 1e6 + Math.floor(Math.random() * 1e5);
+    const simpler = (r.steps || []).map(x => ({...x, _o: st._o || 0, _id: n++}));
+    S.sections[pos.sec].steps.splice(at + 1, 0, ...simpler);       // the simpler steps come right after the one he did not get
+    pos.step = at + 1; status.textContent = ''; play();
+  } catch (e) { status.textContent = e.message; }
+};
+
+// ---------- interrupt and ask: Nabil stops, answers about this step, then returns to the same point ----------
+function context() {
+  if (!S) return '';
+  const st = steps(pos.sec)[pos.cur] || {};
+  const bt = (st.board || []).map(i => i.text || i.latex || ('[' + (i.caption || 'figure') + ']')).join(' | ');
+  return `درس: ${S.title} — القسم: ${S.sections[pos.sec] ? S.sections[pos.sec].heading : ''} — على اللوح: ${bt} — قال نبيل: ${st.say || ''}`.slice(0, 1900);
+}
+async function ask(text) {
+  text = String(text || '').trim(); if (!text) return;
+  const wasPlaying = state === 'playing'; hush(); state = 'answering';
+  if (wasPlaying) pos.step = pos.cur;                              // come back to the step he interrupted
+  const card = document.createElement('div'); card.className = 'card qa';
+  card.innerHTML = `<b>سؤالك:</b> ${esc(text)}<div class="ans" aria-live="polite">…</div>`;
+  board.appendChild(card); bottom();
+  const out = card.querySelector('.ans'); let full = '';
+  const my = run; let spoken = 0, queue = Promise.resolve();
+  try {
+    const r = await fetch('/api/chat/stream', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message: text, history: history.slice(-8), lesson_context: context(), request_id: rid()})});
+    if (!r.ok) { let d = null; try { d = (await r.json()).detail; } catch (e) {} throw new Error((d && (d.message || d)) || 'تعذّر الرد الآن.'); }
+    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+    while (true) {
+      const {value, done} = await rd.read(); if (done) break;
+      buf += dec.decode(value, {stream: true}); let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue;
+        let ev; try { ev = JSON.parse(line); } catch (e) { continue; }
+        if (ev.type === 'delta') {
+          full += ev.text; out.textContent = full; bottom();
+          const cut = Math.max(full.lastIndexOf('.'), full.lastIndexOf('؟'), full.lastIndexOf('!'), full.lastIndexOf('\n'));
+          if (cut > spoken) { const piece = full.slice(spoken, cut + 1); spoken = cut + 1; queue = queue.then(() => my === run && speak(piece, my)); }
+        } else if (ev.type === 'status') { status.textContent = ev.text; }
+        else if (ev.type === 'quota') { $('quota').textContent = `أسئلة اليوم: ${ev.used} من ${ev.total}`; }
+        else if (ev.type === 'error') { throw new Error(ev.message || 'تعذّر الرد.'); }
+      }
+    }
+    if (full.length > spoken) { const rest = full.slice(spoken); queue = queue.then(() => my === run && speak(rest, my)); }
+    status.textContent = '';
+    history.push({role: 'user', text}, {role: 'model', text: full});
+    await queue;
+  } catch (e) { out.textContent = e.message; }
+  if (my !== run) return;                                          // he asked again or pressed something
+  if (S && (wasPlaying || state === 'answering')) {
+    card.insertAdjacentHTML('beforeend', '<div class="row"><button type="button" class="back">↩ رجوع للدرس</button></div>');
+    card.querySelector('.back').onclick = () => play();
+    sayBox.textContent = 'منرجع للدرس من نفس النقطة…';
+    if (await wait(1800, my)) play();
+  } else state = 'idle';
+}
+$('ask').onsubmit = e => { e.preventDefault(); const v = $('q').value; $('q').value = ''; ask(v); };
+
+// ---------- microphone: one tap stops Nabil and listens ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+$('mic').onclick = () => {
+  if (!SR) { status.textContent = 'المتصفح ما بيدعم الميكروفون هون، اكتب سؤالك.'; return; }
+  if (rec) { rec.stop(); return; }
+  const wasPlaying = state === 'playing'; hush(); if (wasPlaying) state = 'paused';
+  rec = new SR(); rec.lang = 'ar-LB'; rec.interimResults = true; rec.continuous = false;
+  let said = '';
+  $('mic').classList.add('on'); sayBox.textContent = 'عم إسمعك…';
+  rec.onresult = ev => { said = [...ev.results].map(r => r[0].transcript).join(' '); $('q').value = said; };
+  rec.onend = () => { $('mic').classList.remove('on'); rec = null; $('q').value = ''; if (said.trim()) { state = wasPlaying ? 'playing' : state; ask(said); } else if (wasPlaying) play(); };
+  rec.onerror = () => {};
+  rec.start();
+};
+
+if (synth) synth.onvoiceschanged = () => {};
+loadLibrary();
+}
+</script>
+</body>
+</html>

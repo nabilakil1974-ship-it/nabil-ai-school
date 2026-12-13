@@ -115,6 +115,11 @@ async def home():
     return FileResponse(ROOT / "static" / "index.html")
 
 
+@app.get("/board")
+async def board_page():
+    return FileResponse(ROOT / "static" / "board.html")
+
+
 @app.get("/api/voice/mode")
 async def voice_mode():
     # NABIL_AR_VOICE=silma only on a host that runs the self-hosted Nabil voice; otherwise the phone's Arabic voice.
