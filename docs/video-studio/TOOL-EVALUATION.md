@@ -25,12 +25,20 @@
 - Remotion: https://github.com/remotion-dev/remotion
   - Source-available license with commercial conditions; not selected as default because we prioritize permissive, low-cost self-hosting.
 
+## Platform-wide official teacher identity (mandatory)
+- Every video generated on NABIL AI, whether initiated by the platform or requested by any teacher, uses the same official NABIL teacher avatar.
+- Teachers may choose the lesson, subject, grade, language and teaching content; they do not choose or replace the on-screen teacher identity.
+- The avatar identity is global and locked across every scene and every video: same face, apparent age, wardrobe and visual style.
+- Do not generate a different teacher for a new video or for an individual scene.
+- The approved avatar media asset must be attached to the global identity before production. Until then, the identity key is defined but no actual avatar asset is claimed to exist.
+- Lip-sync is a required quality target. It must be checked in rendered output; never report it as working until verified.
+
 ## Teacher/avatar identity policy
-- Default teacher visual mode is one approved avatar, not a newly generated person per scene.
+- The only permitted teacher visual mode is the single platform-wide official NABIL avatar, shared by every teacher's videos.
 - The same avatar asset/identity, face, apparent age, wardrobe and visual style must remain locked for the whole lesson.
 - The avatar is the on-screen teacher and remains present as the lesson progresses; scientific graphics and board writing are supporting layers, not replacements for the teacher.
 - Narration must be aligned to the avatar's mouth movement when the selected renderer/avatar pipeline supports it. If true lip-sync is unavailable, use a restrained speaking animation and label the result honestly; never claim verified lip-sync without reviewing the rendered MP4.
-- A user photo or recorded teacher footage can be selected later as an alternative, but the default is the stable NABIL avatar.
+- Per-teacher photos, alternate avatars and recorded teacher footage must not replace the official NABIL avatar in platform videos.
 - Do not invent the avatar's facial appearance. The approved avatar image/asset must be supplied or selected before final rendering.
 
 ## Pedagogical acceptance criteria (hard requirements)
