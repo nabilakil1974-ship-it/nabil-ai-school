@@ -41,6 +41,7 @@ header h1{font-size:18px;margin:0;flex:1 1 200px}
 .card input{flex:1 1 160px;direction:auto}
 .card .fb.ok{color:var(--ok)}.card .fb.no{color:var(--red)}
 .qa{border-color:var(--blue)}
+#prog{height:6px;margin:0 10px 6px;background:#14273b;border-radius:4px;overflow:hidden}#prog i{display:block;height:100%;width:0;background:#ffd966;transition:width .5s}
 #status{padding:0 12px;color:var(--mute);font-size:14px;min-height:22px}
 #quota{padding:0 12px 14px;color:var(--mute);font-size:13px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -54,11 +55,13 @@ header h1{font-size:18px;margin:0;flex:1 1 200px}
 <div id="pick">
  <select id="grade" aria-label="الصف"></select>
  <select id="subject" aria-label="المادة"></select>
+ <select id="voice" aria-label="صوت نبيل"><option value="rami">صوت نبيل: رامي (لبناني)</option><option value="layla">صوت: ليلى (لبنانية)</option><option value="hamed">صوت: حامد (فصحى)</option><option value="device">صوت الجهاز</option></select>
  <select id="blang" aria-label="لغة اللوح"><option value="en">English board</option><option value="fr">Tableau en français</option><option value="ar">اللوح بالعربي</option></select>
  <select id="lesson" aria-label="الدرس"></select>
  <button class="main" id="start" type="button">ابدأ الدرس</button>
 </div>
 <div id="status" aria-live="polite"></div>
+<div id="prog" aria-hidden="true"><i></i></div>
 <section id="board" aria-label="اللوح" aria-live="polite"></section>
 <div id="say" aria-live="polite">اختر الصف والمادة والدرس، ثم «ابدأ الدرس». فيك تقاطعني بأي وقت بالميكروفون أو بالكتابة.</div>
 <div id="ctrl">
@@ -98,18 +101,45 @@ function speakOne(text, lang) {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang === 'ar' ? 'ar-LB' : lang === 'fr' ? 'fr-FR' : 'en-US';
     const v = voiceFor(lang); if (v) u.voice = v;
-    u.rate = lang === 'ar' ? 0.95 : 1;
+    u.rate = 1;                                         // normal speed: a slow robot voice bores the student
     u.onend = u.onerror = () => res();
     synth.speak(u);
   });
 }
+// Arabic: Nabil's natural voice (free neural voice from the server); if it fails, the phone's voice takes over at once.
+const player = new Audio(); let natural = true;
+function fetchVoice(text) {
+  const v = $('voice').value;
+  if (v === 'device' || !natural) return Promise.resolve(null);
+  return fetch('/api/tts?v=' + encodeURIComponent(v) + '&t=' + encodeURIComponent(text)).then(r => r.ok ? r.blob() : null).catch(() => null);
+}
+function playBlob(blob, my) {
+  return new Promise(res => {
+    if (my !== run) return res(false);
+    const url = URL.createObjectURL(blob);
+    player.src = url; player.playbackRate = 1;
+    player.onended = player.onerror = () => { URL.revokeObjectURL(url); res(true); };
+    player.play().catch(() => { URL.revokeObjectURL(url); res(false); });
+  });
+}
 async function speak(text, my) {
-  // sentence by sentence, so an interruption stops Nabil at once
   const parts = String(text || '').replace(/\$[^$]*\$/g, ' ').split(/(?<=[.!؟?،:])\s+/).filter(Boolean);
-  for (const p of parts) { if (my !== run) return false; await speakOne(p, /[؀-ۿ]/.test(p) ? 'ar' : ($('blang').value || 'en')); }
+  let next = null;
+  for (let i = 0; i < parts.length; i++) {
+    if (my !== run) return false;
+    const p = parts[i], ar = /[؀-ۿ]/.test(p);
+    if (ar) {
+      const blob = await (next && next.i === i ? next.p : fetchVoice(p));
+      const j = parts.findIndex((q, k) => k > i && /[؀-ۿ]/.test(q));
+      next = j > 0 ? {i: j, p: fetchVoice(parts[j])} : null;          // the next sentence is fetched while this one plays
+      if (blob && blob.size > 500 && await playBlob(blob, my)) continue;
+      if (blob === null && $('voice').value !== 'device') natural = false;   // service down: stay on the phone's voice
+      await speakOne(p, 'ar');
+    } else await speakOne(p, $('blang').value || 'en');
+  }
   return my === run;
 }
-function hush() { run++; if (synth) synth.cancel(); }
+function hush() { run++; if (synth) synth.cancel(); try { player.pause(); } catch (e) {} }
 const wait = (ms, my) => new Promise(r => setTimeout(() => r(my === run), ms));
 
 // ---------- library ----------
@@ -183,6 +213,10 @@ async function play() {
   const my = ++run;
   while (my === run && state === 'playing') {
     if (pos.sec >= S.sections.length) return finish();
+    $('prog').firstChild.style.width = Math.round(100 * pos.sec / S.sections.length) + '%';
+    if (pos.sec === 0 && pos.step === 0 && (S.goals || []).length && !board.querySelector('.goals')) {   // the promise: what he will know
+      board.insertAdjacentHTML('beforeend', `<div class="card goals"><b>🎯 بآخر الدرس رح تعرف:</b>${S.goals.map((g, i) => `<div>${i + 1}. ${esc(g)}</div>`).join('')}</div>`);
+    }
     if (pos.step < steps(pos.sec).length) {
       save(); pos.cur = pos.step;
       if (!await showStep(my)) return;
@@ -196,7 +230,7 @@ async function play() {
   }
 }
 function finish() {
-  state = 'done'; controls(false);
+  state = 'done'; controls(false); $('prog').firstChild.style.width = '100%';
   board.insertAdjacentHTML('beforeend', `<div class="card"><b>🧾 الخلاصة</b>${(S.summary || []).map(x => `<div>• ${esc(x)}</div>`).join('')}<div class="row"><button type="button" id="restart">🔁 من الأول</button></div></div>`);
   bottom(); sayBox.textContent = 'خلصنا الدرس 🌹 إذا في شي مش واضح، اسألني.';
   speak('خلصنا الدرس. إذا في شي مش واضح، اسألني.', run);

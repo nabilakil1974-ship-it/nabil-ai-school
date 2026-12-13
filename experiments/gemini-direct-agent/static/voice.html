@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>أصوات الأستاذ نبيل — تجربة</title>
+<style>body{margin:0;background:#0d1b2a;color:#eef3f8;font:17px/1.7 Tahoma,Arial,sans-serif;padding:14px;max-width:720px;margin-inline:auto}
+h1{font-size:21px}.v{background:#14273b;border:1px solid #284a6b;border-radius:14px;padding:12px;margin:10px 0}.v b{color:#ffd966}
+audio{width:100%;margin-top:6px}.t{background:#0b1726;border-radius:12px;padding:10px;color:#9fb2c6;font-size:15px}.err{color:#ff6b6b}</style></head>
+<body><h1>🎧 أصوات الأستاذ نبيل — قارن واختار</h1>
+<p>نفس النص التعليمي بكل صوت. كلها ببلاش وبلا مفتاح (أصوات Microsoft العصبية).</p>
+<div id="list"></div>
+<details class="t"><summary>النص</summary><p id="txt"></p></details>
+<script>{
+const V=[['rami','رامي — رجّال، لبناني'],['layla','ليلى — امرأة، لبنانية'],['hamed','حامد — رجّال، فصحى (السعودية)'],['zariyah','زارية — امرأة، فصحى (السعودية)']];
+document.getElementById('list').innerHTML=V.map(([k,n])=>`<div class="v"><b>${n}</b><audio controls preload="none" src="/api/voice-sample?v=${k}" onerror="this.insertAdjacentHTML('afterend','<div class=err>ما اشتغل هالصوت هلّق.</div>')"></audio></div>`).join('');
+document.getElementById('txt').textContent='يا أبطال، اليوم رح نتعرّف على المجموعات الوظيفية، يعني Functional Groups… (C2H6O، C=O، Aldehyde، Ketone، f(x) = 2x + 3)';
+}</script></body></html>

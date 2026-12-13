@@ -115,6 +115,43 @@ async def home():
     return FileResponse(ROOT / "static" / "index.html")
 
 
+# ---------------- natural Arabic voice (free, edge-tts) ----------------
+import tts
+from fastapi.responses import Response as _Resp
+
+SAMPLE_AR = ("يا أبطال، اليوم رح نتعرّف على المجموعات الوظيفية، يعني Functional Groups. تخيّلوا عندنا مركّبين إلهن نفس الصيغة "
+             "الجزيئية C2H6O: الإيثانول، سائل بيغلي على حوالي ثمانية وسبعين درجة، وثنائي ميثيل الإيثر، غاز. نفس الذرّات بالظبط، "
+             "بس الترتيب مختلف. القاعدة الذهبية: دوّروا أوّل شي على الرابطة C=O. إذا كربونها مرتبط بهيدروجين، فهو Aldehyde، "
+             "وإذا مرتبط بذرّتين كربون، فهو Ketone. وبالرياضيات: إذا f(x) = 2x + 3، فـ f(4) = 11. يلّا، بالتوفيق!")
+
+
+@app.get("/api/tts")
+async def tts_route(t: str, v: str = "rami", request: Request = None):
+    await _student(request)
+    try:
+        audio = await tts.synth(t, v)
+    except Exception as exc:
+        logger.error("TTS failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="voice unavailable")
+    return _Resp(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.get("/api/voice-sample")
+async def voice_sample(v: str = "rami"):
+    """The same fixed teaching text in each voice, to listen and compare (no login; one cached file per voice)."""
+    try:
+        audio = await tts.synth(SAMPLE_AR, v)
+    except Exception as exc:
+        logger.error("TTS sample failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="voice unavailable")
+    return _Resp(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/voice")
+async def voice_page():
+    return FileResponse(ROOT / "static" / "voice.html")
+
+
 @app.get("/admin")
 async def admin_page():
     return FileResponse(ROOT / "static" / "admin.html")
