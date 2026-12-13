@@ -1,0 +1,67 @@
+name: HyperFrames source build
+
+on:
+  push:
+    branches:
+      - feat/nabil-video-studio-hyperframes
+    paths:
+      - ".gitmodules"
+      - "vendor/hyperframes"
+      - ".github/workflows/hyperframes-build.yml"
+      - "docs/video-studio/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hyperframes-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Fetch and build the pinned HyperFrames source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout NABIL AI and the complete HyperFrames submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+          lfs: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Verify the pinned upstream revision
+        shell: bash
+        run: |
+          test -f vendor/hyperframes/package.json
+          test "$(git -C vendor/hyperframes rev-parse HEAD)" = "f008695769a8a5c2365f4c12c1d79da51d8a9f4d"
+          node -e "const p=require('./vendor/hyperframes/package.json'); if (!p.workspaces?.includes('packages/*')) process.exit(1); console.log('HyperFrames source checkout verified')"
+
+      - name: Install workspace dependencies
+        working-directory: vendor/hyperframes
+        run: bun install --frozen-lockfile
+
+      - name: Build HyperFrames Studio, engine, producer and CLI
+        working-directory: vendor/hyperframes
+        run: bun run build
+
+      - name: Upload build outputs for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: nabil-hyperframes-build
+          if-no-files-found: warn
+          path: |
+            vendor/hyperframes/packages/studio/dist/**
+            vendor/hyperframes/packages/engine/dist/**
+            vendor/hyperframes/packages/producer/dist/**
+            vendor/hyperframes/packages/cli/dist/**
