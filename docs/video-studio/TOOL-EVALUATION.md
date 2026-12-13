@@ -7,6 +7,13 @@
 - Manim Community is a specialist renderer for exact mathematical/scientific diagrams and transformations (MIT); it is not a teacher/avatar generator.
 - FFmpeg is the media assembly layer for muxing narration, ambience, teacher footage, captions and rendered animation.
 
+## Duration policy — content first, no preset runtime
+- There is no fixed 90-second, 3-minute or other total lesson-duration target.
+- Each teaching beat receives a duration estimate from its narration length, board-writing work, examples and student prompts; an explicit duration may override the estimate when justified.
+- Total lesson duration is the sum of the complete teaching beats and the final synthesis. Longer lessons are allowed when the subject needs them.
+- Never cut narration, remove a worked example, rush formula writing or omit the conclusion merely to hit a target runtime.
+- The renderer must keep producing the timeline until all required teaching beats, transitions and the final synthesis are complete. Any technical render limit must be reported as a failure/continuation requirement, never silently treated as lesson completion.
+
 ## Pinned sources
 - HyperFrames: https://github.com/heygen-com/hyperframes
   - Current NABIL pin: f008695769a8a5c2365f4c12c1d79da51d8a9f4d
@@ -20,7 +27,6 @@
   - License: MIT
   - Use only for optional scientific animation segments after validating Arabic labels, formula rendering and runtime size.
 - Motion Canvas: https://github.com/motion-canvas/motion-canvas
-  - License: MIT
   - Alternative timeline/animation authoring tool; do not add a second full runtime until comparative tests justify it.
 - Remotion: https://github.com/remotion-dev/remotion
   - Source-available license with commercial conditions; not selected as default because we prioritize permissive, low-cost self-hosting.
@@ -30,7 +36,7 @@
 - Teachers may choose the lesson, subject, grade, language and teaching content; they do not choose or replace the on-screen teacher identity.
 - The avatar identity is global and locked across every scene and every video: same face, apparent age, wardrobe and visual style.
 - Do not generate a different teacher for a new video or for an individual scene.
-- Reuse the existing repository image `app/static/nabil-profile.jpg` (served by the app as `/static/nabil-profile.jpg`) as the single global NABIL teacher avatar asset. Do not generate or substitute a new face.
+- The approved NABIL AI robot avatar shown in the live assistant interface is the only visual identity allowed. The source asset must be matched to that exact approved image before rendering; do not substitute a human portrait or a merely similar robot image.
 - Lip-sync is a required quality target. It must be checked in rendered output; never report it as working until verified.
 
 ## Teacher/avatar identity policy
@@ -57,7 +63,7 @@
 Create the same short chemistry lesson (Functional Groups) using:
 - A: HyperFrames
 - B: givemotion
-- shared narration, lesson plan, exact formula assets and teacher footage
+- shared narration, lesson plan, exact formula assets and approved NABIL avatar
 Compare continuity, readability, scientific accuracy, render time, CPU/RAM, file size and total cost. No paid AI media APIs by default.
 
 ## Important implementation boundary
