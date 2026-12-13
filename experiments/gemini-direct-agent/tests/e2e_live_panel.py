@@ -1,0 +1,77 @@
+"""The platform's 🗣 opens the new Nabil in a floating panel (no login, guest device), Nabil is told what is on the
+board and answers about it; Arabic goes to the natural voice route first, the phone's voice if it fails."""
+import asyncio, json, os, sys, tempfile, threading, time
+os.environ["NABIL_ALLOW_SQLITE"] = "1"; os.environ["DATABASE_URL"] = "sqlite:///" + tempfile.mktemp(suffix=".db")
+sys.path.insert(0, "/home/claude/one-assistant/experiments/gemini-direct-agent")
+import main, uvicorn
+main.API_KEY = "fake"
+BOARD = {}
+async def screen(room):
+    return BOARD.get(room, "")
+main.nabil_tools.screen_context = screen
+seen = []
+class Chunk:
+    def __init__(self, t): self.text = t; self.candidates = None; self.usage_metadata = None
+class Models:
+    async def generate_content_stream(self, **kw):
+        msg = kw["contents"][-1].parts[0].text; seen.append(msg)
+        board = "ethanol" if "ethanol" in msg else "nothing"
+        async def g():
+            for t in ["أكيد! ", f"على اللوح شايف {board}: هيدي مجموعة الهيدروكسيل OH."]:
+                await asyncio.sleep(0.05); yield Chunk(t)
+        return g()
+class Client:
+    def __init__(self, **kw): self.aio = type("A", (), {"models": Models()})()
+main.genai.Client = Client
+srv = uvicorn.Server(uvicorn.Config(main.app, host="127.0.0.1", port=8768, log_level="warning"))
+threading.Thread(target=srv.run, daemon=True).start(); time.sleep(2.5)
+import subprocess
+web = subprocess.Popen([sys.executable, "-m", "http.server", "5058"], cwd="/home/claude/nabil-digital-executive-agent/public", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(1.5)
+from playwright.sync_api import sync_playwright
+ok = True
+def check(c, w):
+    global ok; print(("PASS " if c else "FAIL ") + w); ok = ok and c
+posts = []
+def on_screen(route):
+    body = json.loads(route.request.post_data or "{}"); posts.append(body)
+    BOARD[body.get("room", "")] = body.get("title", "") + " — " + body.get("text", "")
+    route.fulfill(status=200, content_type="application/json", body='{"ok":true}')
+ans = "**الكحول**\nمجموعة الهيدروكسيل على كربون مشبع.\n[[DRAW:mol ethanol]]\nانتهى."
+try:
+    with sync_playwright() as p:
+        b = p.chromium.launch(); ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        ctx.add_init_script("window.NABIL_VOICE_URL='http://127.0.0.1:8768';window.__ss=[];speechSynthesis.speak=function(u){window.__ss.push(u.text);setTimeout(()=>u.onend&&u.onend(),80)};")
+        ctx.route("**/api/voice/screen*", on_screen)
+        ctx.route("**/api/lesson-cache*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "hit": True, "answer": ans, "summary": ""})))
+        tts_calls = []
+        ctx.route("**/api/tts*", lambda r: (tts_calls.append(r.request.url), r.fulfill(status=503, body="down")))
+        errs = []
+        pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.goto("http://localhost:5058/assistant.html"); pg.wait_for_timeout(2500)
+        pg.fill("#q", "اشرح درس المجموعات الوظيفية"); pg.click("#send")
+        pg.wait_for_selector("#hbt ellipse", timeout=20000)
+        pg.click("#conv")
+        pg.wait_for_selector("#nl-panel iframe", timeout=5000)
+        src = pg.get_attribute("#nl-panel iframe", "src")
+        check("embed=1&room=nabil-live-" in src, "🗣 opens the new Nabil in the panel with this board's room")
+        pg.wait_for_timeout(3000)
+        room = src.split("room=")[1]
+        check(any(x.get("room") == room and "ethanol" in x.get("text", "") for x in posts), "the board (with ethanol) is sent for this room")
+        fr = pg.frame_locator("#nl-panel iframe")
+        fr.locator("#typed").wait_for(timeout=15000)
+        check(not fr.locator("#loginVeil").is_visible(), "no login screen inside the board panel (guest device)")
+        fr.locator("#typed").fill("شو هيدي يلّي عاللوح؟"); fr.locator("#send").click()
+        fr.locator("text=على اللوح شايف ethanol").wait_for(timeout=15000)
+        check(True, "Nabil answers about what is on the board")
+        check(any("ethanol" in m for m in seen), "the board text reached the AI with the question")
+        pg.wait_for_timeout(2500)
+        check(len(tts_calls) > 0, "Arabic goes to Rami's natural voice first")
+        frame = [f for f in pg.frames if "8768" in f.url][0]
+        check(frame.evaluate("window.__ss.length") > 0, "and the phone's voice takes over when it fails")
+        pg.screenshot(path="/tmp/live_panel.png")
+        check(not errs, "no page errors " + str(errs[:2]))
+        b.close()
+finally:
+    web.terminate(); srv.should_exit = True
+print("ALL PASS" if ok else "SOME FAILED")

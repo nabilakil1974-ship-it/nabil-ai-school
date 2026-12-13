@@ -28,6 +28,10 @@ textarea{width:100%;margin-top:12px;border:1px solid #45617b;border-radius:12px;
 .voice-test{margin-top:16px;border:1px solid #49627a;border-radius:14px;background:#102338;padding:12px}.voice-test summary{cursor:pointer;font-weight:800;color:#8ed7ff}.voice-test p{font-size:12px;color:#a9bfd2;line-height:1.6}.voice-test label{display:block;margin:10px 0 5px;font-size:13px;font-weight:700}.voice-test input,.voice-test textarea{width:100%;margin:0;border:1px solid #45617b;border-radius:9px;background:#0d1a28;color:#fff;padding:10px;font:inherit}.voice-test textarea{min-height:150px;direction:rtl}.voice-test .vt-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.voice-test button{border:0;border-radius:9px;padding:10px 12px;background:#2878d0;color:#fff;font:inherit;font-weight:700}.voice-test button:disabled{opacity:.45}.voice-test output{display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;padding:9px;border-radius:8px;background:#091521;color:#aee7ff;font-size:12px;line-height:1.6}.voice-test audio{display:block;width:100%;margin-top:10px}
 .quota{margin:10px 0 4px;padding:9px 12px;border:1px solid #2c4a66;border-radius:12px;background:#0f2236;font-size:13px;color:#cfe3f3}.quota .bar{height:7px;border-radius:5px;background:#1c3550;margin-top:6px;overflow:hidden}.quota .bar i{display:block;height:100%;width:0;background:#3fbf7f;transition:width .3s}.quota.almost .bar i{background:#e6a23c}.quota.empty .bar i{background:#e05252}.quota .warn{display:block;margin-top:5px;font-weight:700;color:#ffcf7a}.quota.empty .warn{color:#ff8f8f}.quota .who{float:left;color:#8fb4d3}.quota button{border:0;background:none;color:#8ed7ff;font:inherit;text-decoration:underline;cursor:pointer;padding:0;margin-inline-start:8px}
 .login-veil{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(5,14,24,.92);padding:18px}.login-veil[hidden]{display:none}.login-card{width:100%;max-width:360px;border:1px solid #35587a;border-radius:16px;background:#0f2236;padding:20px;color:#e9f4fc}.login-card h2{margin:0 0 6px;font-size:20px}.login-card p{margin:0 0 12px;font-size:13px;color:#a9c3d8;line-height:1.6}.login-card label{display:block;margin:10px 0 4px;font-size:13px;font-weight:700}.login-card input{width:100%;box-sizing:border-box;border:1px solid #45617b;border-radius:10px;background:#0b1825;color:#fff;padding:11px;font:inherit}.login-card button{width:100%;margin-top:14px;border:0;border-radius:10px;padding:12px;background:#2878d0;color:#fff;font:inherit;font-weight:800}.login-card output{display:block;min-height:20px;margin-top:10px;font-size:13px;color:#ff9c9c}
+
+/* inside the platform's board panel */
+.embed header,.embed #loginVeil,.embed #quotaWho button{display:none!important}
+.embed body{padding-top:0}
 </style></head>
 <body><div class="login-veil" id="loginVeil" hidden><form class="login-card" id="loginForm" autocomplete="on"><h2>تسجيل الدخول</h2><p>ادخل باسم المستخدم وكلمة السر تبعك.</p><label for="loginUser">اسم المستخدم</label><input id="loginUser" autocomplete="username" required><label for="loginPass">كلمة السر</label><input id="loginPass" type="password" autocomplete="current-password" required><button type="submit">دخول</button><output id="loginMsg"></output><p style="margin-top:12px;text-align:center">ما عندك حساب؟ <a href="#" id="toRegister" style="color:#ffd966;font-weight:700">سجّل هلّق</a></p></form><form class="login-card" id="regForm" hidden autocomplete="on"><h2>حساب جديد</h2><p>سجّل حالك ببلاش وابدأ مع الأستاذ نبيل.</p><label for="regName">اسمك الكامل</label><input id="regName" autocomplete="name" required minlength="2"><label for="regGrade">صفّك</label><select id="regGrade" style="width:100%;border:1px solid #45617b;border-radius:10px;background:#0b1825;color:#fff;padding:11px;font:inherit"><option value="">اختار</option><option value="1">الصف 1</option><option value="2">الصف 2</option><option value="3">الصف 3</option><option value="4">الصف 4</option><option value="5">الصف 5</option><option value="6">الصف 6</option><option value="7">الصف 7</option><option value="8">الصف 8</option><option value="9">الصف 9</option><option value="10">الصف 10</option><option value="11">الصف 11</option><option value="12">الصف 12</option></select><label for="regUser">اسم المستخدم (أحرف إنكليزية وأرقام)</label><input id="regUser" autocomplete="username" required minlength="3" dir="ltr" autocapitalize="none"><label for="regPass">كلمة السر (6 أحرف على الأقل)</label><input id="regPass" type="password" autocomplete="new-password" required minlength="6"><label for="regPass2">أعد كلمة السر</label><input id="regPass2" type="password" autocomplete="new-password" required minlength="6"><div id="regCodeBox" hidden><label for="regCode">رمز الصف (من أستاذك)</label><input id="regCode" autocomplete="off"></div><button type="submit">سجّل وابدأ</button><output id="regMsg"></output><p style="margin-top:12px;text-align:center">عندك حساب؟ <a href="#" id="toLogin" style="color:#ffd966;font-weight:700">ادخل</a></p></form><form class="login-card" id="pwForm" hidden><h2>كلمة سر جديدة</h2><p>هيدي كلمة سر مؤقتة. اختار كلمة سر خاصة فيك (6 أحرف على الأقل).</p><label for="pwOld">كلمة السر الحالية</label><input id="pwOld" type="password" autocomplete="current-password" required><label for="pwNew">كلمة السر الجديدة</label><input id="pwNew" type="password" autocomplete="new-password" minlength="6" required><button type="submit">حفظ</button><output id="pwMsg"></output></form></div><main>
 <header class="head"><small>NABIL AI</small><h1>الأستاذ نبيل</h1><p>محادثة مباشرة مع أستاذك</p><p><a href="/board" style="display:inline-block;margin-top:6px;padding:10px 16px;border-radius:12px;background:#ffd966;color:#1b1b1b;font-weight:700;text-decoration:none">📚 حصة على اللوح</a></p></header>
@@ -722,6 +726,16 @@ C8DyrNrLZ5cEb9iUEUeH/9k=" alt="صورة الأستاذ نبيل"><div id="status
 </details>
 </main>
 <script>
+// Embedded in the platform's board (?embed=1): no login screen; this device is a guest with its own small daily quota.
+const EMBED=new URLSearchParams(location.search).get('embed')==='1';
+if(EMBED){
+ let gid='';try{gid=localStorage.getItem('nabil.guest')||''}catch(_){}
+ if(!/^[a-z0-9]{24}$/.test(gid)){gid=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem('nabil.guest',gid)}catch(_){}}
+ const f0=window.fetch.bind(window);
+ window.fetch=(u,o={})=>{if(typeof u==='string'&&u.startsWith('/api/')){o={...o,headers:{...(o.headers||{}),'X-Nabil-Guest':gid}}}return f0(u,o)};
+ document.documentElement.classList.add('embed');
+}
+
 (()=>{'use strict';const $=s=>document.querySelector(s),chat=$('#chat'),status=$('#status'),typed=$('#typed');
 // one conversation id per page; ?room= is the platform page's room (its board/lesson is read from there)
 const NABIL_ROOM=(new URLSearchParams(location.search).get('room')||'').slice(0,80);
@@ -823,8 +837,8 @@ function arVoiceObj(){const vs=(window.speechSynthesis&&speechSynthesis.getVoice
   // Lebanese first, then a male voice (Maged/Naayf/Hamed/Shakir…), then any Arabic voice of the phone
   return ar.find(v=>/^ar[-_]LB/i.test(v.lang))||ar.find(v=>/maged|naayf|hamed|shakir|tarik|male/i.test(v.name))||ar[0]||null}
 // Arabic voice: "silma" = the self-hosted Nabil voice (when the server has it), "browser" = the phone's Arabic voice (trial)
-let AR_MODE='browser';
-fetch('/api/voice/mode').then(r=>r.json()).then(d=>{AR_MODE=d.arabic==='silma'?'silma':'browser'}).catch(()=>{});
+let AR_MODE='natural',NATURAL_FAILS=0;
+fetch('/api/voice/mode').then(r=>r.json()).then(d=>{AR_MODE=d.arabic==='silma'?'silma':d.arabic==='browser'?'browser':'natural'}).catch(()=>{});
 function speakableAr(t){
   return String(t||'').replace(/\^\{\s*(-?[^{}]+)\s*\}/g,' أُس $1 ')
     .replace(/(\d+(?:[.,]\d+)?)\s*°/g,'$1 درجة ').replace(/°/g,' درجة ').replace(/([A-Z])\u0302/g,' زاوية $1').replace(/∠/g,' زاوية ').replace(/≅/g,' يطابق ').replace(/↔/g,' يناظر ').replace(/△/g,' المثلث ').replace(/∥/g,' يوازي ').replace(/⟂/g,' يعامد ')
@@ -882,7 +896,8 @@ function speakChunkWithNabil(text,lang,epoch){
    });
    return;
   }
-  // English and French keep their browser voices; Arabic uses the phone's Arabic voice until Nabil's voice is on the server.
+  const browserVoice=()=>{
+  // English and French keep their browser voices; Arabic falls back to the phone's Arabic voice.
   const u=new SpeechSynthesisUtterance(speechText);
   u.lang=lang==='fr'?'fr-FR':lang==='ar'?'ar-LB':'en-US';u.rate=rate();
   const v=lang==='fr'?frVoice():lang==='ar'?arVoiceObj():enVoice();if(v){u.voice=v;if(lang==='ar')u.lang=v.lang}
@@ -890,6 +905,29 @@ function speakChunkWithNabil(text,lang,epoch){
   timer=setTimeout(()=>finish(false,'timeout'),30000);
   activePlaybackCancel=()=>{try{speechSynthesis.cancel()}catch(_){};finish(false,'cancelled')};
   speechSynthesis.speak(u);
+  };
+  if(lang==='ar'&&AR_MODE==='natural'){
+   // Ustaz Nabil's natural Lebanese voice (Rami, free neural voice from the server); the phone's voice if it fails.
+   aborter=new AbortController();
+   activePlaybackCancel=()=>{try{aborter.abort()}catch(_){};finish(false,'cancelled')};
+   timer=setTimeout(()=>{if(!audio){try{aborter.abort()}catch(_){};NATURAL_FAILS++;browserVoice()}},12000);
+   fetch('/api/tts?v=rami&t='+encodeURIComponent(speechText),{signal:aborter.signal}).then(async response=>{
+    if(!response.ok)throw new Error('voice');
+    const blob=await response.blob();
+    if(!isEpochValid(epoch)){finish(false,'stale');return}
+    clearTimeout(timer);timer=setTimeout(()=>finish(false,'timeout'),120000);
+    objectUrl=URL.createObjectURL(blob);audio=new Audio(objectUrl);
+    audio.onended=()=>finish(true,'ended');
+    audio.onerror=()=>{if(!done){NATURAL_FAILS++;audio=null;browserVoice()}};
+    await audio.play();
+   }).catch(error=>{
+    if(done||error.name==='AbortError')return;
+    NATURAL_FAILS++;if(NATURAL_FAILS>=2)AR_MODE='browser';
+    clearTimeout(timer);browserVoice();
+   });
+   return;
+  }
+  browserVoice();
  })).then(r=>{
   if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}
   return r;

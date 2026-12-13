@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import secrets
 from typing import Optional
 
@@ -36,6 +37,35 @@ def current_student(request: Optional[Request]) -> Optional[dict]:
     if request is None:
         return None
     return store().student_for_token(request.cookies.get(COOKIE))
+
+
+# Guests: Nabil opened from the platform's board (🗣) on a device with no account. Each device id gets its own
+# small daily quota (NABIL_GUEST_DAILY, default 15 questions); at most 10 new guest devices a day from one connection;
+# NABIL_GUEST_EMBED=0 turns guests off. The monthly spend cap and the free-tier limits apply to guests as to everyone.
+GUEST_EMBED = os.getenv("NABIL_GUEST_EMBED", "1") != "0"
+GUEST_DAILY = int(os.getenv("NABIL_GUEST_DAILY", "15"))
+_guests_made: dict = {}
+
+
+def current_student_or_guest(request: Optional[Request]) -> Optional[dict]:
+    s = current_student(request)
+    if s or request is None or not GUEST_EMBED:
+        return s
+    gid = request.headers.get("x-nabil-guest", "")
+    if not re.fullmatch(r"[a-z0-9]{24}", gid):
+        return None
+    day, ip = accounts.today(), _client_ip(request)
+    may_create = _guests_made.get((day, ip), 0) < 10
+    before = store().guest(gid, GUEST_DAILY, may_create=False)
+    if before:
+        return before
+    if not may_create:
+        return None
+    g = store().guest(gid, GUEST_DAILY, may_create=True)
+    for k in [k for k in _guests_made if k[0] != day]:
+        _guests_made.pop(k, None)
+    _guests_made[(day, ip)] = _guests_made.get((day, ip), 0) + 1
+    return g
 
 
 def require_admin(request: Request) -> None:
@@ -125,6 +155,8 @@ async def signup_info():
 
 @router.post("/api/auth/register")
 async def register(payload: Register, request: Request, response: Response):
+    if payload.username.strip().lower().startswith("guest-"):
+        raise HTTPException(status_code=400, detail={"kind": "username", "message": "اختار اسم مستخدم تاني."})
     if SIGNUP_CODE and not secrets.compare_digest(payload.signup_code.strip(), SIGNUP_CODE):
         raise HTTPException(status_code=403, detail={"kind": "code", "message": "رمز الصف غلط. اطلبو من أستاذك."})
     day, ip = accounts.today(), _client_ip(request)
@@ -156,7 +188,7 @@ async def logout(request: Request, response: Response):
 
 @router.get("/api/me")
 async def me(request: Request):
-    student = await run_in_threadpool(current_student, request)
+    student = await run_in_threadpool(current_student_or_guest, request)
     if not student:
         raise HTTPException(status_code=401, detail={"kind": "login", "message": "سجّل دخولك أولاً."})
     return _profile(student)

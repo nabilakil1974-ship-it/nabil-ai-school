@@ -165,7 +165,9 @@ async def board_page():
 @app.get("/api/voice/mode")
 async def voice_mode():
     # NABIL_AR_VOICE=silma only on a host that runs the self-hosted Nabil voice; otherwise the phone's Arabic voice.
-    return {"arabic": "silma" if os.getenv("NABIL_AR_VOICE", "browser").strip().lower() == "silma" else "browser",
+    # Default: Rami's natural Lebanese voice (/api/tts, free); "phone" keeps the phone's own Arabic voice.
+    mode = os.getenv("NABIL_AR_VOICE", "natural").strip().lower()
+    return {"arabic": "silma" if mode == "silma" else "browser" if mode == "phone" else "natural",
             "english": "browser en-US", "french": "browser fr-FR"}
 
 
@@ -196,7 +198,7 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
     request_id = payload.request_id or uuid.uuid4().hex
     quota = None
     if REQUIRE_LOGIN:
-        student = await run_in_threadpool(auth_routes.current_student, request)
+        student = await run_in_threadpool(auth_routes.current_student_or_guest, request)
         if not student:
             raise HTTPException(status_code=401, detail={"kind": "login", "message": "سجّل دخولك أولاً."})
         if student["must_change_password"]:
@@ -385,7 +387,7 @@ def image_quota() -> "images.ImageQuota":
 async def _student(request: Request):
     if not REQUIRE_LOGIN:
         return {"student_id": "dev", "daily_quota": None, "must_change_password": False, "username": "dev"}
-    s = await run_in_threadpool(auth_routes.current_student, request)
+    s = await run_in_threadpool(auth_routes.current_student_or_guest, request)
     if not s:
         raise HTTPException(status_code=401, detail={"kind": "login", "message": "سجّل دخولك أولاً."})
     if s["must_change_password"]:

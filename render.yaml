@@ -27,7 +27,7 @@ services:
       - key: NABIL_DEEPSEEK_CAP_USD
         value: "5"          # DeepSeek text-only backup: hard monthly cap (the code never allows more than 5)
       - key: NABIL_AR_VOICE
-        value: browser
+        value: natural
       - key: NABIL_ADMIN_TOKEN
         generateValue: true
       - key: DATABASE_URL

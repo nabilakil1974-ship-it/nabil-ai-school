@@ -408,8 +408,26 @@ class Store:
         return b
 
     def count_students(self) -> int:
+        """Registered students (guest devices from the platform's board are not counted)."""
         with self.engine.connect() as c:
-            return c.execute(select(func.count()).select_from(students)).scalar() or 0
+            return c.execute(select(func.count()).select_from(students).where(~students.c.username.like("guest-%"))).scalar() or 0
+
+    def guest(self, gid: str, daily_quota: int, may_create: bool = True) -> Optional[Dict[str, Any]]:
+        """A device using Nabil from inside the platform's board: its own account with a small daily quota."""
+        username = "guest-" + gid
+        with self.engine.connect() as c:
+            row = c.execute(select(students).where(students.c.username == username)).mappings().first()
+        if row:
+            return dict(row) if row["status"] == "active" else None
+        if not may_create:
+            return None
+        try:
+            self.create_student(username, "ضيف", None, secrets.token_urlsafe(18), daily_quota, False)
+        except ValueError:
+            pass
+        with self.engine.connect() as c:
+            row = c.execute(select(students).where(students.c.username == username)).mappings().first()
+        return dict(row) if row else None
 
     def list_students(self) -> list:
         with self.engine.connect() as c:
