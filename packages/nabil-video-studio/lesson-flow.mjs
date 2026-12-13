@@ -15,13 +15,25 @@ const DEFAULTS = Object.freeze({
   forbidSlideDeck: true,
   keepPreviousBoardWork: true,
   showSectionTitleCards: false,
+  speakingWordsPerMinute: 130,
 });
 
 function clean(value, fallback = "") {
   return typeof value === "string" ? value.trim() : fallback;
 }
 
-function normalizeBeat(beat, index) {
+function estimateBeatSeconds(beat, wordsPerMinute = DEFAULTS.speakingWordsPerMinute) {
+  const spokenText = [beat.explanation || beat.narration, beat.bridgeFromPrevious, beat.studentPrompt]
+    .filter(value => typeof value === "string")
+    .join(" ");
+  const words = spokenText.trim().split(/\\s+/).filter(Boolean).length;
+  const narrationSeconds = words / (Math.max(60, Number(wordsPerMinute) || 130) / 60);
+  const boardSeconds = beat.boardAction ? 8 : 3;
+  const exampleSeconds = beat.example ? 12 : 0;
+  return Math.max(8, Math.ceil(narrationSeconds + boardSeconds + exampleSeconds));
+}
+
+function normalizeBeat(beat, index, options = {}) {
   if (!beat || typeof beat !== "object") {
     throw new TypeError(`Lesson beat ${index + 1} must be an object`);
   }
@@ -30,6 +42,7 @@ function normalizeBeat(beat, index) {
   if (!explanation) {
     throw new Error(`Missing continuous spoken explanation for: ${concept}`);
   }
+  const requestedSeconds = Number(beat.estimatedSeconds);
   return {
     id: clean(beat.id, `beat-${index + 1}`),
     concept,
@@ -38,7 +51,9 @@ function normalizeBeat(beat, index) {
     example: clean(beat.example),
     bridgeFromPrevious: clean(beat.bridgeFromPrevious),
     studentPrompt: clean(beat.studentPrompt),
-    estimatedSeconds: Math.max(8, Number(beat.estimatedSeconds) || 18),
+    estimatedSeconds: Number.isFinite(requestedSeconds) && requestedSeconds >= 8
+      ? Math.ceil(requestedSeconds)
+      : estimateBeatSeconds(beat, options.speakingWordsPerMinute),
   };
 }
 
@@ -48,7 +63,7 @@ export function buildContinuousLessonPlan(lesson, options = {}) {
   }
 
   const settings = { ...DEFAULTS, ...options };
-  const beats = lesson.beats.map(normalizeBeat);
+  const beats = lesson.beats.map((beat, index) => normalizeBeat(beat, index, settings));
   const teacher = clean(lesson.teacherDescription, "The same teacher remains present throughout the lesson.");
   const opening = clean(lesson.opening, `نبدأ درسنا اليوم: ${clean(lesson.title, "موضوع الدرس")}.`);
   const closing = clean(lesson.closing, "نربط الأفكار الأساسية ونراجع كيف تكمل بعضها بعضاً.");
@@ -74,12 +89,15 @@ export function buildContinuousLessonPlan(lesson, options = {}) {
     avoid: ["hard cut to an unrelated slide", "new visual theme", "resetting the board without teaching reason"],
   }));
 
+  const totalDurationSeconds = scenes.reduce((total, scene) => total + scene.durationSeconds, 0);
   return {
     title: clean(lesson.title, "درس تعليمي"),
     language: clean(lesson.language, "ar-LB"),
     format: clean(lesson.format, "16:9"),
     direction: "rtl",
     intent: "one coherent classroom lesson",
+    durationPolicy: "content-driven-no-fixed-lesson-length",
+    estimatedDurationSeconds: totalDurationSeconds,
     teacher,
     opening,
     closing,
@@ -94,6 +112,7 @@ export function buildContinuousLessonPlan(lesson, options = {}) {
       "Use camera movement, gestures, demonstrations, and board work to create motion—not slide transitions.",
       "Examples and questions belong inside the explanation, not as detached presentation slides.",
       "End by synthesizing the lesson's ideas into one connected mental model.",
+      "Never truncate a lesson to meet a preset duration; render until every required teaching beat and the final synthesis are complete.",
     ],
     forbiddenPatterns: settings.forbidSlideDeck
       ? ["PowerPoint-like scene cards", "repeated title-card openings", "unmotivated scene resets", "bullet-only narration"]
@@ -111,6 +130,7 @@ export function validateContinuousLessonPlan(plan) {
   if (!plan.continuityRules?.some(rule => rule.includes("verbally linked"))) {
     errors.push("Missing spoken bridges between concepts.");
   }
+  if (!(plan.estimatedDurationSeconds > 0)) errors.push("A positive content-derived duration is required.");
   for (const scene of plan.scenes) {
     if (!scene.narration) errors.push(`Scene ${scene.sequence} has no narration.`);
     if (!scene.transition) errors.push(`Scene ${scene.sequence} has no transition.`);
