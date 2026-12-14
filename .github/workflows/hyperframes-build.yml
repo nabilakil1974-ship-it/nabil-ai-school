@@ -1,4 +1,4 @@
-name: HyperFrames source build
+name: HyperFrames source build and MP4 smoke test
 
 on:
   push:
@@ -10,6 +10,7 @@ on:
       - "vendor/html-video"
       - ".github/workflows/hyperframes-build.yml"
       - "docs/video-studio/**"
+      - "tests/video-studio/**"
   workflow_dispatch:
 
 permissions:
@@ -21,10 +22,10 @@ concurrency:
 
 jobs:
   build:
-    name: Fetch and build the pinned HyperFrames source
+    name: Build render engines and produce a real MP4
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout NABIL AI and the complete HyperFrames submodule
+      - name: Checkout NABIL AI and all pinned submodules
         uses: actions/checkout@v4
         with:
           submodules: recursive
@@ -41,14 +42,14 @@ jobs:
         with:
           bun-version: "1.4.4"
 
-      - name: Verify the pinned upstream revision
+      - name: Verify the pinned HyperFrames revision
         shell: bash
         run: |
           test -f vendor/hyperframes/package.json
           test "$(git -C vendor/hyperframes rev-parse HEAD)" = "f008695769a8a5c2365f4c12c1d79da51d8a9f4d"
-          node -e "const p=require('./vendor/hyperframes/package.json'); if (!p.workspaces?.includes('packages/*')) process.exit(1); console.log('HyperFrames source checkout verified')"
+          node -e "const p=require('./vendor/hyperframes/package.json'); if (!p.workspaces?.includes('packages/*')) process.exit(1)"
 
-      - name: Install workspace dependencies
+      - name: Install HyperFrames dependencies
         working-directory: vendor/hyperframes
         run: bun install --frozen-lockfile
 
@@ -56,20 +57,35 @@ jobs:
         working-directory: vendor/hyperframes
         run: bun run build
 
-      - name: Set up pnpm for the html-video orchestration layer
+      - name: Install pinned headless browser
+        working-directory: vendor/hyperframes
+        run: bunx hyperframes browser ensure
+
+      - name: Render and validate a real MP4 with audio
+        run: node tests/video-studio/smoke-render.mjs
+
+      - name: Upload the generated MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: nabil-video-smoke-test
+          path: nabil-video-smoke.mp4
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Set up pnpm for html-video
         uses: pnpm/action-setup@v4
         with:
           version: 9.15.0
 
-      - name: Verify and build the pinned html-video source
+      - name: Verify and build pinned html-video source
         working-directory: vendor/html-video
         run: |
           test -f package.json
-          node -e "const p=require('./package.json'); if (!p.workspaces?.includes('packages/*')) process.exit(1); if (p.license !== 'Apache-2.0') process.exit(1); console.log('html-video source checkout verified')"
+          node -e "const p=require('./package.json'); if (!p.workspaces?.includes('packages/*')) process.exit(1); if (p.license !== 'Apache-2.0') process.exit(1)"
           pnpm install --no-frozen-lockfile
           pnpm -r build
 
-      - name: Upload build outputs for inspection
+      - name: Upload HyperFrames build outputs
         uses: actions/upload-artifact@v4
         with:
           name: nabil-hyperframes-build
