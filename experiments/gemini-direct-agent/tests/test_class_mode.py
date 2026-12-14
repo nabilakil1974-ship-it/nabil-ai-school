@@ -31,7 +31,7 @@ def test_no_class_key_means_never_paid():
 
 
 def test_class_voice_through_openrouter(monkeypatch):
-    import asyncio, lesson_audio
+    import lesson_audio
     calls = []
     async def fake_or(key, text):
         calls.append(("or", key)); return b"\x00\x00" * 24000
@@ -41,14 +41,14 @@ def test_class_voice_through_openrouter(monkeypatch):
     monkeypatch.setattr(main, "CLASS_KEY", ""); monkeypatch.setattr(main, "CLASS_OR_KEY", "sk-or-test")
     main._GEM_CACHE.clear(); main._CLASS["until"] = 0
     c = TestClient(main.app)
-    c.get("/api/tts", params={"t": "مرحبا يا شباب", "v": "gemini"})
-    assert calls and calls[-1] == ("g", "free-key")           # no class: the free key
-    assert c.post("/api/class-mode", json={"pin": "4321", "on": True}).json()["on"]
-    main._GEM_CACHE.clear()
-    r = c.get("/api/tts", params={"t": "هلّق الحصة شغّالة", "v": "gemini"})
-    assert r.status_code == 200 and calls[-1] == ("or", "sk-or-test")   # class: the OpenRouter credit
+    assert c.post("/api/class-mode/try", json={"pin": "0000"}).status_code == 403 and not calls
+    r = c.post("/api/class-mode/try", json={"pin": "4321"})
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and calls[-1] == ("or", "sk-or-test")
     assert main.gkey() == "free-key"                          # the written answers stay on the free key
-    main._CLASS["until"] = 0
+    main._CLASS["until"] = 0; main._GEM_CACHE.clear()
+    import asyncio
+    asyncio.run(main._gemini_voice("بلا حصة"))
+    assert calls[-1] == ("g", "free-key")                     # no class: the free key
 
 
 def test_pin_with_arabic_digits_and_spaces():

@@ -1208,6 +1208,13 @@ async def class_mode(payload: ClassReq):
     return await class_status()
 
 
+@app.post("/api/class-mode/try")
+async def class_try(payload: ClassReq):
+    """The teacher's «🔊 جرّب صوت نبيل» on /class: one short sentence in the class voice (PIN required, class must be on)."""
+    await class_mode(ClassReq(pin=payload.pin, on=True, minutes=max(5, int((_CLASS["until"] - __import__("time").time()) // 60) or 60)))
+    return await _gemini_voice("أهلا وسهلا يا شباب، أنا الأستاذ نبيل، ويلّا نبلّش الحصة.")
+
+
 @app.get("/api/class-mode")
 async def class_status():
     import time as _t
