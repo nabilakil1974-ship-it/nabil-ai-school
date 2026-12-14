@@ -168,6 +168,11 @@ function fillPick() {
 async function loadLibrary() {
   try { LIB = (await api('/api/library')).lessons || []; } catch (e) { status.textContent = 'ما قدرت إفتح المكتبة: ' + e.message; return; }
   fillPick();
+  // a lesson link (…/board?lesson=G12-CHE-LS-008): the lesson is ready, the student only presses «ابدأ الدرس»
+  const want = new URLSearchParams(location.search).get('lesson');
+  const it0 = want && LIB.find(x => x.id === want);
+  if (it0) { $('grade').value = it0.grade; fillPick(); $('subject').value = it0.subject; fillPick(); $('lesson').value = it0.id;
+    status.textContent = '📘 ' + it0.ar + ' — كبوس «ابدأ الدرس» والأستاذ نبيل بيشرحلك ياه على اللوح.'; return; }
   try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved) { const it = LIB.find(x => x.id === saved.id); if (it) { $('grade').value = it.grade; fillPick(); $('subject').value = it.subject; fillPick(); $('lesson').value = it.id; $('blang').value = saved.lang || 'en'; status.textContent = 'آخر درس: ' + it.ar + ' — كبوس «ابدأ الدرس» لتكمّل من وين وقفت.'; } } } catch (e) {}
 }
 $('grade').onchange = $('subject').onchange = fillPick;
