@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>صوت الدروس — الأستاذ نبيل</title>
+<style>
+:root{--bg:#0d1a2e;--card:#14253d;--line:#2a4365;--ink:#eef3fa;--mute:#a9b8cc;--ok:#3fb950;--no:#f85149;--blue:#1f6feb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,Tahoma,sans-serif;padding:14px;max-width:760px;margin:auto}
+h1{font-size:21px;margin:4px 0 10px}.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+label{display:block;color:var(--mute);font-size:14px;margin:8px 0 4px}select,input{width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:#0b1726;color:var(--ink);font-size:16px}
+button{border:0;border-radius:12px;padding:12px 16px;font:700 16px system-ui;background:var(--blue);color:#fff;cursor:pointer;min-height:46px}
+button:disabled{opacity:.5}.row{display:flex;gap:8px;flex-wrap:wrap}.msg{color:var(--mute);margin-top:8px}
+.st{border-top:1px solid var(--line);padding:10px 0}.st p{margin:0 0 6px}.st .b{display:flex;gap:6px;flex-wrap:wrap}
+.st button{padding:8px 12px;min-height:40px;font-size:15px}.g{background:#8957e5}.r{background:#238636}.wait{color:var(--mute);font-size:14px}
+.bar{height:10px;background:#0b1726;border-radius:6px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--ok);width:0}
+</style>
+</head>
+<body>
+<h1>🔊 صوت الدروس — Gemini يقرأ الدرس مرة وحدة ومنحفظو</h1>
+<form class="box" id="tf"><label for="tok">رمز الإدارة</label><input id="tok" type="password" autocomplete="current-password"><div style="margin-top:8px"><button>دخول</button></div></form>
+<div id="app" hidden>
+ <div class="box">
+  <div class="row">
+   <div style="flex:1"><label for="grade">الصف</label><select id="grade"><option value="9">التاسع</option><option value="12">الثالث ثانوي</option></select></div>
+   <div style="flex:1"><label for="blang">لغة اللوح</label><select id="blang"><option value="en">English</option><option value="fr">Français</option></select></div>
+  </div>
+  <label for="lesson">درس الرياضيات</label><select id="lesson"></select>
+  <div class="row" style="margin-top:10px"><button id="make">🎙 ولّد صوت الدرس بـ Gemini (مجاني)</button></div>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="msg" id="msg" aria-live="polite"></div>
+ </div>
+ <div class="box"><b>قارن خطوة بخطوة</b><div class="msg">🟣 Gemini المحفوظ · 🟢 رامي (المجاني الحالي)</div><div id="steps"></div></div>
+</div>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+let tok = ''; try { tok = sessionStorage.getItem('nabil.admin') || ''; } catch (e) {}
+const H = () => ({'X-Nabil-Admin': tok});
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const player = new Audio(); let timer = null;
+async function play(url) {
+  try { const r = await fetch(url, {headers: H()}); if (!r.ok) { $('msg').textContent = 'ما في صوت محفوظ لهالخطوة بعد.'; return; }
+    const b = await r.blob(); player.src = URL.createObjectURL(b); await player.play(); } catch (e) { $('msg').textContent = 'ما قدرت شغّل الصوت.'; }
+}
+async function lessons() {
+  const r = await (await fetch('/api/library?grade=' + $('grade').value + '&subject=math')).json();
+  $('lesson').innerHTML = (r.lessons || []).map(x => `<option value="${esc(x.id)}">${esc(x.ar)}${x.track ? ' (' + esc(x.track) + ')' : ''} — ${esc(x.en)}</option>`).join('');
+  status();
+}
+async function status() {
+  clearTimeout(timer);
+  const id = $('lesson').value; if (!id) return;
+  const r = await fetch('/api/admin/lesson-audio/' + encodeURIComponent(id) + '?lang=' + $('blang').value, {headers: H()});
+  if (r.status === 403) { $('app').hidden = true; $('tf').hidden = false; $('msg').textContent = ''; alert('الرمز غلط.'); return; }
+  const s = await r.json();
+  $('bar').style.width = s.total ? (100 * s.done / s.total) + '%' : '0';
+  $('msg').textContent = s.message || (!s.script ? 'هالدرس لسّا ما انحضّر نصّو. كبوس «ولّد» وبيتحضّر أول.' : `${s.done} من ${s.total} خطوة إلها صوت محفوظ.`);
+  $('make').disabled = !!s.running;
+  $('steps').innerHTML = (s.steps || []).map(x => `<div class="st"><p>${esc(x.spoken)}</p><div class="b">
+     ${x.ready ? `<button class="g" data-g="${x.sec}/${x.step}">🟣 Gemini</button>` : '<span class="wait">🟣 لسّا ما تولّد</span>'}
+     <button class="r" data-t="${esc(x.spoken)}">🟢 رامي</button></div></div>`).join('');
+  $('steps').querySelectorAll('[data-g]').forEach(b => b.onclick = () => play('/api/lesson-audio/' + encodeURIComponent(id) + '/' + b.dataset.g + '?lang=' + $('blang').value));
+  $('steps').querySelectorAll('[data-t]').forEach(b => b.onclick = () => play('/api/tts?v=rami&t=' + encodeURIComponent(b.dataset.t)));
+  if (s.running) timer = setTimeout(status, 4000);
+}
+$('make').onclick = async () => {
+  $('make').disabled = true; $('msg').textContent = 'عم حضّر الدرس ونبلّش بالصوت… (أول مرة ممكن تاخد دقيقة)';
+  const r = await fetch('/api/admin/lesson-audio/' + encodeURIComponent($('lesson').value) + '?lang=' + $('blang').value, {method: 'POST', headers: H()});
+  if (!r.ok) { let d = ''; try { d = (await r.json()).detail; } catch (e) {} $('msg').textContent = typeof d === 'string' ? d : 'صار خطأ.'; $('make').disabled = false; return; }
+  setTimeout(status, 1500);
+};
+$('grade').onchange = lessons; $('lesson').onchange = status; $('blang').onchange = status;
+function start() { $('tf').hidden = true; $('app').hidden = false; lessons(); }
+$('tf').onsubmit = e => { e.preventDefault(); tok = $('tok').value.trim(); try { sessionStorage.setItem('nabil.admin', tok); } catch (e2) {} start(); };
+if (tok) start();
+})();
+</script>
+</body>
+</html>

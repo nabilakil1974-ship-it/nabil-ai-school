@@ -8,6 +8,7 @@ psycopg[binary]>=3.2,<4
 rdkit
 matplotlib
 edge-tts
+lameenc
 opencv-python-headless
 pymupdf
 qrcode[pil]

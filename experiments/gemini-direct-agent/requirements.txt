@@ -7,6 +7,7 @@ silma-tts
 rdkit
 matplotlib
 edge-tts
+lameenc
 opencv-python-headless
 pymupdf
 qrcode[pil]

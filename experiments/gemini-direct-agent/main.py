@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 from typing import AsyncIterator, List
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, BackgroundTasks
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -30,6 +30,7 @@ app.include_router(local_voice_router)
 
 import nabil_tools
 import ai_course
+import lesson_audio
 import accounts
 import auth_routes
 from starlette.concurrency import run_in_threadpool
@@ -129,7 +130,7 @@ SAMPLE_AR = ("يا أبطال، اليوم رح نتعرّف على المجمو
 
 @app.get("/api/tts")
 async def tts_route(t: str, v: str = "rami", request: Request = None):
-    await _student(request)
+    await _student_or_admin(request)
     try:
         audio = await tts.synth(t, v)
     except Exception as exc:
@@ -601,6 +602,14 @@ def image_quota() -> "images.ImageQuota":
     return _images
 
 
+async def _student_or_admin(request: Request):
+    """The admin's comparison page may listen too (admin header), without a student account."""
+    if request is not None and request.headers.get("x-nabil-admin"):
+        auth_routes.require_admin(request)
+        return {"student_id": "admin", "daily_quota": None, "must_change_password": False, "username": "admin"}
+    return await _student(request)
+
+
 async def _student(request: Request):
     if not REQUIRE_LOGIN:
         return {"student_id": "dev", "daily_quota": None, "must_change_password": False, "username": "dev"}
@@ -681,6 +690,59 @@ async def teach_start(payload: TeachStart, request: Request = None):
     if REQUIRE_LOGIN:
         await run_in_threadpool(auth_routes.store().settle, rid, 0, 0, 0, False, "lesson script (platform cost)")
     return {"ok": True, "cached": script.get("cached", False), "script": script}
+
+
+# ---------- lessons read once by Gemini's voice and kept (lesson_audio.py) ----------
+_laudio = None
+
+
+def laudio() -> "lesson_audio.LessonAudio":
+    global _laudio
+    if _laudio is None or _laudio.store is not auth_routes.store():
+        _laudio = lesson_audio.LessonAudio(auth_routes.store(), lambda text: lesson_audio.gemini_pcm(API_KEY, text))
+    return _laudio
+
+
+@app.get("/api/lesson-audio/{lesson_id}/{sec}/{step}")
+async def lesson_audio_get(lesson_id: str, sec: int, step: int, lang: str = "en", request: Request = None):
+    await _student_or_admin(request)
+    script = await run_in_threadpool(teacher().cached, lesson_id, lang)
+    mp3 = await run_in_threadpool(laudio().get, script or {}, lesson_id, lang, sec, step) if script else None
+    if not mp3:
+        raise HTTPException(status_code=404, detail="no saved audio")
+    return _Resp(content=mp3, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=604800"})
+
+
+@app.get("/api/admin/lesson-audio/{lesson_id}")
+async def lesson_audio_status(lesson_id: str, lang: str = "en", request: Request = None):
+    auth_routes.require_admin(request)
+    script = await run_in_threadpool(teacher().cached, lesson_id, lang)
+    if not script:
+        return {"ok": True, "script": False, "total": 0, "done": 0, "running": False, "message": "", "steps": []}
+    return {"ok": True, "script": True, "title": script.get("title"), **laudio().status(script, lesson_id, lang)}
+
+
+@app.post("/api/admin/lesson-audio/{lesson_id}")
+async def lesson_audio_make(lesson_id: str, background: BackgroundTasks, lang: str = "en", request: Request = None):
+    auth_routes.require_admin(request)
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+    # free first: on a paid Gemini key the voice would cost money, so it needs the admin's explicit switch
+    if accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LESSON_AUDIO_PAID", "") != "1":
+        raise HTTPException(status_code=403, detail="مفتاح Gemini مدفوع: توليد الصوت متوقف إلا بموافقة صريحة (NABIL_LESSON_AUDIO_PAID=1).")
+    if not library.lesson(lesson_id):
+        raise HTTPException(status_code=404, detail="الدرس مش بالمكتبة.")
+    try:
+        script = await teacher().script(lesson_id, lang)          # the lesson's board script (made once if new)
+    except (teach.ScriptError, accounts.QuotaError) as exc:
+        raise HTTPException(status_code=503, detail="ما قدرت حضّر نص الدرس: " + str(getattr(exc, "message", exc))[:160])
+    background.add_task(laudio().generate, script, lesson_id, lang)
+    return {"ok": True, "started": True}
+
+
+@app.get("/voice-lessons")
+async def voice_lessons_page():
+    return FileResponse(ROOT / "static" / "voice-lessons.html")
 
 
 def _script_or_404(payload) -> dict:
