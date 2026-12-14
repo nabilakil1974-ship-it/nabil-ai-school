@@ -15,11 +15,12 @@ def test_class_mode():
     assert c.post("/api/class-mode", json={"pin": "0000", "on": True}).status_code == 403
     assert main.gkey() == "free-key"
     d = c.post("/api/class-mode", json={"pin": "4321", "on": True, "minutes": 60}).json()
-    assert d["on"] and d["minutes_left"] == 60 and main.gkey() == "class-key"
+    assert d["on"] and d["minutes_left"] == 60 and len(d["ct"]) == 32 and main.gkey() == "free-key"   # answers stay free
+    assert "ct" not in c.get("/api/class-mode").json()                  # the device token is never shown to others
     main._CLASS["until"] = 1                      # the hour is over → back to the free key by itself
     assert main.gkey() == "free-key" and c.get("/api/class-mode").json()["on"] is False
     c.post("/api/class-mode", json={"pin": "4321", "on": True}); c.post("/api/class-mode", json={"pin": "4321", "on": False})
-    assert main.gkey() == "free-key"
+    assert main.gkey() == "free-key" and main._CLASS["token"] == ""
     assert c.get("/class").status_code == 200 and "وضع الحصة" in c.get("/class").text
 
 
@@ -63,8 +64,33 @@ def test_class_answer_cap(monkeypatch):
     c.post("/api/class-mode", json={"pin": "4321", "on": True})
     assert main.class_on()
     main._CLASS["used"] = 2
-    assert not main.class_on() and main.gkey() == "free-key"       # the allowance is used up → free again
+    assert not main.class_on()                                       # the allowance is used up → free again
     d = c.get("/api/class-mode").json(); assert d["on"] is False
     c.post("/api/class-mode", json={"pin": "4321", "on": True})       # a new class: a fresh allowance
     assert main.class_on() and main._CLASS["used"] == 0
     c.post("/api/class-mode", json={"pin": "4321", "on": False})
+
+
+def test_only_the_teachers_device_gets_the_paid_voice(monkeypatch):
+    import asyncio, lesson_audio
+    calls = []
+    async def fake_or(key, text):
+        calls.append("paid"); return b"\x00\x00" * 2400
+    async def fake_g(key, text):
+        calls.append("free"); return b"\x00\x00" * 2400
+    monkeypatch.setattr(lesson_audio, "openrouter_pcm", fake_or); monkeypatch.setattr(lesson_audio, "gemini_pcm", fake_g)
+    monkeypatch.setattr(main, "CLASS_OR_KEY", "sk-or-test")
+    async def ok(request):
+        return None
+    monkeypatch.setattr(main, "_student_or_admin", ok)
+    c = TestClient(main.app)
+    ct = c.post("/api/class-mode", json={"pin": "4321", "on": True}).json()["ct"]
+    main._GEM_CACHE.clear()
+    c.get("/api/tts", params={"t": "طالب بلا بطاقة", "v": "gemini"})
+    c.get("/api/tts", params={"t": "طالب ببطاقة غلط", "v": "gemini", "ct": "0" * 32})
+    c.get("/api/tts", params={"t": "جهاز الأستاذ", "v": "gemini", "ct": ct})
+    assert calls == ["free", "free", "paid"], calls
+    c.post("/api/class-mode", json={"pin": "4321", "on": False})
+    main._GEM_CACHE.clear()
+    c.get("/api/tts", params={"t": "بعد الحصة", "v": "gemini", "ct": ct})
+    assert calls[-1] == "free"

@@ -26,7 +26,7 @@ API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 CLASS_KEY = os.getenv("GEMINI_CLASS_KEY", "").strip()           # a paid Google key (optional)
 CLASS_OR_KEY = os.getenv("OPENROUTER_CLASS_KEY", "").strip()    # or an OpenRouter key: the class voice is paid from its credit
 CLASS_PIN = os.getenv("NABIL_CLASS_PIN", "").strip()
-_CLASS = {"until": 0.0, "used": 0}
+_CLASS = {"until": 0.0, "used": 0, "token": ""}   # token: only the teacher's own device (which got it) speaks on the paid voice
 CLASS_MAX_ANSWERS = int(os.getenv("NABIL_CLASS_MAX_ANSWERS", "80"))   # a class pays for at most this many spoken answers
 
 
@@ -36,8 +36,8 @@ def class_on() -> bool:
 
 
 def gkey() -> str:
-    """The key to use right now: the class key during an active class, otherwise the free key."""
-    return CLASS_KEY if (class_on() and CLASS_KEY) else API_KEY
+    """Written answers always use the free key; only the teacher's own device gets the paid class voice (see _gemini_voice)."""
+    return API_KEY
 logger = logging.getLogger("nabil.gemini")
 
 app = FastAPI(title="NABIL Gemini Direct Voice")
@@ -152,7 +152,8 @@ SAMPLE_AR = ("يا أبطال، اليوم رح نتعرّف على المجمو
 async def tts_route(t: str, v: str = "rami", request: Request = None):
     await _student_or_admin(request)
     if v == "gemini":
-        return await _gemini_voice(t)
+        ct = (request.query_params.get("ct", "") if request else "")
+        return await _gemini_voice(t, paid=bool(ct) and class_on() and hmac.compare_digest(ct, _CLASS["token"] or "-"))
     try:
         audio = await tts.synth(t, v)
     except Exception as exc:
@@ -165,12 +166,12 @@ _GEM_CACHE: dict = {}
 _GEM_OFF = {"day": ""}
 
 
-async def _gemini_voice(t: str):
+async def _gemini_voice(t: str, paid: bool = False):
     """A whole answer of the live Nabil read by Gemini's voice — free daily share only. When Google's free limit is used up
     (or the key is a paid one without the admin's switch) it answers 503 and the page reads it with Rami."""
     today = accounts.now().date().isoformat()
     paid_blocked = accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LIVE_GEMINI_VOICE_PAID", "") != "1"
-    if class_on():
+    if paid:
         paid_blocked = False
     elif _GEM_OFF["day"] == today:
         raise HTTPException(status_code=503, detail="gemini voice off")
@@ -182,13 +183,13 @@ async def _gemini_voice(t: str):
     key = lesson_audio.text_hash(text)
     if key not in _GEM_CACHE:
         try:
-            if class_on() and CLASS_OR_KEY:
+            if paid and CLASS_OR_KEY:
                 _CLASS["used"] += 1
                 pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(CLASS_OR_KEY, text), timeout=35)
             else:
-                pcm = await asyncio.wait_for(lesson_audio.gemini_pcm(gkey(), text), timeout=25)
+                pcm = await asyncio.wait_for(lesson_audio.gemini_pcm(CLASS_KEY if (paid and CLASS_KEY) else API_KEY, text), timeout=25)
         except Exception as exc:
-            if lesson_audio._is_limit(exc) == "day" and not class_on():
+            if lesson_audio._is_limit(exc) == "day" and not paid:
                 _GEM_OFF["day"] = today
             logger.warning("Gemini live voice unavailable (%s)", type(exc).__name__)
             raise HTTPException(status_code=503, detail="gemini voice unavailable")
@@ -1208,15 +1209,21 @@ async def class_mode(payload: ClassReq):
         raise HTTPException(status_code=403, detail="الرمز غلط.")
     if payload.on and not class_on():
         _CLASS["used"] = 0                                            # a new class starts with a fresh allowance
+        _CLASS["token"] = uuid.uuid4().hex
+    if not payload.on:
+        _CLASS["token"] = ""
     _CLASS["until"] = _t.time() + max(5, min(120, payload.minutes)) * 60 if payload.on else 0.0
-    return await class_status()
+    st = await class_status()
+    if payload.on:
+        st["ct"] = _CLASS["token"]                                    # handed only to the device that typed the PIN
+    return st
 
 
 @app.post("/api/class-mode/try")
 async def class_try(payload: ClassReq):
     """The teacher's «🔊 جرّب صوت نبيل» on /class: one short sentence in the class voice (PIN required, class must be on)."""
     await class_mode(ClassReq(pin=payload.pin, on=True, minutes=max(5, int((_CLASS["until"] - __import__("time").time()) // 60) or 60)))
-    return await _gemini_voice("أهلا وسهلا يا شباب، أنا الأستاذ نبيل، ويلّا نبلّش الحصة.")
+    return await _gemini_voice("أهلا وسهلا يا شباب، أنا الأستاذ نبيل، ويلّا نبلّش الحصة.", paid=True)
 
 
 @app.get("/api/class-mode")
