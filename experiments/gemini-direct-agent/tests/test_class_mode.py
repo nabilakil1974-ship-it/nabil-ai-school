@@ -94,3 +94,14 @@ def test_only_the_teachers_device_gets_the_paid_voice(monkeypatch):
     main._GEM_CACHE.clear()
     c.get("/api/tts", params={"t": "بعد الحصة", "v": "gemini", "ct": ct})
     assert calls[-1] == "free"
+
+
+def test_class_device_by_header():
+    c = TestClient(main.app)
+    ct = c.post("/api/class-mode", json={"pin": "4321", "on": True}).json()["ct"]
+    class R:
+        def __init__(self, h): self.headers = h; self.query_params = {}
+    assert main.class_device(R({"x-nabil-class": ct}))
+    assert not main.class_device(R({"x-nabil-class": "f" * 32})) and not main.class_device(R({}))
+    c.post("/api/class-mode", json={"pin": "4321", "on": False})
+    assert not main.class_device(R({"x-nabil-class": ct}))

@@ -35,6 +35,14 @@ def class_on() -> bool:
     return bool(CLASS_KEY or CLASS_OR_KEY) and _CLASS["until"] > _t.time() and _CLASS["used"] < CLASS_MAX_ANSWERS
 
 
+def class_device(request) -> bool:
+    """The teacher's own device during his class: it sent the class token it got with the PIN."""
+    if request is None or not class_on():
+        return False
+    ct = request.headers.get("x-nabil-class", "") or request.query_params.get("ct", "")
+    return bool(ct) and hmac.compare_digest(ct, _CLASS["token"] or "-")
+
+
 def gkey() -> str:
     """Written answers always use the free key; only the teacher's own device gets the paid class voice (see _gemini_voice)."""
     return API_KEY
@@ -152,8 +160,7 @@ SAMPLE_AR = ("يا أبطال، اليوم رح نتعرّف على المجمو
 async def tts_route(t: str, v: str = "rami", request: Request = None):
     await _student_or_admin(request)
     if v == "gemini":
-        ct = (request.query_params.get("ct", "") if request else "")
-        return await _gemini_voice(t, paid=bool(ct) and class_on() and hmac.compare_digest(ct, _CLASS["token"] or "-"))
+        return await _gemini_voice(t, paid=class_device(request))
     try:
         audio = await tts.synth(t, v)
     except Exception as exc:
@@ -553,7 +560,7 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     request_id = payload.request_id or uuid.uuid4().hex
     quota = None
-    if REQUIRE_LOGIN:
+    if REQUIRE_LOGIN and not class_device(request):      # the teacher in his class is never stopped by the guest quota
         student = await run_in_threadpool(auth_routes.current_student_or_guest, request)
         if not student:
             raise HTTPException(status_code=401, detail={"kind": "login", "message": "سجّل دخولك أولاً."})
