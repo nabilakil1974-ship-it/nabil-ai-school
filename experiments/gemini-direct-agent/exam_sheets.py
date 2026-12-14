@@ -40,8 +40,14 @@ def qr_svg(data: str, x: int, y: int, size: int) -> str:
     return f'<rect x="{x}" y="{y}" width="{size}" height="{size}" fill="#fff"/><g fill="#000">{rects}</g>'
 
 
-def layout(exam: Dict[str, Any]) -> Dict[str, Any]:
-    """Where every bubble and answer box is, page by page (the same for every student of this exam)."""
+LINE_DY = 62                               # ruled lines of the free sheet
+
+
+def layout(exam: Dict[str, Any], kind: str = "boxes", pages_n: int = 2) -> Dict[str, Any]:
+    """Where every bubble and answer box is, page by page (the same for every student of this exam).
+    kind "lined": ONE answer sheet for everybody, like the official exams — front: name, class, the number grid, the
+    A/B/C/D bubbles, then ruled lines; back (and more pages if asked): ruled lines. The student writes «تمرين 1»,
+    «تمرين 2»… above each answer; each page's ruled area is one region read as a whole."""
     mcq = [q for q in exam["questions"] if q["type"] == "mcq"]
     written = [q for q in exam["questions"] if q["type"] != "mcq"]
     cols = 1 if len(mcq) <= 12 else 2
@@ -54,6 +60,13 @@ def layout(exam: Dict[str, Any]) -> Dict[str, Any]:
         bubbles.append({"qid": q["id"], "label": q["label"], "y": y, "x": [x0 + 70 + k * MCQ_DX for k in range(len(q["options"]))]})
     id_grid = [[{"x": ID_X0 - c * ID_DX, "y": ID_Y0 + d * ID_DY, "digit": d} for d in range(10)] for c in range(3)]  # c=0 units (right)
     top1 = max(ID_Y0 + 10 * ID_DY, (MCQ_Y0 + per_col * MCQ_DY) if mcq else 0) + 40
+    if kind == "lined":
+        pages = []
+        for n in range(1, max(2, min(4, pages_n)) + 1):
+            y0 = top1 + 30 if n == 1 else 300
+            pages.append({"page": n, "boxes": [{"qid": f"__free{n}", "label": "", "marks": 0, "x": BOX_X0, "y": y0,
+                                                "w": BOX_X1 - BOX_X0, "h": BOX_BOTTOM - y0, "free": True}]})
+        return {"w": W, "h": H, "mcq": bubbles, "id_grid": id_grid, "pages": pages, "kind": "lined"}
     pages: List[Dict[str, Any]] = [{"page": 1, "boxes": []}]
     y, page = top1, pages[0]
     for q in written:
@@ -98,10 +111,21 @@ def page_svg(exam: Dict[str, Any], lay: Dict[str, Any], student: Optional[Dict[s
                 out.append(f'<circle cx="{x}" cy="{b["y"] + 10}" r="{R}" fill="none" stroke="#000" stroke-width="2"/>'
                            f'<text x="{x}" y="{b["y"] + 17}" {t} font-size="17" text-anchor="middle" fill="#666">{OPTS[k]}</text>')
     for bx in lay["pages"][page_no - 1]["boxes"]:
+        if bx.get("free"):                                  # ruled lines (light grey: the reader ignores them as ink)
+            out.append(f'<text x="{bx["x"] + bx["w"]}" y="{bx["y"] - 12}" {t} font-size="21" font-weight="700" text-anchor="end" direction="rtl">'
+                       + ("حلّ التمارين — اكتب «تمرين 1»، «تمرين 2»… فوق كل حل" if page_no == 1 else f"تابع الحل — صفحة {page_no}") + '</text>')
+            out.append(f'<rect x="{bx["x"]}" y="{bx["y"]}" width="{bx["w"]}" height="{bx["h"]}" fill="none" stroke="#999" stroke-width="2"/>')
+            yy = bx["y"] + LINE_DY
+            while yy < bx["y"] + bx["h"] - 10:
+                out.append(f'<line x1="{bx["x"] + 10}" y1="{yy}" x2="{bx["x"] + bx["w"] - 10}" y2="{yy}" stroke="#cfcfcf" stroke-width="2"/>')
+                yy += LINE_DY
+            continue
         out.append(f'<text x="{bx["x"] + bx["w"]}" y="{bx["y"] - 10}" {t} font-size="22" font-weight="700" text-anchor="end" direction="rtl">'
                    f'{_esc(bx["label"])} ({_g(bx["marks"])} علامات)</text>')
         out.append(f'<rect x="{bx["x"]}" y="{bx["y"]}" width="{bx["w"]}" height="{bx["h"]}" fill="none" stroke="#000" stroke-width="2"/>')
-    out.append(f'<text x="{W / 2}" y="{H - 70}" {t} font-size="16" text-anchor="middle" fill="#666" direction="rtl">لا تكتب خارج المربعات ولا على المربعات السوداء أو الرمز.</text>')
+    foot = ("اطبعها وجه وقفا. لا تكتب على المربعات السوداء أو الرمز." if lay.get("kind") == "lined"
+            else "لا تكتب خارج المربعات ولا على المربعات السوداء أو الرمز.")
+    out.append(f'<text x="{W / 2}" y="{H - 70}" {t} font-size="16" text-anchor="middle" fill="#666" direction="rtl">{foot}</text>')
     out.append("</svg>")
     return "".join(out)
 

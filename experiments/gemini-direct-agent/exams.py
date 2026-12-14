@@ -139,7 +139,8 @@ class Exams:
             raise accounts.QuotaError(503, "budget", "وصلنا لحدّ الاستعمال الشهري للمنصة.")
 
     async def make(self, grade: int, subject: str, lessons: List[Dict[str, Any]], sources: List[str], duration: int,
-                   difficulty: str, total: float = 20, language: str = "ar", klass: str = "", owner: str = "") -> Dict[str, Any]:
+                   difficulty: str, total: float = 20, language: str = "ar", klass: str = "", owner: str = "",
+                   sheet: str = "lined", sheet_pages: int = 2) -> Dict[str, Any]:
         self._guard()
         lang = {"ar": "Arabic", "en": "English", "fr": "French"}.get(language, "Arabic")
         prompt = (f"Grade {grade}, subject {subject}. Duration {duration} minutes. Difficulty: {difficulty}. Total marks: {total}. "
@@ -159,13 +160,13 @@ class Exams:
             raise ExamError("ما قدرت حضّر المسابقة هلّق: " + str(last)[:160])
         self._charge(tin, tout)
         meta = {"grade": grade, "subject": subject, "lessons": [l.get("ar") or l.get("en") for l in lessons], "lesson_ids": [l.get("id") for l in lessons],
-                "duration": duration, "difficulty": difficulty, "total": total, "language": language, "klass": klass, "owner": owner}
+                "duration": duration, "difficulty": difficulty, "total": total, "language": language, "klass": klass, "owner": owner, "sheet": sheet}
         now = accounts.now()
         with self.store.engine.begin() as c:
             eid = c.execute(insert(exams_t).values(title="…", meta=json.dumps(meta, ensure_ascii=False), exam="{}", layout="{}", students="[]", created_at=now)).inserted_primary_key[0]
             exam["id"] = str(eid)
             exam["title"] = f"مسابقة رقم {eid} — الصف {grade} — {subject}" + (f" — {exam['title']}" if exam["title"] else "")
-            lay = S.layout(exam)
+            lay = S.layout(exam, sheet, sheet_pages)
             c.execute(update(exams_t).where(exams_t.c.id == eid).values(title=exam["title"][:200], exam=json.dumps(exam, ensure_ascii=False), layout=json.dumps(lay)))
         return self.get(eid)
 
@@ -240,6 +241,7 @@ class Exams:
                 raise ExamError("ما قدرت إفتح الملف. ابعت PDF أو صورة.")
             sheets: Dict[str, Dict[str, Any]] = {}
             problems = []
+            last_front = None
             for i, g in enumerate(pages, 1):
                 self._progress(bid, progress=f"عم إقرا الصفحة {i} من {len(pages)}…")
                 flat = O.straighten(g)
@@ -257,8 +259,12 @@ class Exams:
                 read = O.read_page(flat, lay, page_no)
                 key = qr["student"]
                 if key == "blank":
-                    num = read.get("number") if page_no == 1 else None
-                    key = by_num[num]["key"] if num in by_num else (f"n{num}" if num is not None else f"unknown{i}")
+                    if page_no == 1:
+                        num = read.get("number")
+                        key = by_num[num]["key"] if num in by_num else (f"n{num}" if num is not None else f"unknown{i}")
+                        last_front = key
+                    else:                                       # the back of a sheet comes right after its front (duplex scan)
+                        key = last_front or f"unknown{i}"
                 sh = sheets.setdefault(key, {"pages": {}, "read": {"mcq": {}, "boxes": {}}})
                 sh["pages"][page_no] = flat
                 if page_no == 1:
@@ -293,6 +299,8 @@ class Exams:
 
     async def _mark_written(self, exam: Dict[str, Any], boxes: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         """Handwritten answers: Gemini reads each box against the marking scheme; empty boxes get 0 with no AI call."""
+        if any(k.startswith("__free") for k in boxes):
+            return await self._mark_free(exam, boxes)
         out, todo = {}, []
         for q in exam["questions"]:
             if q["type"] == "mcq":
@@ -330,6 +338,44 @@ class Exams:
                 out[q["id"]] = {"mark": None, "review": True, "note": (a or {}).get("note") or "بحاجة لمراجعة الأستاذ"}
                 continue
             out[q["id"]] = {"mark": max(0.0, min(float(q["marks"]), q4(a["mark"]))), "review": False, "note": str(a.get("note") or "")[:160]}
+        return out
+
+    async def _mark_free(self, exam: Dict[str, Any], boxes: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+        """The free sheet: all its written pages read at once; Gemini finds each exercise by the student's own headings
+        («تمرين 1»…) and marks it against the scheme. Not found or unreadable -> for the teacher to check, never guessed."""
+        qs = [q for q in exam["questions"] if q["type"] != "mcq"]
+        pages = [boxes[k] for k in sorted(boxes) if k.startswith("__free") and not boxes[k]["empty"]]
+        if not pages:
+            return {q["id"]: {"mark": 0.0, "review": False, "note": "فارغ", "out_of": q["marks"]} for q in qs}
+        self._guard()
+        parts: List[Any] = ["THE EXERCISES OF THE EXAM:"]
+        for q in qs:
+            parts.append(f"\n=== {q['id']} — {q['label']} ({q['marks']} marks)\nQUESTION: {q['stem']}\n" +
+                         "".join(f"{p['label']}) {p['text']}\n" for p in q.get("parts") or []) +
+                         f"MODEL ANSWER: {q.get('answer', '')}\nMARKING SCHEME (أسس التصحيح): " + json.dumps(q["scheme"], ensure_ascii=False))
+        parts.append("\nTHE STUDENT'S HANDWRITTEN ANSWER SHEET, page after page (front, back…):")
+        for b in pages:
+            parts.append(("image/jpeg", O.jpg(b["crop"], 82)))
+        system = ("You mark a Lebanese school exam like a fair, careful teacher, following each marking scheme point by point. The student "
+                  "wrote all the exercises on free ruled pages, usually with a heading such as «تمرين 1» / «Exercise 2» above each answer. Find "
+                  "the answer to each exercise in the images (by its heading or its content), read the handwriting, and give marks in quarters "
+                  "(0.25) from 0 to that exercise's marks. If an exercise is not answered anywhere, give 0 with note «ما لقيت الحل». If you "
+                  "cannot read it with confidence, or cannot tell which exercise a part belongs to, set readable=false and do not guess. "
+                  'Output ONLY JSON: {"answers": [{"id": str, "readable": bool, "mark": number|null, "note": "very short reason in Arabic"}]}')
+        try:
+            text, tin, tout = await self.vision(system, parts)
+            self._charge(tin, tout)
+            got = {a.get("id"): a for a in (_json(text).get("answers") or []) if isinstance(a, dict)}
+        except Exception:
+            got = {}
+        out = {}
+        for q in qs:
+            a = got.get(q["id"])
+            if not a or not a.get("readable", True) or a.get("mark") is None:
+                out[q["id"]] = {"mark": None, "review": True, "note": (a or {}).get("note") or "بحاجة لمراجعة الأستاذ", "out_of": q["marks"]}
+            else:
+                out[q["id"]] = {"mark": max(0.0, min(float(q["marks"]), q4(a["mark"]))), "review": False,
+                                "note": str(a.get("note") or "")[:160], "out_of": q["marks"]}
         return out
 
     def set_mark(self, bid: int, key: str, qid: str, mark: float) -> Dict[str, Any]:

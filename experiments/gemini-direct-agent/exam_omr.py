@@ -199,7 +199,16 @@ def red_pen(page: np.ndarray, lay: Dict[str, Any], page_no: int, result: Dict[st
             cv2.rectangle(img, (285, 110), (465, 230), RED, 4, cv2.LINE_AA)
             _text(img, fmt(total[0]), 300, 175, 1.6, 4)
             _text(img, "/ " + fmt(total[1]), 360, 215, 1.0, 3)
+    if lay.get("kind") == "lined" and page_no == 1:
+        # one free sheet: the marks of every exercise listed in red in the margin of page 1 (ASCII: Q1 3.25/4)
+        y = 260
+        for i, (qid, r) in enumerate(result["written"].items(), 1):
+            mark = r.get("mark")
+            _text(img, f"Q{i}: " + ("?" if r.get("review") or mark is None else fmt(mark)) + "/" + fmt(float(r.get("out_of") or 0)), 70, y, 0.9, 3)
+            y += 36
     for bx in lay["pages"][page_no - 1]["boxes"]:
+        if bx.get("free"):
+            continue
         r = result["written"].get(bx["qid"])
         if not r:
             continue

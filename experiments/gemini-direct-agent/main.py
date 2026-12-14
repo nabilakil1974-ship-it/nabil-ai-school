@@ -271,6 +271,8 @@ class ExamRequest(_BM):
     language: str = Field(default="ar", pattern="^(ar|en|fr)$")
     klass: str = Field(default="", max_length=40)
     students: str = Field(default="", max_length=20000)
+    sheet: str = Field(default="lined", pattern="^(lined|boxes)$")    # one ruled sheet for all (front/back) or boxes per exercise
+    sheet_pages: int = Field(default=2, ge=2, le=4)
 
 
 class StudentsRequest(_BM):
@@ -317,7 +319,8 @@ async def exam_make(payload: ExamRequest, request: Request):
     diff = {"easy": "easy", "medium": "medium", "hard": "hard (official-exam level)"}[payload.difficulty]
     subj = SUBJECTS_AR.get(payload.subject, payload.subject)
     try:
-        ex = await exam_store().make(payload.grade, subj, items, sources, payload.duration, diff, 20, payload.language, payload.klass, owner=owner or "")
+        ex = await exam_store().make(payload.grade, subj, items, sources, payload.duration, diff, 20, payload.language, payload.klass, owner=owner or "",
+                                     sheet=payload.sheet, sheet_pages=payload.sheet_pages)
     except (exams_mod.ExamError, accounts.QuotaError) as exc:
         raise HTTPException(status_code=503, detail=str(getattr(exc, "message", exc)))
     except Exception as exc:                                  # Gemini (and its backup) failed: say why, in Arabic
@@ -393,6 +396,8 @@ async def exam_answer_sheets(eid: int, k: str = "", blanks: int = 0):
     _link_ok(eid, k)
     ex = await run_in_threadpool(exam_store().get, eid)
     exam = {**ex["exam"], "id": str(ex["id"]), "title": ex["title"]}
+    if ex["layout"].get("kind") == "lined":                 # one sheet for everybody: print it (front/back) and copy it
+        return exam_sheets.sheets_html(exam, ex["layout"], [], max(1, min(blanks, 40)))
     return exam_sheets.sheets_html(exam, ex["layout"], ex["students"], max(0, min(blanks, 40)) or (0 if ex["students"] else 1))
 
 
