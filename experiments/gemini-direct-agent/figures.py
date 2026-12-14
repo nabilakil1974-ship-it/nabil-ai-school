@@ -4,7 +4,9 @@ kinds:
   molecule  {smiles, name?}                       RDKit: impossible structures are refused; formula computed
   reaction  {reactants:[smiles], products:[smiles], coefficients?:[ints]}   refused unless atoms balance
   plot      {expr, xmin, xmax, xlabel?, ylabel?, title?, marks?:[{x, label}]}   values computed from the expression
-  geometry  {points:{A:[x,y]}, segments:[[A,B]], circles:[{c:A, r}], right_angles:[[A,B,C]], labels?}
+  geometry  {points:{A:[x,y]}, segments:[[A,B]], circles:[{c:A, r}], right_angles:[[A,B,C]], labels?,
+             parallel:[[[A,B],[C,D]]] (checked, marked with arrows), angles:[{at:B, from:A, to:C, label:"65°"|"x"}] (a degree
+             value is checked against the coordinates within 1°)}
             right angles claimed are checked numerically
   lesson_fig {svg, vb}                            a figure of the platform lesson itself (already in the library)
   illustration {prompt}                           paid image model: locked unless NABIL_IMAGE_API=on (see images.py)
@@ -237,6 +239,25 @@ def geometry(spec: Dict[str, Any]) -> Dict[str, Any]:
         if abs(cosang) > 0.01:
             raise FigureError(f"الزاوية {a}{b}{c} مش قائمة بالإحداثيات المعطاة.")
         checks.append(f"angle {a}{b}{c} = 90° checked")
+    for pr in (spec.get("parallel") or [])[:6]:
+        (a, b), (c, d) = pr[0], pr[1]
+        if not all(x in pts for x in (a, b, c, d)):
+            raise FigureError("متوازيان على نقطة غير موجودة.")
+        u = (pts[b][0] - pts[a][0], pts[b][1] - pts[a][1]); v = (pts[d][0] - pts[c][0], pts[d][1] - pts[c][1])
+        if abs(u[0] * v[1] - u[1] * v[0]) > 0.01 * math.hypot(*u) * math.hypot(*v):
+            raise FigureError(f"({a}{b}) و ({c}{d}) مش متوازيين بالإحداثيات المعطاة.")
+        checks.append(f"({a}{b}) ∥ ({c}{d}) checked")
+    for an in (spec.get("angles") or [])[:10]:
+        a, b, c = an.get("from"), an.get("at"), an.get("to")
+        if not all(x in pts for x in (a, b, c)):
+            raise FigureError("زاوية على نقطة غير موجودة.")
+        m = re.match(r"^\s*(\d+(?:\.\d+)?)\s*°?\s*$", str(an.get("label") or ""))
+        if m:
+            u = (pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]); v = (pts[c][0] - pts[b][0], pts[c][1] - pts[b][1])
+            real = math.degrees(math.acos(max(-1, min(1, (u[0] * v[0] + u[1] * v[1]) / ((math.hypot(*u) * math.hypot(*v)) or 1)))))
+            if abs(real - float(m.group(1))) > 1.0:
+                raise FigureError(f"الزاوية {a}{b}{c} مكتوب {m.group(1)}° بس بالرسمة {real:.0f}°.")
+            checks.append(f"angle {a}{b}{c} = {m.group(1)}° checked")
     xs = [p[0] for p in pts.values()] + [pts[c["c"]][0] + s * float(c["r"]) for c in spec.get("circles") or [] if c.get("c") in pts for s in (-1, 1)]
     ys = [p[1] for p in pts.values()] + [pts[c["c"]][1] + s * float(c["r"]) for c in spec.get("circles") or [] if c.get("c") in pts for s in (-1, 1)]
     minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
@@ -262,6 +283,22 @@ def geometry(spec: Dict[str, Any]) -> Dict[str, Any]:
         p3 = (pts[b][0] + vx / lv * q, pts[b][1] + vy / lv * q)
         p2 = (p1[0] + vx / lv * q, p1[1] + vy / lv * q)
         parts.append(f'<path d="M{X(p1[0]):.1f} {Y(p1[1]):.1f} L{X(p2[0]):.1f} {Y(p2[1]):.1f} L{X(p3[0]):.1f} {Y(p3[1]):.1f}" fill="none" stroke="#e53935" stroke-width="2"/>')
+    for pr in (spec.get("parallel") or [])[:6]:                  # the usual arrow marks on parallel lines
+        for (a, b) in pr[:2]:
+            mx, my = (X(pts[a][0]) + X(pts[b][0])) / 2, (Y(pts[a][1]) + Y(pts[b][1])) / 2
+            dx, dy = X(pts[b][0]) - X(pts[a][0]), Y(pts[b][1]) - Y(pts[a][1]); l = math.hypot(dx, dy) or 1
+            ux, uy, nx, ny = dx / l, dy / l, -dy / l, dx / l
+            parts.append(f'<path d="M{mx - 8 * ux + 6 * nx:.1f} {my - 8 * uy + 6 * ny:.1f} L{mx:.1f} {my:.1f} L{mx - 8 * ux - 6 * nx:.1f} {my - 8 * uy - 6 * ny:.1f}" fill="none" stroke="#0b3d5c" stroke-width="2.2"/>')
+    for an in (spec.get("angles") or [])[:10]:                  # an arc at the vertex with its measure (or its letter)
+        a, b, c = an["from"], an["at"], an["to"]
+        bx, by = X(pts[b][0]), Y(pts[b][1])
+        t1 = math.atan2(Y(pts[a][1]) - by, X(pts[a][0]) - bx); t2 = math.atan2(Y(pts[c][1]) - by, X(pts[c][0]) - bx)
+        d = (t2 - t1 + math.pi) % (2 * math.pi) - math.pi
+        r = 26
+        x1, y1 = bx + r * math.cos(t1), by + r * math.sin(t1); x2, y2 = bx + r * math.cos(t1 + d), by + r * math.sin(t1 + d)
+        parts.append(f'<path d="M{x1:.1f} {y1:.1f} A{r} {r} 0 0 {1 if d > 0 else 0} {x2:.1f} {y2:.1f}" fill="none" stroke="#e53935" stroke-width="2"/>')
+        tm = t1 + d / 2
+        parts.append(f'<text x="{bx + 46 * math.cos(tm):.1f}" y="{by + 46 * math.sin(tm) + 6:.1f}" font-size="16" fill="#e53935" text-anchor="middle" font-family="sans-serif">{_esc(str(an.get("label") or "")[:10])}</text>')
     for name, (x, y) in pts.items():
         parts.append(f'<circle cx="{X(x):.1f}" cy="{Y(y):.1f}" r="3.5" fill="#e53935"/>')
         parts.append(f'<text x="{X(x) + 8:.1f}" y="{Y(y) - 8:.1f}" font-size="18" fill="#0b3d5c" font-family="sans-serif">{_esc(name)}</text>')

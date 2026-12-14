@@ -327,7 +327,13 @@ async def exam_make(payload: ExamRequest, request: Request):
         t = str(exc)
         logger.error("exam make failed: %s %s", type(exc).__name__, t[:300])
         if "429" in t or "RESOURCE_EXHAUSTED" in t or "quota" in t.lower():
-            msg = "نبيل خلّص حصّته المجانية هلّق. جرّب بعد شوي (أو بكرا الصبح)."
+            if "perday" in t.lower().replace("_", "").replace(" ", "") or "per day" in t.lower():
+                import time as _t
+                left = max(0, _next_reset(_t.time()) - _t.time())
+                msg = (f"نبيل خلّص حصّته المجانية لليوم. بترجع الساعة 10 الصبح بتوقيت بيروت "
+                       f"(بعد حوالي {int(left // 3600)} ساعة و{int(left % 3600 // 60)} دقيقة). مع الاشتراك المدفوع ما في هالانتظار.")
+            else:
+                msg = "نبيل عم يشتغل كتير هالدقيقة. جرّب بعد دقيقة."
         elif "503" in t or "UNAVAILABLE" in t or "overloaded" in t.lower() or "timeout" in t.lower():
             msg = "نبيل عم يحضّر لغيرك هلّق. جرّب بعد دقيقة."
         else:

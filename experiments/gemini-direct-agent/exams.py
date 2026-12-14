@@ -61,23 +61,66 @@ def q4(x: Any) -> float:
 
 # ---------------- making the exam ----------------
 EXAM_SYSTEM = """You are الأستاذ نبيل عقيل, an experienced Lebanese teacher writing a school exam (مسابقة) in the style of the
-Lebanese official exams (CRDP). Use ONLY the content of the lessons given. Output ONLY JSON:
+Lebanese official exams (CRDP). Output ONLY JSON:
 {"title": str, "instructions": [str],
  "questions": [
-   {"id": "q1", "label": "1", "type": "mcq", "stem": str, "options": [str, str, str, str], "key": "A"|"B"|"C"|"D", "marks": number},
+   {"id": "q1", "label": "1", "type": "mcq", "stem": str, "options": [str, str, str, str], "key": "A"|"B"|"C"|"D", "marks": number,
+    "figure": FIG|null},
    ...,
-   {"id": "w1", "label": "تمرين 1", "type": "written", "stem": str,
-    "parts": [{"label": "a", "text": str}],               # optional sub-questions
+   {"id": "w1", "label": "Exercise 1" or "تمرين 1", "type": "written", "stem": str,
+    "figure": FIG|null,                                   # the figure the exercise is about (drawn and checked by code)
+    "parts": [{"label": "a", "text": str}],               # sub-questions
     "answer": str,                                        # the full model answer, step by step
     "scheme": [{"point": str, "marks": number}]}           # أسس التصحيح: what earns each mark, marks in quarters, sum = the exercise marks
  ]}
-Rules: the multiple-choice section comes first (one correct option, plausible distractors), then the written exercises
-like the official exams (given data, what is asked, sub-questions a, b, c...). Every mark is a multiple of 0.25. The total
-of all marks is exactly the requested total. Formulas in LaTeX inside \\( \\). The exam's language is the requested one.
-Fit the duration (a student must finish in time) and the difficulty."""
+FIG = {"kind":"geometry","points":{"A":[x,y],...},"segments":[["A","B"]],"circles":[{"c":"O","r":num}],
+        "right_angles":[["A","B","C"]],"parallel":[[["A","B"],["C","D"]]],"angles":[{"at":"B","from":"A","to":"C","label":"65°" or "x"}],
+        "labels":[{"x":num,"y":num,"text":str}]}   # parallel lines + transversal, triangles, circles; coordinates must make every
+                                                   # given angle measure and every parallel pair true (they are checked)
+    | {"kind":"plot","expr":"python-like expression in x","xmin":num,"xmax":num,"xlabel":str,"ylabel":str,"title":str,"marks":[{"x":num,"label":str}]}
+    | {"kind":"molecule","smiles":str,"name":str}
+    | {"kind":"reaction","reactants":[smiles],"products":[smiles],"coefficients":[int,...]}
+RULES:
+- CONTENT: ONLY what the given lessons teach, at THIS grade's level of the Lebanese curriculum: no notion, notation or method
+  the lesson does not contain (e.g. no absolute-value notation |x| if the lesson does not teach it).
+- LEVEL: like the official exams, not a quiz. Multiple choice tests understanding and the usual mistakes (distractors are
+  the results of typical errors), never a one-step recall. The written exercises are problems in several linked steps
+  (given data, then a, b, c… each using the previous result), with at least one question that asks to justify or prove.
+  "medium" = a good official-exam paper; "hard" = the hardest official-exam questions; "easy" = still several steps.
+- FIGURES: whenever the subject has them, the exam has them — geometry (parallel lines cut by a transversal with the angles to
+  find, triangles, circles…), graphs of functions, physics set-ups that can be drawn as geometry, molecules and reactions in
+  chemistry. Name the points with capital letters and use exactly the same names in the text. Ask questions ABOUT the figure.
+- Options are written WITHOUT their letter (no "A)" inside the option text).
+- LANGUAGE: the whole exam is in the requested language (labels "Exercise 1", the scheme points, the model answers too).
+- Every mark is a multiple of 0.25; the total of all marks is exactly the requested total. Formulas in LaTeX inside \\( \\).
+- Fit the duration: a good student must finish in time.
+- MODEL PAPER: when one is given, it is a paper written on the pattern of the Lebanese official sessions. Follow its LAYOUT and
+  its way of MARKING: a short context, then linked numbered parts (1, 2a, 2b…) that build on each other, a "show that…"/"deduce"
+  part that lets a student who missed the previous step go on, marks per part in quarters that match the work, and a scheme
+  that lists each step of the solution with its mark. NEVER copy its content or its level: the content is ONLY the given
+  lessons, at the given grade (a grade-7 exam stays grade 7 even if the model is a grade-9 paper).
+- SCHEME: one line per gradable step (method, then result; justification separately), never one line for a whole exercise;
+  the model answer is complete and neat, as a teacher would give it to the class after the exam."""
 
 
-def validate(raw: Dict[str, Any], total: float) -> Dict[str, Any]:
+def _figure(spec: Any, strict: bool = False) -> Optional[Dict[str, Any]]:
+    """A figure of the exam, drawn and checked by code (the same engine as the lessons). A wrong one is never printed: while
+    there are attempts left it is sent back to be fixed (strict), at the last attempt it is dropped."""
+    if not isinstance(spec, dict) or not spec.get("kind"):
+        return None
+    try:
+        import figures
+        r = figures.render(spec)
+    except Exception as exc:
+        r = {"ok": False, "message": str(exc)}
+    if r.get("ok"):
+        return {"svg": r["svg"], "kind": r.get("kind"), "caption": r.get("caption", "")}
+    if strict:
+        raise ExamError("figure is wrong: " + str(r.get("message") or r.get("error") or "")[:160])
+    return None
+
+
+def validate(raw: Dict[str, Any], total: float, strict: bool = False) -> Dict[str, Any]:
     qs = raw.get("questions") if isinstance(raw, dict) else None
     if not isinstance(qs, list) or not qs:
         raise ExamError("no questions")
@@ -89,11 +132,12 @@ def validate(raw: Dict[str, Any], total: float) -> Dict[str, Any]:
             raise ExamError("a question without marks")
         if t == "mcq":
             nm += 1
-            opts = [str(o).strip() for o in (q.get("options") or [])][:4]
+            opts = [re.sub(r"^\s*\(?[A-Da-d][).:\-]\s*", "", str(o)).strip() for o in (q.get("options") or [])][:4]
             key = str(q.get("key") or "").strip().upper()[:1]
             if len(opts) != 4 or key not in "ABCD" or not key:
                 raise ExamError("bad multiple-choice question")
-            item = {"id": f"q{nm}", "label": str(nm), "type": "mcq", "stem": str(q.get("stem") or "").strip(), "options": opts, "key": key, "marks": marks}
+            item = {"id": f"q{nm}", "label": str(nm), "type": "mcq", "stem": re.sub(r"^\s*\(?\d+\s*[).:\-]\s*", "", str(q.get("stem") or "")).strip(),
+                    "options": opts, "key": key, "marks": marks, "fig": _figure(q.get("figure"), strict)}
         else:
             nw += 1
             scheme = [{"point": str(p.get("point") or "").strip(), "marks": q4(p.get("marks") or 0)} for p in (q.get("scheme") or []) if p]
@@ -103,8 +147,8 @@ def validate(raw: Dict[str, Any], total: float) -> Dict[str, Any]:
             if abs(sum(p["marks"] for p in scheme) - marks) > 1e-6:      # the scheme must add up to the exercise
                 marks = q4(sum(p["marks"] for p in scheme))
             item = {"id": f"w{nw}", "label": str(q.get("label") or f"تمرين {nw}"), "type": "written", "stem": str(q.get("stem") or "").strip(),
-                    "parts": [{"label": str(p.get("label") or ""), "text": str(p.get("text") or "")} for p in (q.get("parts") or []) if isinstance(p, dict)],
-                    "answer": str(q.get("answer") or ""), "scheme": scheme, "marks": marks}
+                    "parts": [{"label": str(p.get("label") or "").strip().rstrip(").-:"), "text": str(p.get("text") or "")} for p in (q.get("parts") or []) if isinstance(p, dict)],
+                    "answer": str(q.get("answer") or ""), "scheme": scheme, "marks": marks, "fig": _figure(q.get("figure"), strict)}
         out.append(item)
     out.sort(key=lambda q: q["type"] != "mcq")                          # multiple choice first, like the official exams
     got = sum(q["marks"] for q in out)
@@ -145,13 +189,20 @@ class Exams:
         lang = {"ar": "Arabic", "en": "English", "fr": "French"}.get(language, "Arabic")
         prompt = (f"Grade {grade}, subject {subject}. Duration {duration} minutes. Difficulty: {difficulty}. Total marks: {total}. "
                   f"Exam language: {lang}.\nLessons:\n" + "\n\n".join(f"### {l.get('en') or l.get('ar')} ({l.get('ar')})\n{(src or '')[:6000]}" for l, src in zip(lessons, sources)))
+        try:
+            import exam_models
+            model = exam_models.pick(subject, grade, language, seed=accounts.now())
+            if model:
+                prompt += "\n\n" + exam_models.as_prompt(model)
+        except Exception:
+            model = None
         last: Exception = ExamError("no attempt")
         tin = tout = 0
         for attempt in range(3):
             text, a, b = await self.generate(EXAM_SYSTEM, prompt if not attempt else prompt + "\n\nYour previous answer was not valid: " + str(last)[:200] + ". Fix it.")
             tin, tout = tin + a, tout + b
             try:
-                exam = validate(_json(text), float(total))
+                exam = validate(_json(text), float(total), strict=attempt < 2)
                 break
             except (ValueError, KeyError, TypeError) as exc:
                 last = exc
@@ -160,7 +211,8 @@ class Exams:
             raise ExamError("ما قدرت حضّر المسابقة هلّق: " + str(last)[:160])
         self._charge(tin, tout)
         meta = {"grade": grade, "subject": subject, "lessons": [l.get("ar") or l.get("en") for l in lessons], "lesson_ids": [l.get("id") for l in lessons],
-                "duration": duration, "difficulty": difficulty, "total": total, "language": language, "klass": klass, "owner": owner, "sheet": sheet}
+                "duration": duration, "difficulty": difficulty, "total": total, "language": language, "klass": klass, "owner": owner, "sheet": sheet,
+                "model": (model or {}).get("id")}
         now = accounts.now()
         with self.store.engine.begin() as c:
             eid = c.execute(insert(exams_t).values(title="…", meta=json.dumps(meta, ensure_ascii=False), exam="{}", layout="{}", students="[]", created_at=now)).inserted_primary_key[0]

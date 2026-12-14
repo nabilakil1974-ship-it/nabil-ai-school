@@ -61,9 +61,19 @@ def layout(exam: Dict[str, Any], kind: str = "boxes", pages_n: int = 2) -> Dict[
     id_grid = [[{"x": ID_X0 - c * ID_DX, "y": ID_Y0 + d * ID_DY, "digit": d} for d in range(10)] for c in range(3)]  # c=0 units (right)
     top1 = max(ID_Y0 + 10 * ID_DY, (MCQ_Y0 + per_col * MCQ_DY) if mcq else 0) + 40
     if kind == "lined":
+        # compact top, more lines for the answers: the number as 3 short rows (hundreds / tens / units, 0-9 across),
+        # the A/B/C/D bubbles in two columns beside it
+        id_grid = [[{"x": 150 + d * 46, "y": 330 + (2 - c) * 44, "digit": d} for d in range(10)] for c in range(3)]
+        rows = (len(mcq) + 1) // 2 if mcq else 0
+        bubbles = []
+        for i, q in enumerate(mcq):
+            c, r = i // rows, i % rows
+            x0 = 740 + c * 235
+            bubbles.append({"qid": q["id"], "label": q["label"], "y": 330 + r * 44, "x": [x0 + 50 + k * 46 for k in range(len(q["options"]))]})
+        top1 = max(330 + 3 * 44, 330 + rows * 44) + 20
         pages = []
         for n in range(1, max(2, min(4, pages_n)) + 1):
-            y0 = top1 + 30 if n == 1 else 300
+            y0 = top1 + 40 if n == 1 else 300
             pages.append({"page": n, "boxes": [{"qid": f"__free{n}", "label": "", "marks": 0, "x": BOX_X0, "y": y0,
                                                 "w": BOX_X1 - BOX_X0, "h": BOX_BOTTOM - y0, "free": True}]})
         return {"w": W, "h": H, "mcq": bubbles, "id_grid": id_grid, "pages": pages, "kind": "lined"}
@@ -95,7 +105,22 @@ def page_svg(exam: Dict[str, Any], lay: Dict[str, Any], student: Optional[Dict[s
         out.append(f'<text x="{W - 100}" y="286" {t} font-size="28" text-anchor="end" direction="rtl">الصف: {_esc(student.get("klass", ""))} — الرقم: {_esc(student.get("number", ""))}</text>')
     else:
         out.append(f'<text x="{W - 100}" y="240" {t} font-size="28" text-anchor="end" direction="rtl">الاسم: ................................  الصف: ..........</text>')
-    if page_no == 1:
+    if page_no == 1 and lay.get("kind") == "lined":
+        out.append(f'<text x="640" y="306" {t} font-size="20" text-anchor="end" direction="rtl">رقمك: علّم خانة بكل سطر</text>')
+        for c, name in enumerate(["آحاد", "عشرات", "مئات"]):
+            row = lay["id_grid"][c]
+            out.append(f'<text x="{row[-1]["x"] + 34}" y="{row[0]["y"] + 17}" {t} font-size="16" text-anchor="start">{name}</text>')
+            for cell in row:
+                out.append(f'<circle cx="{cell["x"]}" cy="{cell["y"] + 10}" r="{R}" fill="none" stroke="#000" stroke-width="2"/>'
+                           f'<text x="{cell["x"]}" y="{cell["y"] + 17}" {t} font-size="16" text-anchor="middle" fill="#666">{cell["digit"]}</text>')
+        if lay["mcq"]:
+            out.append(f'<text x="{W - 90}" y="306" {t} font-size="20" text-anchor="end" direction="rtl">القسم الأول: دائرة وحدة بقلم رصاص</text>')
+        for b in lay["mcq"]:
+            out.append(f'<text x="{b["x"][0] - 32}" y="{b["y"] + 17}" {t} font-size="20" font-weight="700" text-anchor="end">{_esc(b["label"])}</text>')
+            for k, x in enumerate(b["x"]):
+                out.append(f'<circle cx="{x}" cy="{b["y"] + 10}" r="{R}" fill="none" stroke="#000" stroke-width="2"/>'
+                           f'<text x="{x}" y="{b["y"] + 17}" {t} font-size="16" text-anchor="middle" fill="#666">{OPTS[k]}</text>')
+    elif page_no == 1:
         # the number grid (always printed; on a personal sheet the QR already says who the student is)
         out.append(f'<text x="{ID_X0 - ID_DX}" y="{ID_Y0 - 40}" {t} font-size="22" text-anchor="middle" direction="rtl">رقمك: علّم خانة بكل عمود</text>')
         for c, name in enumerate(["آحاد", "عشرات", "مئات"]):

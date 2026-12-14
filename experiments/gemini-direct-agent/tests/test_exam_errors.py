@@ -18,8 +18,10 @@ def _try(exc, monkeypatch):
 
 
 def test_quota_message(monkeypatch):
-    code, d = _try(RuntimeError("429 RESOURCE_EXHAUSTED quota"), monkeypatch)
-    assert code == 503 and "حصّته المجانية" in d and "Gemini" not in d, d
+    code, d = _try(RuntimeError("429 RESOURCE_EXHAUSTED quota GenerateRequestsPerDayPerProjectPerModel-FreeTier"), monkeypatch)
+    assert code == 503 and "حصّته المجانية" in d and "10 الصبح" in d and "Gemini" not in d, d
+    code, d = _try(RuntimeError("429 RESOURCE_EXHAUSTED quota GenerateRequestsPerMinutePerProjectPerModel"), monkeypatch)
+    assert code == 503 and "دقيقة" in d and "Gemini" not in d, d
 
 
 def test_busy_message(monkeypatch):
