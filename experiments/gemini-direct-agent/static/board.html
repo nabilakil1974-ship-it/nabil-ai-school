@@ -195,7 +195,7 @@ async function showStep(my) {
   let wrap = board.querySelector(`[data-at="${at}"]`);
   if (wrap) {                                         // back to a step already on the board: point at it and say it again
     wrap.classList.add('now'); wrap.scrollIntoView({block: 'nearest'});
-    sayBox.textContent = st.say || ''; return await speak(st.say, my);
+    sayBox.textContent = st.say || ''; return await sayStep(st, my);
   }
   wrap = document.createElement('div'); wrap.className = 'now'; wrap.dataset.at = at;
   board.appendChild(wrap);
@@ -205,6 +205,17 @@ async function showStep(my) {
     if (!await wait(it.k === 'fig' ? 900 : 450, my)) return false;
   }
   sayBox.textContent = st.say || '';
+  return await sayStep(st, my);
+}
+// A lesson step read once by Gemini's voice and kept on the server plays as it is; otherwise Rami reads it as before.
+let LA = {hit: 0, miss: 0};
+async function sayStep(st, my) {
+  if (st._g && $('voice').value !== 'device' && !(LA.miss >= 3 && !LA.hit)) {
+    const blob = await fetch('/api/lesson-audio/' + encodeURIComponent(S.lesson_id) + '/' + pos.sec + '/' + st._o + '?lang=' + encodeURIComponent(S.board_lang))
+      .then(r => r.ok ? r.blob() : null).catch(() => null);
+    if (blob && blob.size > 500) { LA.hit++; if (await playBlob(blob, my)) return my === run; }
+    else LA.miss++;
+  }
   return await speak(st.say, my);
 }
 async function play() {
@@ -266,7 +277,7 @@ $('start').onclick = async () => {
   hush(); controls(false); board.innerHTML = ''; status.textContent = 'عم حضّر الدرس بأسلوبي… (أوّل مرة بياخد شوي، بعدها بيكون جاهز لكل الطلاب)';
   try {
     const r = await api('/api/teach/start', {lesson_id: id, board_lang: lang, request_id: rid()});
-    S = r.script; let n = 0; S.sections.forEach(sec => sec.steps.forEach((st, i) => { st._o = i; st._id = n++; }));
+    S = r.script; let n = 0; S.sections.forEach(sec => sec.steps.forEach((st, i) => { st._o = i; st._id = n++; st._g = 1; })); LA = {hit: 0, miss: 0};
     status.textContent = (S.lesson_title && S.lesson_title.ar || '') + (S.from_library ? '' : ' — المكتبة فيها عنوان الدرس فقط، فشرحتو حسب المنهج.');
     let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
     pos = saved && saved.id === id && saved.lang === lang && saved.sec < S.sections.length ? {sec: saved.sec, step: 0, cur: 0} : {sec: 0, step: 0, cur: 0};
