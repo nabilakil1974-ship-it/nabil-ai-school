@@ -202,7 +202,7 @@ def _generate_narration_wav(plan: dict[str, Any]) -> bytes:
         spoken = " ".join(x for x in spoken_parts if x).strip()
         if spoken:
             spoken_scenes.append(spoken)
-    transcript = "\\n\\n".join(spoken_scenes)
+    transcript = ". ".join(spoken_scenes)
     if not transcript:
         raise ValueError("LESSON_HAS_NO_NARRATION")
     content = [{
