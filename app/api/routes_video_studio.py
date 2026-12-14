@@ -188,8 +188,8 @@ def _generate_narration_wav(plan: dict[str, Any]) -> bytes:
         raise ValueError("LESSON_NEEDS_AT_LEAST_TWO_TEACHING_BEATS")
     scenes[0]["narration"] = " ".join(x for x in (plan.get("opening", ""), scenes[0].get("narration", "")) if x).strip()
     scenes[-1]["narration"] = " ".join(x for x in (scenes[-1].get("narration", ""), plan.get("closing", "")) if x).strip()
-    content = []
     is_arabic = str(plan.get("language", "")).lower().startswith("ar")
+    spoken_scenes = []
     for scene in scenes:
         board_action = (scene.get("board") or {}).get("action", "")
         example = (scene.get("board") or {}).get("example", "")
@@ -201,15 +201,18 @@ def _generate_narration_wav(plan: dict[str, Any]) -> bytes:
         ]
         spoken = " ".join(x for x in spoken_parts if x).strip()
         if spoken:
-            content.append({
-                "type": "text", "text": spoken,
-                "annotations": [{
-                    "type": "speech_metadata",
-                    "style": "A warm, clear, natural classroom teacher. Explain patiently and expressively, with a Lebanese Arabic accent when the text is Arabic. Speak at a measured teaching pace and pronounce scientific terms and formulas clearly."
-                }]
-            })
-    if not content:
+            spoken_scenes.append(spoken)
+    transcript = "\\n\\n".join(spoken_scenes)
+    if not transcript:
         raise ValueError("LESSON_HAS_NO_NARRATION")
+    content = [{
+        "type": "text",
+        "text": transcript,
+        "annotations": [{
+            "type": "speech_metadata",
+            "style": "A warm, clear, natural classroom teacher. Explain patiently and expressively, with a Lebanese Arabic accent when the text is Arabic. Speak at a measured teaching pace and pronounce scientific terms and formulas clearly."
+        }]
+    }]
     model = os.getenv("NABIL_TTS_MODEL", "gemini-3.8-flash-tts").strip()
     voice = os.getenv("NABIL_TTS_VOICE", "Sulafat").strip()
     body = {
