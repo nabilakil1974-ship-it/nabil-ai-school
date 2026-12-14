@@ -1,3 +1,4 @@
+# Re-run extraction when this workflow is revised or the source recording changes.
 name: NABIL source audio to WAV
 
 on:
