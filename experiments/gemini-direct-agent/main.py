@@ -795,6 +795,24 @@ async def lesson_audio_make(lesson_id: str, background: BackgroundTasks, lang: s
     return {"ok": True, "started": True}
 
 
+@app.post("/api/admin/lesson-audio-all")
+async def lesson_audio_all(background: BackgroundTasks, grades: str = "9,12", subject: str = "math", lang: str = "en", request: Request = None):
+    """Every lesson of these grades (default: grade 9 and grade 12 maths), one after the other, within the free limit."""
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+    if accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LESSON_AUDIO_PAID", "") != "1":
+        raise HTTPException(status_code=403, detail="مفتاح Gemini مدفوع: توليد الصوت متوقف إلا بموافقة صريحة (NABIL_LESSON_AUDIO_PAID=1).")
+    items = [x for g in grades.split(",") if g.strip().isdigit() for x in library.lessons(int(g), subject)]
+    background.add_task(laudio().generate_many, items, lang, lambda i, l: teacher().script(i, l))
+    return {"ok": True, "lessons": len(items)}
+
+
+@app.get("/api/admin/lesson-audio-all")
+async def lesson_audio_all_status():
+    q = laudio().jobs.get("queue") or {}
+    return {"running": q.get("running", False), "done": q.get("done", 0), "total": q.get("total", 0), "message": q.get("message", "")}
+
+
 @app.get("/voice-lessons")
 async def voice_lessons_page():
     return FileResponse(ROOT / "static" / "voice-lessons.html")

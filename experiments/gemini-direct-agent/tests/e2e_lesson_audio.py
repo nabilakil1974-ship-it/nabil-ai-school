@@ -49,6 +49,8 @@ with sync_playwright() as p:
     pg.screenshot(path="/tmp/voice_lessons.png", full_page=True)
     pg.click("#make"); pg.wait_for_timeout(1500)
     check(len(said) == 3, "pressing again makes nothing twice (no extra use of the free limit)")
+    pg.click("#all"); pg.wait_for_function("document.querySelector('#allmsg').innerText.includes('✅')", timeout=90000)
+    check("53 درس" in pg.inner_text("#allmsg"), "one button makes the voice of every grade 9 and grade 12 maths lesson: " + pg.inner_text("#allmsg"))
     st = pg.context.new_page(); st.on("pageerror", lambda e: errs.append(str(e)))
     st.goto(U + "/board"); st.wait_for_timeout(1200)
     st.select_option("#grade", "9"); st.select_option("#subject", "math"); st.wait_for_timeout(200); st.select_option("#lesson", first)
