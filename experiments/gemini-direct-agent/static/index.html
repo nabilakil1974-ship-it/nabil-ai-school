@@ -1008,6 +1008,7 @@ function startListening(){
   let cur='';for(let i=0;i<e.results.length;i++){if(!e.results[i].isFinal)continue;const t=e.results[i][0].transcript.trim();if(!t)continue;
    if(cur&&t.startsWith(cur))cur=t;else if(!cur.endsWith(t))cur=(cur+' '+t).trim()}
   if(cur)HEARD.text=(HEARD.base+' '+cur).trim();
+  HEARD.interim=interimText.trim();          // iPhone gives only "interim" pieces while listening continuously: they count too
   if(finalText.trim()||interimText.trim()){HEARD.at=Date.now();clearTimeout(idleTimer);clearTimeout(HEARD.timer);HEARD.timer=setTimeout(()=>sendHeard(inst),2500);
    setStatus('عم اسمعك: '+(HEARD.text+' '+interimText).trim());armIdle()}
  };
@@ -1020,6 +1021,7 @@ function startListening(){
   if(mySession!==currentRecognitionSession||currentRecognition!==inst)return;
   recognitionActive=false;currentRecognition=null;
   if(wasAborted||busy||!conversationActive)return;
+  if(HEARD.interim){HEARD.text=(HEARD.text+' '+HEARD.interim).trim();HEARD.interim=''}
   HEARD.base=HEARD.text;
   if(HEARD.text&&Date.now()-HEARD.at>=2500){sendHeard(null);return}
   setStatus('الأستاذ نبيل يستمع إليك مجدداً…');
@@ -1034,9 +1036,9 @@ function startListening(){
   }
  }
 }
-const HEARD={text:'',base:'',at:0,timer:null};
+const HEARD={text:'',base:'',interim:'',at:0,timer:null};
 function sendHeard(inst){
- clearTimeout(HEARD.timer);const t=HEARD.text.trim();HEARD.text='';HEARD.base='';if(!t||busy||!conversationActive)return;
+ clearTimeout(HEARD.timer);const t=(HEARD.text+' '+HEARD.interim).trim();HEARD.text='';HEARD.base='';HEARD.interim='';if(!t||busy||!conversationActive)return;
  const r=currentRecognition||inst;if(r){try{recognitionAbortedMap.set(r,true);r.abort()}catch(_){}}
  if(EMBED&&/^\s*(كم+ل|كم+ل الدرس|تابع|تابع الدرس|خلص|خلاص|بس|يلا كمل|رجاع ع الدرس|ارجع للدرس)\s*[.!؟]*\s*$/.test(t)){backToLesson();return}
  typed.value='';talk(true);beginTurn(t,{fromVoice:true})}

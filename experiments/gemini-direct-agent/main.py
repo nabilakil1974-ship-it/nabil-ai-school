@@ -802,6 +802,8 @@ async def _student_or_admin(request: Request):
     if request is not None and request.headers.get("x-nabil-admin"):
         auth_routes.require_admin(request)
         return {"student_id": "admin", "daily_quota": None, "must_change_password": False, "username": "admin"}
+    if class_device(request):                              # the teacher's device during his class: never stopped by the guest limit
+        return {"student_id": "teacher", "daily_quota": None, "must_change_password": False, "username": "teacher"}
     if request is not None and re.fullmatch(r"[a-f0-9]{32}", request.headers.get("x-nabil-teacher", "")):
         return {"student_id": "teacher", "daily_quota": None, "must_change_password": False, "username": "teacher"}
     return await _student(request)
