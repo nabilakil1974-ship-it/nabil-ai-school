@@ -349,6 +349,14 @@ def reserve(lesson_id: str, lang: str) -> str:
     return jid
 
 
+def cancel_voicing(message: str) -> None:
+    """A job still waiting for its voices gives way (its voices keep being made and saved for later)."""
+    with LOCK:
+        for j in JOBS.values():
+            if j["status"] in ("queued", "voicing"):
+                j.update(status="failed", progress=0, message=message, updated=time.time())
+
+
 def fail(jid: str, message: str) -> None:
     _set(jid, status="failed", progress=0, message=message)
 

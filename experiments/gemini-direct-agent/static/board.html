@@ -70,6 +70,7 @@ header h1{font-size:18px;margin:0;flex:1 1 200px}
  <button id="lost" type="button" disabled>🤔 ما فهمت</button>
  <button id="next" type="button" disabled>⏭ التالي</button>
  <button id="video" type="button" disabled>🎬 إنتاج فيديو للدرس</button>
+ <button id="vtrial" type="button" disabled title="أول 4 خطوات، ما بتنرفع على يوتيوب">🎬 تجربة قصيرة</button>
 </div>
 <div id="watch" hidden style="margin:8px 10px;background:var(--card);border-radius:12px;padding:10px 12px"><b>📺 شاهد فيديو الدرس</b><div id="wbody" style="margin-top:6px"></div></div>
 <div id="vbox" hidden style="margin:8px 10px;background:var(--card);border-radius:12px;padding:10px 12px">
@@ -258,7 +259,7 @@ function finish() {
 // ---------- the student's turn: check question ----------
 function askCheck(sec, chk) {
   const id = 'c' + sec;
-  board.insertAdjacentHTML('beforeend', `<div class="card check" data-sec="${sec}"><b>✍️ دورك:</b> ${esc(chk.question)}<form class="row" id="${id}"><input aria-label="جوابك" autocomplete="off" placeholder="جوابك…"><button class="main" type="submit">صحّح</button><button type="button" class="skip">كمّل</button></form><div class="fb" aria-live="polite"></div></div>`);
+  board.insertAdjacentHTML('beforeend', `<div class="card check" data-sec="${sec}"><b>✍️ دورك:</b> ${esc(chk.question)}<form class="row" id="${id}"><input aria-label="جوابك" autocomplete="off" placeholder="جوابك…"><button class="main" type="submit">صحّح</button><button type="button" class="skip">كمّل</button></form><div class="wait" style="margin-top:6px;color:#ffd866;font-weight:700">🤔 نبيل عم ينطر جوابك — اكتب جوابك وكبوس «صحّح»، أو كبوس «كمّل» ليكمّل الدرس.</div><div class="fb" aria-live="polite"></div></div>`);
   bottom(); sayBox.textContent = chk.question;
   speak(chk.question, run);
   const f = $(id), fb = f.parentElement.querySelector('.fb');
@@ -283,7 +284,7 @@ $('start').onclick = async () => {
   hush(); controls(false); board.innerHTML = ''; status.textContent = 'عم حضّر الدرس بأسلوبي… (أوّل مرة بياخد شوي، بعدها بيكون جاهز لكل الطلاب)';
   try {
     const r = await api('/api/teach/start', {lesson_id: id, board_lang: lang, request_id: rid()});
-    S = r.script; $('video').disabled = false; watchVideo(S.lesson_id); let n = 0; S.sections.forEach(sec => sec.steps.forEach((st, i) => { st._o = i; st._id = n++; st._g = 1; })); LA = {hit: 0, miss: 0};
+    S = r.script; $('video').disabled = false; $('vtrial').disabled = false; watchVideo(S.lesson_id); let n = 0; S.sections.forEach(sec => sec.steps.forEach((st, i) => { st._o = i; st._id = n++; st._g = 1; })); LA = {hit: 0, miss: 0};
     status.textContent = (S.lesson_title && S.lesson_title.ar || '') + (S.from_library ? '' : ' — المكتبة فيها عنوان الدرس فقط، فشرحتو حسب المنهج.');
     let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
     pos = saved && saved.id === id && saved.lang === lang && saved.sec < S.sections.length ? {sec: saved.sec, step: 0, cur: 0} : {sec: 0, step: 0, cur: 0};
@@ -397,12 +398,13 @@ async function ytPoll(job) {
 }
 
 // «إنتاج فيديو للدرس»: this lesson (its board and the Gemini voice saved for each step) becomes one MP4
-$('video').onclick = async () => {
+async function makeVideo(trial) {
   if (!S) return;
-  $('video').disabled = true; $('vbox').hidden = false; $('vout').innerHTML = ''; $('vmsg').textContent = 'عم بلّش الفيديو…';
+  $('video').disabled = true; $('vtrial').disabled = true; $('vbox').hidden = false; $('vout').innerHTML = '';
+  $('vmsg').textContent = trial ? 'تجربة قصيرة: أول 4 خطوات…' : 'عم بلّش الفيديو…';
   let job;
-  try { job = (await api('/api/lesson-video', {lesson_id: S.lesson_id, board_lang: S.board_lang})).job; }
-  catch (e) { $('vmsg').textContent = e.message; $('video').disabled = false; return; }
+  try { job = (await api('/api/lesson-video', {lesson_id: S.lesson_id, board_lang: S.board_lang, trial_steps: trial ? 4 : 0})).job; }
+  catch (e) { $('vmsg').textContent = e.message; $('video').disabled = false; $('vtrial').disabled = false; return; }
   const poll = async () => {
     let j; try { j = await api('/api/lesson-video/' + job); } catch (e) { $('vmsg').textContent = e.message; $('video').disabled = false; return; }
     $('vmsg').textContent = (j.message || '…') + (j.progress ? ` (${Math.round(j.progress)}%)` : '');
@@ -412,13 +414,15 @@ $('video').onclick = async () => {
       $('vmsg').textContent = `✅ الفيديو جاهز — ${m} دقيقة، بصوت Gemini.`;
       $('vout').innerHTML = `<video src="${u}" controls playsinline style="width:100%;border-radius:10px;background:#000"></video>
         <div class="row" style="margin-top:8px"><a class="main" href="${u}?download=1" download style="display:inline-block;padding:10px 14px;border-radius:10px;background:#1f6feb;color:#fff;text-decoration:none">⬇ نزّل MP4</a></div>`;
-      $('video').disabled = false; ytPoll(job); return;
+      $('video').disabled = false; $('vtrial').disabled = false; if (!j.trial) ytPoll(job); else $('vout').insertAdjacentHTML('beforeend', '<div style="margin-top:6px;color:var(--mute)">تجربة قصيرة: ما انرفعت على يوتيوب.</div>'); return;
     }
-    if (j.status === 'failed') { $('video').disabled = false; return; }
+    if (j.status === 'failed') { $('video').disabled = false; $('vtrial').disabled = false; return; }
     setTimeout(poll, 3000);
   };
   poll();
-};
+}
+$('video').onclick = () => makeVideo(false);
+$('vtrial').onclick = () => makeVideo(true);
 
 if (synth) synth.onvoiceschanged = () => {};
 loadLibrary();

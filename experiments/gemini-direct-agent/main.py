@@ -863,19 +863,42 @@ async def lesson_audio_all_status():
 class VideoRequest(BaseModel):
     lesson_id: str = Field(min_length=3, max_length=80)
     board_lang: str = Field(default="en", pattern="^(en|fr|ar)$")
+    trial_steps: int = Field(default=0, ge=0, le=12)        # a short trial: only the first steps, not published
 
 
-async def _video_job(jid: str, script: dict, lesson_id: str, lang: str) -> None:
+def _first_steps(script: dict, n: int) -> dict:
+    """The lesson cut after its first n steps (same section/step numbers, so the saved voices match)."""
+    out, left = {**script, "sections": []}, n
+    for sec in script.get("sections") or []:
+        if left <= 0:
+            break
+        steps = (sec.get("steps") or [])[:left]
+        left -= len(steps)
+        out["sections"].append({**sec, "steps": steps})
+    return out
+
+
+async def _video_job(jid: str, script: dict, lesson_id: str, lang: str, publish: bool = True) -> None:
     la = laudio()
     try:
         st = la.status(script, lesson_id, lang)
         if st["done"] < st["total"]:                     # steps not voiced yet: voice them once (the same saved lesson audio)
-            lesson_video._set(jid, status="voicing", progress=1, message="عم ولّد صوت Gemini للخطوات يلّي ما إلها صوت محفوظ…")
+            lesson_video._set(jid, status="voicing", progress=1,
+                              message=f"عم ولّد صوت Gemini للخطوات يلّي ما إلها صوت محفوظ… ({st['done']} من {st['total']})")
             if not API_KEY:
                 return lesson_video.fail(jid, "GEMINI_API_KEY غير مضبوط على الخدمة.")
-            r = await la.generate(script, lesson_id, lang)
+            while True:
+                r = await la.generate(script, lesson_id, lang)
+                st = la.status(script, lesson_id, lang)
+                if r != "busy" or st["done"] >= st["total"]:
+                    break
+                # the whole lesson is being voiced already (another video): wait for the steps this one needs
+                lesson_video._set(jid, message=f"عم ولّد صوت Gemini للخطوات… ({st['done']} من {st['total']})")
+                await asyncio.sleep(4)
             if r == "limit":
-                return lesson_video.fail(jid, "خلص حدّ Google المجاني لصوت اليوم. الصوت يلّي انعمل محفوظ؛ جرّب الفيديو بكرا.")
+                return lesson_video.fail(jid, "خلص حدّ Google المجاني لصوت Gemini اليوم (بيتجدّد كل يوم حوالي الساعة 10 الصبح). الصوت يلّي انعمل محفوظ؛ كبوس الفيديو بكرا وبيكمّل من مطرح ما وقف.")
+        if (lesson_video.get(jid) or {}).get("status") == "failed":
+            return
         audio = []
         for s in lesson_video.plan(script):
             mp3 = await run_in_threadpool(la.get, script, lesson_id, lang, s["sec"], s["step"])
@@ -884,7 +907,7 @@ async def _video_job(jid: str, script: dict, lesson_id: str, lang: str) -> None:
             audio.append(mp3 or b"")
         lesson_video.launch(jid, script, audio)
         item = library.lesson(lesson_id)
-        if item:
+        if item and publish:
             asyncio.get_running_loop().create_task(_publish_after(jid, item, script, lang))
     except Exception as exc:
         lesson_video.fail(jid, "ما قدرت إعمل الفيديو: " + type(exc).__name__)
@@ -896,11 +919,16 @@ async def lesson_video_make(payload: VideoRequest, request: Request = None):
     script = await run_in_threadpool(teacher().cached, payload.lesson_id, payload.board_lang)
     if not script:
         raise HTTPException(status_code=404, detail="افتح الدرس على اللوح أولاً، بعدين اعمل الفيديو.")
+    trial = payload.trial_steps > 0
+    if trial:
+        script = _first_steps(script, payload.trial_steps)
+        lesson_video.cancel_voicing("وقّفت هالفيديو لصالح التجربة القصيرة؛ الصوت يلّي انعمل محفوظ.")
     try:
         jid = lesson_video.reserve(payload.lesson_id, payload.board_lang)
     except lesson_video.VideoError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
-    asyncio.get_running_loop().create_task(_video_job(jid, script, payload.lesson_id, payload.board_lang))
+    lesson_video._set(jid, trial=trial)
+    asyncio.get_running_loop().create_task(_video_job(jid, script, payload.lesson_id, payload.board_lang, publish=not trial))
     return {"ok": True, "job": jid}
 
 
