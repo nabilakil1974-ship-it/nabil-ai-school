@@ -52,10 +52,11 @@ try:
         pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto("http://localhost:5058/assistant.html"); pg.wait_for_timeout(2500)
         pg.fill("#q", "اشرح درس المجموعات الوظيفية"); pg.click("#send")
-        pg.wait_for_selector("#hbt ellipse", timeout=20000); pg.wait_for_timeout(4000)
+        pg.wait_for_selector("#hb ellipse:visible", timeout=20000); pg.wait_for_timeout(4000)
         pg.click("#conv")
         pg.wait_for_selector("#nl-panel iframe", timeout=5000)
         src = pg.get_attribute("#nl-panel iframe", "src")
+        check(pg.locator("#hpin ellipse").count() > 0, "the drawing stays pinned in the lower part of the board")
         check("embed=1&room=nabil-live-" in src, "🗣 opens the new Nabil in the panel with this board's room")
         pg.wait_for_timeout(3000)
         room = src.split("room=")[1]
