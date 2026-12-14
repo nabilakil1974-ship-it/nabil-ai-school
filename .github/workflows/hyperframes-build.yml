@@ -36,7 +36,7 @@ jobs:
           python -m playwright install --with-deps --only-shell chromium
       - name: Compile and test the NABIL renderer
         run: |
-          python -m py_compile app/services/nabil_video_engine.py app/api/routes_video_studio.py
+          python -m py_compile app/main.py app/services/nabil_video_engine.py app/api/routes_video_studio.py
           python -m unittest discover -s tests/video-studio -p "test_*.py" -v
       - name: Verify local render tools
         run: |

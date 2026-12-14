@@ -671,3 +671,13 @@ def nabil_full_math_lab():
     return FileResponse("app/static/nabil_lab_math_full.html",
                         media_type="text/html", headers={"Cache-Control": "no-store"})
 
+
+
+@app.get("/video-studio")
+def nabil_video_studio_home():
+    """First-party NABIL Video Studio editor."""
+    return FileResponse(
+        "app/static/nabil-video-studio.html",
+        media_type="text/html",
+        headers={"Cache-Control": "no-store"},
+    )
