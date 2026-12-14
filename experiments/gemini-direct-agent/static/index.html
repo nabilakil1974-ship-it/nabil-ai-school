@@ -990,7 +990,7 @@ function startListening(){
  clearTimeout(restartTimer);restartTimer=null;
  if(!conversationActive||busy||!SR||currentRecognition||recognitionActive)return;
  const mySession=++currentRecognitionSession;
- const inst=new SR();inst.lang='ar-LB';inst.continuous=false;inst.interimResults=true;
+ const inst=new SR();inst.lang='ar-LB';inst.continuous=true;inst.interimResults=true;
  currentRecognition=inst;recognitionAbortedMap.set(inst,false);
  inst.onstart=()=>{
   if(mySession!==currentRecognitionSession||currentRecognition!==inst)return;
@@ -1003,8 +1003,13 @@ function startListening(){
    if(e.results[i].isFinal)finalText+=e.results[i][0].transcript;
    else interimText+=e.results[i][0].transcript;
   }
-  if(interimText){setStatus('عم اسمعك: '+interimText);armIdle()}
-  if(finalText.trim()){clearTimeout(idleTimer);if(EMBED&&/^\s*(كم+ل|كم+ل الدرس|تابع|تابع الدرس|خلص|خلاص|بس|يلا كمل|رجاع ع الدرس|ارجع للدرس)\s*[.!؟]*\s*$/.test(finalText.trim())){backToLesson();return}typed.value='';talk(true);beginTurn(finalText.trim(),{fromVoice:true})}
+  // the pupil may pause while explaining: what he says is gathered, and sent only after ~2.5 s of silence
+  // all final pieces of this listening, rebuilt each time (phones may repeat earlier pieces), after what was heard before it
+  let cur='';for(let i=0;i<e.results.length;i++){if(!e.results[i].isFinal)continue;const t=e.results[i][0].transcript.trim();if(!t)continue;
+   if(cur&&t.startsWith(cur))cur=t;else if(!cur.endsWith(t))cur=(cur+' '+t).trim()}
+  if(cur)HEARD.text=(HEARD.base+' '+cur).trim();
+  if(finalText.trim()||interimText.trim()){HEARD.at=Date.now();clearTimeout(idleTimer);clearTimeout(HEARD.timer);HEARD.timer=setTimeout(()=>sendHeard(inst),2500);
+   setStatus('عم اسمعك: '+(HEARD.text+' '+interimText).trim());armIdle()}
  };
  inst.onerror=e=>{
   if(mySession!==currentRecognitionSession||currentRecognition!==inst)return;
@@ -1015,6 +1020,8 @@ function startListening(){
   if(mySession!==currentRecognitionSession||currentRecognition!==inst)return;
   recognitionActive=false;currentRecognition=null;
   if(wasAborted||busy||!conversationActive)return;
+  HEARD.base=HEARD.text;
+  if(HEARD.text&&Date.now()-HEARD.at>=2500){sendHeard(null);return}
   setStatus('الأستاذ نبيل يستمع إليك مجدداً…');
   restartTimer=setTimeout(()=>{
    if(mySession===currentRecognitionSession&&conversationActive&&!busy&&!currentRecognition)startListening();
@@ -1027,6 +1034,12 @@ function startListening(){
   }
  }
 }
+const HEARD={text:'',base:'',at:0,timer:null};
+function sendHeard(inst){
+ clearTimeout(HEARD.timer);const t=HEARD.text.trim();HEARD.text='';HEARD.base='';if(!t||busy||!conversationActive)return;
+ const r=currentRecognition||inst;if(r){try{recognitionAbortedMap.set(r,true);r.abort()}catch(_){}}
+ if(EMBED&&/^\s*(كم+ل|كم+ل الدرس|تابع|تابع الدرس|خلص|خلاص|بس|يلا كمل|رجاع ع الدرس|ارجع للدرس)\s*[.!؟]*\s*$/.test(t)){backToLesson();return}
+ typed.value='';talk(true);beginTurn(t,{fromVoice:true})}
 function beginTurn(message,options={}){
  if(!message.trim())return false;
  const requestedLanguage=explicitLanguageIntent(message);
