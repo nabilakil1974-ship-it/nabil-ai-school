@@ -31,10 +31,10 @@ class RenderPipelineTests(unittest.TestCase):
         if not shutil.which("espeak-ng"): self.fail("espeak-ng test voice generator is missing")
         with tempfile.TemporaryDirectory(prefix="nabil-video-test-") as tmp:
             wav=Path(tmp)/"test-narration.wav"
-            subprocess.run(["espeak-ng","-w",str(wav),"NABIL AI video renderer integration test."],check=True)
+            subprocess.run(["espeak-ng","-w",str(wav),"zero point three"],check=True)
             plan={"title":"NABIL renderer test","language":"en","scenes":[
-                {"concept":"First concept","narration":"We introduce the first idea.","board":{"action":"A plus B"}},
-                {"concept":"Second concept","narration":"Then connect it to the second idea.","board":{"action":"A plus B equals C"}}
+                {"concept":"Number demonstration","narration":"Zero point three.","board":{"action":"0.3"}},
+                {"concept":"Decimal notation","narration":"This is written as zero point three.","board":{"action":"0.3 = 3/10"}}
             ]}
             job_id=create_render_job(plan,wav.read_bytes(),wav.name)
             deadline=time.time()+240
@@ -48,5 +48,9 @@ class RenderPipelineTests(unittest.TestCase):
             output=get_output_path(job_id)
             self.assertIsNotNone(output)
             self.assertGreater(output.stat().st_size,10000)
+            artifact=Path(os.getenv("NABIL_VIDEO_TEST_OUTPUT","artifacts/nabil-render-smoke.mp4"))
+            artifact.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copy2(output,artifact)
+            self.assertGreater(artifact.stat().st_size,10000)
 
 if __name__=="__main__": unittest.main()
