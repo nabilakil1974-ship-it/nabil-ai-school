@@ -1,0 +1,132 @@
+"""Answer sheets that Nabil can read back from a scanner.
+
+One coordinate system for printing and reading: an A4 page of 1240 × 1754 units (150 dpi). Every page has four black
+corner squares (to straighten a crooked scan) and a QR code naming the exam, the student and the page. Page 1 holds the
+student's name, class and number (printed for him), a 3-digit number grid for blank sheets (hundreds / tens / units, so 15
+is 0-1-5 and can never be read as 150), and the A/B/C/D bubbles; then boxes for the written answers, sized by their marks.
+Everything is drawn by code (SVG), so the reader knows exactly where each bubble and box is.
+"""
+from __future__ import annotations
+
+import io
+from typing import Any, Dict, List, Optional
+
+W, H = 1240, 1754
+FID = 50                                   # corner square size
+FIDS = [(40, 40), (W - 40 - FID, 40), (40, H - 40 - FID), (W - 40 - FID, H - 40 - FID)]
+QR_BOX = (70, 110, 190)                    # x, y, size (top-left of the page, away from the Arabic header on the right)
+R = 15                                     # bubble radius
+ID_X0, ID_Y0, ID_DX, ID_DY = 330, 360, 64, 46
+MCQ_Y0, MCQ_DY, MCQ_DX = 360, 46, 60
+OPTS = "ABCD"
+BOX_TOP_P1_MIN, BOX_BOTTOM = 0, H - 110
+BOX_X0, BOX_X1 = 90, W - 90
+
+
+def _esc(s: Any) -> str:
+    return str(s if s is not None else "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def qr_svg(data: str, x: int, y: int, size: int) -> str:
+    import qrcode
+    q = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=2, box_size=1)
+    q.add_data(data)
+    q.make(fit=True)
+    m = q.get_matrix()
+    n = len(m)
+    cell = size / n
+    rects = "".join(f'<rect x="{x + c * cell:.2f}" y="{y + r * cell:.2f}" width="{cell + 0.05:.2f}" height="{cell + 0.05:.2f}"/>'
+                    for r, row in enumerate(m) for c, v in enumerate(row) if v)
+    return f'<rect x="{x}" y="{y}" width="{size}" height="{size}" fill="#fff"/><g fill="#000">{rects}</g>'
+
+
+def layout(exam: Dict[str, Any]) -> Dict[str, Any]:
+    """Where every bubble and answer box is, page by page (the same for every student of this exam)."""
+    mcq = [q for q in exam["questions"] if q["type"] == "mcq"]
+    written = [q for q in exam["questions"] if q["type"] != "mcq"]
+    cols = 1 if len(mcq) <= 12 else 2
+    per_col = (len(mcq) + cols - 1) // cols if mcq else 0
+    bubbles = []
+    for i, q in enumerate(mcq):
+        c, r = divmod(i, per_col) if per_col else (0, 0)
+        x0 = 640 + c * 300
+        y = MCQ_Y0 + r * MCQ_DY
+        bubbles.append({"qid": q["id"], "label": q["label"], "y": y, "x": [x0 + 70 + k * MCQ_DX for k in range(len(q["options"]))]})
+    id_grid = [[{"x": ID_X0 - c * ID_DX, "y": ID_Y0 + d * ID_DY, "digit": d} for d in range(10)] for c in range(3)]  # c=0 units (right)
+    top1 = max(ID_Y0 + 10 * ID_DY, (MCQ_Y0 + per_col * MCQ_DY) if mcq else 0) + 40
+    pages: List[Dict[str, Any]] = [{"page": 1, "boxes": []}]
+    y, page = top1, pages[0]
+    for q in written:
+        h = int(min(620, max(150, 70 + 55 * float(q["marks"]))))
+        if y + h + 40 > BOX_BOTTOM:
+            page = {"page": len(pages) + 1, "boxes": []}
+            pages.append(page)
+            y = 330
+        page["boxes"].append({"qid": q["id"], "label": q["label"], "marks": q["marks"], "x": BOX_X0, "y": y + 34, "w": BOX_X1 - BOX_X0, "h": h})
+        y += h + 50
+    return {"w": W, "h": H, "mcq": bubbles, "id_grid": id_grid, "pages": pages}
+
+
+def page_svg(exam: Dict[str, Any], lay: Dict[str, Any], student: Optional[Dict[str, Any]], page_no: int) -> str:
+    key = student["key"] if student else "blank"
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="210mm" height="297mm" class="sheet">',
+           f'<rect width="{W}" height="{H}" fill="#fff"/>']
+    out += [f'<rect x="{x}" y="{y}" width="{FID}" height="{FID}" fill="#000"/>' for x, y in FIDS]
+    qx, qy, qs = QR_BOX
+    out.append(qr_svg(f"NB1|{exam['id']}|{key}|{page_no}", qx, qy, qs))
+    t = 'font-family="Arial, Tahoma, sans-serif"'
+    out.append(f'<text x="{W - 100}" y="140" {t} font-size="{30 if len(exam["title"]) < 34 else 24}" font-weight="700" text-anchor="end" direction="rtl">{_esc(exam["title"])}</text>')
+    out.append(f'<text x="{W - 100}" y="186" {t} font-size="24" text-anchor="end" direction="rtl">ورقة الإجابة — صفحة {page_no} من {len(lay["pages"])}</text>')
+    if student:
+        out.append(f'<text x="{W - 100}" y="240" {t} font-size="30" font-weight="700" text-anchor="end" direction="rtl">الاسم: {_esc(student["name"])}</text>')
+        out.append(f'<text x="{W - 100}" y="286" {t} font-size="28" text-anchor="end" direction="rtl">الصف: {_esc(student.get("klass", ""))} — الرقم: {_esc(student.get("number", ""))}</text>')
+    else:
+        out.append(f'<text x="{W - 100}" y="240" {t} font-size="28" text-anchor="end" direction="rtl">الاسم: ................................  الصف: ..........</text>')
+    if page_no == 1:
+        # the number grid (always printed; on a personal sheet the QR already says who the student is)
+        out.append(f'<text x="{ID_X0 - ID_DX}" y="{ID_Y0 - 40}" {t} font-size="22" text-anchor="middle" direction="rtl">رقمك: علّم خانة بكل عمود</text>')
+        for c, name in enumerate(["آحاد", "عشرات", "مئات"]):
+            out.append(f'<text x="{ID_X0 - c * ID_DX}" y="{ID_Y0 - 14}" {t} font-size="16" text-anchor="middle">{name}</text>')
+            for cell in lay["id_grid"][c]:
+                out.append(f'<circle cx="{cell["x"]}" cy="{cell["y"] + 10}" r="{R}" fill="none" stroke="#000" stroke-width="2"/>'
+                           f'<text x="{cell["x"]}" y="{cell["y"] + 17}" {t} font-size="17" text-anchor="middle" fill="#666">{cell["digit"]}</text>')
+        if lay["mcq"]:
+            out.append(f'<text x="{lay["mcq"][0]["x"][0] + 60}" y="{MCQ_Y0 - 30}" {t} font-size="22" text-anchor="middle" direction="rtl">القسم الأول: عبّي دائرة واحدة بقلم رصاص</text>')
+        for b in lay["mcq"]:
+            out.append(f'<text x="{b["x"][0] - 40}" y="{b["y"] + 17}" {t} font-size="22" font-weight="700" text-anchor="end">{_esc(b["label"])}</text>')
+            for k, x in enumerate(b["x"]):
+                out.append(f'<circle cx="{x}" cy="{b["y"] + 10}" r="{R}" fill="none" stroke="#000" stroke-width="2"/>'
+                           f'<text x="{x}" y="{b["y"] + 17}" {t} font-size="17" text-anchor="middle" fill="#666">{OPTS[k]}</text>')
+    for bx in lay["pages"][page_no - 1]["boxes"]:
+        out.append(f'<text x="{bx["x"] + bx["w"]}" y="{bx["y"] - 10}" {t} font-size="22" font-weight="700" text-anchor="end" direction="rtl">'
+                   f'{_esc(bx["label"])} ({_g(bx["marks"])} علامات)</text>')
+        out.append(f'<rect x="{bx["x"]}" y="{bx["y"]}" width="{bx["w"]}" height="{bx["h"]}" fill="none" stroke="#000" stroke-width="2"/>')
+    out.append(f'<text x="{W / 2}" y="{H - 70}" {t} font-size="16" text-anchor="middle" fill="#666" direction="rtl">لا تكتب خارج المربعات ولا على المربعات السوداء أو الرمز.</text>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def _g(x: Any) -> str:
+    f = float(x)
+    return str(int(f)) if f == int(f) else str(f)
+
+
+def sheets_html(exam: Dict[str, Any], lay: Dict[str, Any], students: List[Dict[str, Any]], blanks: int = 0) -> str:
+    """All answer sheets of a class, one A4 page each, ready to print (phone or computer)."""
+    pages = []
+    for st in list(students) + [None] * blanks:
+        for p in range(1, len(lay["pages"]) + 1):
+            pages.append(page_svg(exam, lay, st, p))
+    return PRINT_HEAD.format(title=_esc(exam["title"]) + " — أوراق الإجابة") + "".join(f'<div class="pg">{s}</div>' for s in pages) + PRINT_TAIL
+
+
+PRINT_HEAD = """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title}</title><style>
+@page{{size:A4;margin:0}}body{{margin:0;background:#e9edf2;font-family:Arial,Tahoma,sans-serif}}
+.bar{{position:sticky;top:0;background:#0d1b2a;color:#fff;padding:10px;display:flex;gap:10px;align-items:center;z-index:2}}
+.bar button{{font:700 18px Arial;padding:10px 18px;border-radius:10px;border:0;background:#ffd966;cursor:pointer;min-height:44px}}
+.pg{{width:210mm;height:297mm;margin:10px auto;background:#fff;box-shadow:0 2px 10px #0003;overflow:hidden}}.pg svg{{display:block;width:210mm;height:297mm}}
+@media screen and (max-width:820px){{.pg{{width:96vw;height:calc(96vw*1.4143)}}.pg svg{{width:100%;height:100%}}}}
+@media print{{.bar{{display:none}}body{{background:#fff}}.pg{{margin:0;box-shadow:none;page-break-after:always;break-after:page}}}}
+</style></head><body><div class="bar"><button onclick="window.print()">🖨 اطبع</button><span>اطبع بحجم A4 وبلا تكبير أو تصغير (100%).</span></div>"""
+PRINT_TAIL = "</body></html>"

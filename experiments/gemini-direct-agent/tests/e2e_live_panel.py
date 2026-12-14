@@ -17,7 +17,7 @@ class Models:
         msg = kw["contents"][-1].parts[0].text; seen.append(msg)
         board = "ethanol" if "ethanol" in msg else "nothing"
         async def g():
-            for t in ["أكيد! ", f"على اللوح شايف {board}: هيدي مجموعة الهيدروكسيل OH."]:
+            for t in ["أكيد! ", f"على اللوح شايف {board}: هيدي مجموعة الهيدروكسيل OH. ", "**الطول** \\( \\text{5 cm} \\) و 3/4."]:
                 await asyncio.sleep(0.05); yield Chunk(t)
         return g()
 class Client:
@@ -61,6 +61,7 @@ try:
         check(not any("2×12" in t or "NOTE" in t for t in pg.evaluate("window.__ss")), "and never spoken")
         check("NOTE" not in pg.inner_text("#hbt") and "2×12" not in pg.inner_text("#hbt"), "the hidden notes are not shown on the board")
         check(any("2×12 + 6×1 + 16" in x.get("text", "") for x in posts), "but they are sent with the board to the live Nabil")
+        check(pg.evaluate("nabilLessonPaused()") is True, "the lesson is held while the live panel is open")
         fr = pg.frame_locator("#nl-panel iframe")
         fr.locator("#typed").wait_for(timeout=15000)
         check(not fr.locator("#loginVeil").is_visible(), "no login screen inside the board panel (guest device)")
@@ -73,6 +74,14 @@ try:
         check(len(tts_calls) > 0, "Arabic goes to Rami's natural voice first")
         frame = [f for f in pg.frames if "8768" in f.url][0]
         check(frame.evaluate("window.__ss.length") > 0, "and the phone's voice takes over when it fails")
+        from urllib.parse import unquote
+        spoken = " ".join(unquote(u.split("t=",1)[-1]) for u in tts_calls) + " ".join(frame.evaluate("window.__ss"))
+        check("*" not in spoken and "\\" not in spoken and "/" not in spoken and "سنتيمتر" in spoken and "3 على 4" in spoken,
+              "no stars, slashes or LaTeX are read; cm is said سنتيمتر and 3/4 «3 على 4»: " + spoken[-120:])
+        frame.evaluate("parent.postMessage({nabil:'talk',on:false},'*')"); pg.wait_for_timeout(600)
+        check(pg.evaluate("nabilLessonPaused()") is False, "when the questions are over the lesson goes on")
+        frame.evaluate("parent.postMessage({nabil:'talk',on:true},'*')"); pg.wait_for_timeout(600)
+        check(pg.evaluate("nabilLessonPaused()") is True, "and is held again when the pupil asks")
         pg.screenshot(path="/tmp/live_panel.png")
         check(not errs, "no page errors " + str(errs[:2]))
         b.close()

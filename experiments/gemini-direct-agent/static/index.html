@@ -742,6 +742,15 @@ const NABIL_ROOM=(new URLSearchParams(location.search).get('room')||'').slice(0,
 const NABIL_SESSION=NABIL_ROOM||('nabil-one-'+Math.random().toString(36).slice(2,10));
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let currentRecognition=null,currentRecognitionSession=0,recognitionActive=false,restartTimer=null;const recognitionAbortedMap=new WeakMap();
+// Embedded on the lesson board: tell the board when the pupil is talking with Nabil (the lesson pauses) and when the
+// questions are over (the lesson goes on). Questions end after ~9 s of silence, or when the pupil says «كمّل الدرس / خلص».
+let idleTimer=null;
+function talk(on){if(!EMBED)return;try{parent.postMessage({nabil:'talk',on:!!on},'*')}catch(_){}}
+function armIdle(){if(!EMBED)return;clearTimeout(idleTimer);idleTimer=setTimeout(()=>{if(conversationActive&&!busy)backToLesson()},9000)}
+function backToLesson(){clearTimeout(idleTimer);idleTimer=null;conversationActive=false;try{stopAll()}catch(_){}
+ const b=$('#start');if(b){b.disabled=false;b.textContent='🎙 تكلّم'}setStatus('رجعنا للدرس — اضغط 🎙 تكلّم لسؤال جديد');talk(false)}
+window.addEventListener('message',e=>{const d=e.data||{};if(d.nabil==='listen'){const b=$('#start');if(b&&!conversationActive)b.click()}else if(d.nabil==='stop'){backToLesson()}});
+
 let busy=false,conversationActive=false,controller=null,streamFinished=false,pendingSpeech=0,sentenceBuffer='',activeAssistant=null,history=[];
 let turnEpoch=0,minValidEpoch=0,activePlaybackCancel=null,activePlaybackEpoch=-1;const epochSynthesisQueues=new Map(),epochPlaybackQueues=new Map();
 let forcedSpeechLanguage=null;
@@ -839,13 +848,34 @@ function arVoiceObj(){const vs=(window.speechSynthesis&&speechSynthesis.getVoice
 // Arabic voice: "silma" = the self-hosted Nabil voice (when the server has it), "browser" = the phone's Arabic voice (trial)
 let AR_MODE='natural',NATURAL_FAILS=0;
 fetch('/api/voice/mode').then(r=>r.json()).then(d=>{AR_MODE=d.arabic==='silma'?'silma':d.arabic==='browser'?'browser':'natural'}).catch(()=>{});
+function speechClean(t,ar){
+  let s=String(t||'');
+  s=s.replace(/\\\(|\\\)|\\\[|\\\]|\$\$?/g,' ')
+   .replace(/\\(?:text|mathrm|mathbf|operatorname|textbf)\s*\{([^{}]*)\}/g,'$1')
+   .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g,ar?'$1 على $2':'$1 over $2')
+   .replace(/\\sqrt\s*\{([^{}]*)\}/g,ar?' جذر $1 ':' square root of $1 ')
+   .replace(/\\(?:times|cdot)/g,'×').replace(/\\div/g,'÷').replace(/\\(?:leq?)/g,ar?' أصغر أو يساوي ':' less or equal ').replace(/\\(?:geq?)/g,ar?' أكبر أو يساوي ':' greater or equal ')
+   .replace(/\\pi/g,ar?' باي ':' pi ').replace(/\\[a-zA-Z]+/g,' ').replace(/[{}\\]/g,' ')
+   .replace(/\*\*|__|[*_`#>~]/g,' ').replace(/^\s*[-•]\s+/gm,' ').replace(/\[\[[^\]]*\]\]/g,' ');
+  if(ar){
+   s=s.replace(/(\d)\s*cm²/gi,'$1 سنتيمتر مربع').replace(/(\d)\s*cm³/gi,'$1 سنتيمتر مكعب').replace(/(\d)\s*m²/g,'$1 متر مربع')
+    .replace(/(\d)\s*cm\b/gi,'$1 سنتيمتر').replace(/(\d)\s*mm\b/gi,'$1 مليمتر').replace(/(\d)\s*km\b/gi,'$1 كيلومتر').replace(/(\d)\s*kg\b/gi,'$1 كيلوغرام').replace(/(\d)\s*m\b/g,'$1 متر').replace(/(\d)\s*g\b/g,'$1 غرام').replace(/(\d)\s*s\b/g,'$1 ثانية').replace(/(\d)\s*%/g,'$1 بالمئة')
+    .replace(/\bcm\b/gi,'سنتيمتر').replace(/سم\b/g,'سنتيمتر')
+    .replace(/(\d)\s*\/\s*(\d)/g,'$1 على $2').replace(/(\d)\s*-\s*(\d)/g,'$1 ناقص $2').replace(/\s-\s*(\d)/g,' ناقص $1');
+  }else{
+   s=s.replace(/(\d)\s*\/\s*(\d)/g,'$1 over $2').replace(/(\d)\s*-\s*(\d)/g,'$1 minus $2');
+  }
+  return s.replace(/[\/\\|]/g,' ').replace(/(^|\s)-+(?=\s|$)/g,' ').replace(/[-–—]{2,}/g,' ')
+}
 function speakableAr(t){
+  t=speechClean(t,true);
   return String(t||'').replace(/\^\{\s*(-?[^{}]+)\s*\}/g,' أُس $1 ')
     .replace(/(\d+(?:[.,]\d+)?)\s*°/g,'$1 درجة ').replace(/°/g,' درجة ').replace(/([A-Z])\u0302/g,' زاوية $1').replace(/∠/g,' زاوية ').replace(/≅/g,' يطابق ').replace(/↔/g,' يناظر ').replace(/△/g,' المثلث ').replace(/∥/g,' يوازي ').replace(/⟂/g,' يعامد ')
     .replace(/\b[A-Z]{1,4}\b/g,m=>' '+[...m].map(c=>AR_LET[c]||c).join(' ')+' ')
     .replace(/×/g,' ضرب ').replace(/÷/g,' تقسيم ').replace(/\+/g,' زائد ')
     .replace(/[−–]/g,' ناقص ').replace(/=/g,' يساوي ').replace(/[|✓✔]/g,' . ').replace(/[\[\]()]/g,' ').replace(/\s+/g,' ').trim()}
 function speakable(t){
+  t=speechClean(t,false);
   return String(t||'').replace(/\^\{\s*(-?[^{}]+)\s*\}/g,' to the power $1 ')
     .replace(/×/g,' times ').replace(/÷/g,' divided by ').replace(/−/g,' minus ')
     .replace(/([A-Z])([A-Z])\u0302([A-Z])/g,'angle $1 $2 $3').replace(/([A-Z])\u0302/g,'angle $1').replace(/∠/g,' angle ').replace(/≅/g,' is congruent to ').replace(/↔/g,' corresponds to ').replace(/⟂/g,' is perpendicular to ').replace(/∥/g,' is parallel to ').replace(/△/g,' triangle ').replace(/⇒/g,' therefore ').replace(/(\d+(?:\.\d+)?)\s*°/g,'$1 degrees ').replace(/=/g,' equals ').replace(/≠/g,' is not equal to ').replace(/\s+/g,' ').trim()}
@@ -948,7 +978,7 @@ function startListening(){
  currentRecognition=inst;recognitionAbortedMap.set(inst,false);
  inst.onstart=()=>{
   if(mySession!==currentRecognitionSession||currentRecognition!==inst)return;
-  recognitionActive=true;setStatus('الأستاذ نبيل يستمع إليك الآن…');
+  recognitionActive=true;setStatus('الأستاذ نبيل يستمع إليك الآن…');armIdle();
  };
  inst.onresult=e=>{
   if(mySession!==currentRecognitionSession||currentRecognition!==inst||busy)return;
@@ -957,8 +987,8 @@ function startListening(){
    if(e.results[i].isFinal)finalText+=e.results[i][0].transcript;
    else interimText+=e.results[i][0].transcript;
   }
-  if(interimText)setStatus('عم اسمعك: '+interimText);
-  if(finalText.trim()){typed.value='';beginTurn(finalText.trim(),{fromVoice:true})}
+  if(interimText){setStatus('عم اسمعك: '+interimText);armIdle()}
+  if(finalText.trim()){clearTimeout(idleTimer);if(EMBED&&/^\s*(كم+ل|كم+ل الدرس|تابع|تابع الدرس|خلص|خلاص|بس|يلا كمل|رجاع ع الدرس|ارجع للدرس)\s*[.!؟]*\s*$/.test(finalText.trim())){backToLesson();return}typed.value='';talk(true);beginTurn(finalText.trim(),{fromVoice:true})}
  };
  inst.onerror=e=>{
   if(mySession!==currentRecognitionSession||currentRecognition!==inst)return;
@@ -1060,16 +1090,17 @@ $('#start').onclick=()=>{
  // No language-selection or voice-sample button is required.
  const epoch=++turnEpoch;invalidateEpochsBefore(epoch);
  busy=true;streamFinished=true;pendingSpeech=0;sentenceBuffer='';
- const greeting='Hello! I am Professor Nabil. How can I help you today?';
+ talk(true);
+ const greeting=EMBED?'تفضّل، شو سؤالك؟':'Hello! I am Professor Nabil. How can I help you today?';
  addMessage(greeting,'assistant');
- setStatus('Hello! I am Professor Nabil — جارٍ بدء المحادثة…');
- speakChunkWithNabil(greeting,'en',epoch);
+ setStatus(EMBED?'تفضّل، الأستاذ نبيل عم يسمعك…':'Hello! I am Professor Nabil — جارٍ بدء المحادثة…');
+ speakChunkWithNabil(greeting,EMBED?'ar':'en',epoch);
 };
 $('#send').onclick=()=>{const q=typed.value.trim();if(q){typed.value='';ask(q)}};
 typed.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#send').click()}});
 if(document.readyState==='complete')warmDefaultVoice();else window.addEventListener('load',warmDefaultVoice,{once:true});
 $('#stop').onclick=()=>{
- conversationActive=false;stopAll();$('#start').disabled=false;$('#start').textContent='🎙 تكلّم';
+ conversationActive=false;stopAll();talk(false);clearTimeout(idleTimer);$('#start').disabled=false;$('#start').textContent='🎙 تكلّم';
  setStatus('أنهيت المحادثة الصوتية');
 };
 

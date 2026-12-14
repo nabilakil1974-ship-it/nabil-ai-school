@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import os
@@ -28,6 +29,7 @@ from voice_clone import router as local_voice_router
 app.include_router(local_voice_router)
 
 import nabil_tools
+import ai_course
 import accounts
 import auth_routes
 from starlette.concurrency import run_in_threadpool
@@ -152,6 +154,214 @@ async def voice_page():
     return FileResponse(ROOT / "static" / "voice.html")
 
 
+# ---------------- exams for teachers: make, print, grade scanned sheets ----------------
+import exams as exams_mod
+import exam_print
+import exam_sheets
+from fastapi.responses import HTMLResponse as _HTML
+from pydantic import BaseModel as _BM
+
+_exams = None
+
+
+async def _gemini_vision(system: str, parts):
+    client = genai.Client(api_key=API_KEY)
+    ps = [types.Part.from_bytes(data=p[1], mime_type=p[0]) if isinstance(p, tuple) else types.Part.from_text(text=p) for p in parts]
+    resp = await client.aio.models.generate_content(model=MODEL, contents=[types.Content(role="user", parts=ps)], config=types.GenerateContentConfig(
+        system_instruction=system, temperature=0.1, max_output_tokens=6000, response_mime_type="application/json"))
+    meta = getattr(resp, "usage_metadata", None)
+    tin = (getattr(meta, "prompt_token_count", 0) or 0) if meta else 0
+    tout = ((getattr(meta, "candidates_token_count", 0) or 0) + (getattr(meta, "thoughts_token_count", 0) or 0)) if meta else 0
+    return resp.text or "", tin, tout
+
+
+def exam_store() -> "exams_mod.Exams":
+    global _exams
+    if _exams is None or _exams.store is not auth_routes.store():
+        _exams = exams_mod.Exams(auth_routes.store(), lambda s_, p_: _gemini_json(s_, p_), lambda s_, p_: _gemini_vision(s_, p_), MODEL)
+    return _exams
+
+
+def _exam_admin(request: Request) -> None:
+    auth_routes.require_admin(request)
+
+
+def _link_ok(eid: int, k: str) -> None:
+    if not k or not hmac.compare_digest(k, exams_mod.link_key(auth_routes.ADMIN_TOKEN, eid)):
+        raise HTTPException(status_code=403, detail="رابط غير صالح.")
+
+
+SUBJECTS_AR = {"math": "الرياضيات", "mathematics": "الرياضيات", "physics": "الفيزياء", "chemistry": "الكيمياء", "biology": "علوم الحياة",
+               "science": "العلوم", "arabic": "اللغة العربية", "french": "اللغة الفرنسية", "english": "اللغة الإنكليزية",
+               "history": "التاريخ", "geography": "الجغرافيا", "civics": "التربية الوطنية", "economics": "الاقتصاد",
+               "sociology": "الاجتماع", "philosophy": "الفلسفة", "it": "المعلوماتية"}
+
+
+class ExamRequest(_BM):
+    grade: int = Field(ge=1, le=12)
+    subject: str = Field(min_length=2, max_length=40)
+    lesson_ids: list = Field(default_factory=list, max_length=12)
+    custom_lessons: str = Field(default="", max_length=1500)
+    duration: int = Field(default=60, ge=10, le=240)
+    difficulty: str = Field(default="medium", pattern="^(easy|medium|hard)$")
+    language: str = Field(default="ar", pattern="^(ar|en|fr)$")
+    klass: str = Field(default="", max_length=40)
+    students: str = Field(default="", max_length=20000)
+
+
+class StudentsRequest(_BM):
+    text: str = Field(default="", max_length=20000)
+    klass: str = Field(default="", max_length=40)
+
+
+class MarkRequest(_BM):
+    key: str = Field(min_length=1, max_length=40)
+    qid: str = Field(min_length=1, max_length=10)
+    mark: float = Field(ge=0, le=100)
+
+
+def _exam_view(ex: dict) -> dict:
+    k = exams_mod.link_key(auth_routes.ADMIN_TOKEN, ex["id"])
+    return {**ex, "links": {"paper": f"/exam/{ex['id']}/paper?k={k}", "scheme": f"/exam/{ex['id']}/scheme?k={k}", "sheets": f"/exam/{ex['id']}/sheets?k={k}"}}
+
+
+@app.post("/api/exams")
+async def exam_make(payload: ExamRequest, request: Request):
+    _exam_admin(request)
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+    items = [library.lesson(i) for i in payload.lesson_ids]
+    items = [i for i in items if i]
+    # lessons that are not in our library (e.g. a physics teacher's lesson): the teacher types the name or topic,
+    # and the exam is written from the official Lebanese (CRDP) curriculum for that grade and subject.
+    custom = [x.strip(" -•\t") for x in payload.custom_lessons.replace("،", "\n").splitlines() if x.strip(" -•\t")][:8]
+    if not items and not custom:
+        raise HTTPException(status_code=400, detail="اختار درس من القائمة أو اكتب اسم الدرس.")
+    sources = []
+    for it in items:
+        try:
+            sources.append((await library.source(it["id"]))["text"])
+        except Exception:
+            sources.append("")
+    for name in custom:
+        items.append({"id": "", "ar": name[:120], "en": ""})
+        sources.append("(Lesson typed by the teacher; it is not in the library. Use the official Lebanese CRDP curriculum for this grade and "
+                       "subject: only what this lesson covers at this level, with its usual notation and units.)")
+    diff = {"easy": "easy", "medium": "medium", "hard": "hard (official-exam level)"}[payload.difficulty]
+    subj = SUBJECTS_AR.get(payload.subject, payload.subject)
+    try:
+        ex = await exam_store().make(payload.grade, subj, items, sources, payload.duration, diff, 20, payload.language, payload.klass)
+    except (exams_mod.ExamError, accounts.QuotaError) as exc:
+        raise HTTPException(status_code=503, detail=str(getattr(exc, "message", exc)))
+    if payload.students.strip():
+        await run_in_threadpool(exam_store().set_students, ex["id"], payload.students, payload.klass)
+        ex = await run_in_threadpool(exam_store().get, ex["id"])
+    return _exam_view(ex)
+
+
+@app.get("/api/exams")
+async def exam_list(request: Request):
+    _exam_admin(request)
+    return {"exams": await run_in_threadpool(exam_store().list)}
+
+
+@app.get("/api/exams/{eid}")
+async def exam_get(eid: int, request: Request):
+    _exam_admin(request)
+    try:
+        return _exam_view(await run_in_threadpool(exam_store().get, eid))
+    except exams_mod.ExamError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/api/exams/{eid}/students")
+async def exam_students(eid: int, payload: StudentsRequest, request: Request):
+    _exam_admin(request)
+    try:
+        return {"students": await run_in_threadpool(exam_store().set_students, eid, payload.text, payload.klass)}
+    except exams_mod.ExamError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/exam/{eid}/paper", response_class=_HTML)
+async def exam_paper(eid: int, k: str = ""):
+    _link_ok(eid, k)
+    return exam_print.paper_html(await run_in_threadpool(exam_store().get, eid))
+
+
+@app.get("/exam/{eid}/scheme", response_class=_HTML)
+async def exam_scheme(eid: int, k: str = ""):
+    _link_ok(eid, k)
+    return exam_print.scheme_html(await run_in_threadpool(exam_store().get, eid))
+
+
+@app.get("/exam/{eid}/sheets", response_class=_HTML)
+async def exam_answer_sheets(eid: int, k: str = "", blanks: int = 0):
+    _link_ok(eid, k)
+    ex = await run_in_threadpool(exam_store().get, eid)
+    exam = {**ex["exam"], "id": str(ex["id"]), "title": ex["title"]}
+    return exam_sheets.sheets_html(exam, ex["layout"], ex["students"], max(0, min(blanks, 40)) or (0 if ex["students"] else 1))
+
+
+@app.post("/api/exams/{eid}/grade")
+async def exam_grade(eid: int, request: Request):
+    """The scanned sheets (PDF or photo) as the request body; grading runs in the background."""
+    _exam_admin(request)
+    data = await request.body()
+    if not data or len(data) > 60 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="ابعت ملف PDF (حتى 60 MB).")
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+    name = request.headers.get("x-file-name", "scan.pdf")
+    try:
+        bid = await run_in_threadpool(exam_store().start_grading, eid, data, name)
+    except exams_mod.ExamError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    asyncio.get_running_loop().create_task(exam_store().grade(bid, eid, data, name))
+    return {"batch": bid}
+
+
+@app.get("/api/batches/{bid}")
+async def exam_batch(bid: int, request: Request):
+    _exam_admin(request)
+    b = await run_in_threadpool(exam_store().batch, bid)
+    k = exams_mod.link_key(auth_routes.ADMIN_TOKEN, b["exam_id"])
+    b["links"] = {"pdf": f"/exam/batch/{bid}.pdf?k={k}", "csv": f"/exam/batch/{bid}.csv?k={k}"}
+    return b
+
+
+@app.post("/api/batches/{bid}/mark")
+async def exam_mark(bid: int, payload: MarkRequest, request: Request):
+    _exam_admin(request)
+    try:
+        return await run_in_threadpool(exam_store().set_mark, bid, payload.key, payload.qid, payload.mark)
+    except exams_mod.ExamError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/exam/batch/{bid}.pdf")
+async def exam_batch_pdf(bid: int, k: str = ""):
+    b = await run_in_threadpool(exam_store().batch, bid, True)
+    _link_ok(b["exam_id"], k)
+    if not b.get("pdf"):
+        raise HTTPException(status_code=404, detail="لسّا ما خلص التصحيح.")
+    return _Resp(content=b["pdf"], media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="exam{b["exam_id"]}-graded.pdf"'})
+
+
+@app.get("/exam/batch/{bid}.csv")
+async def exam_batch_csv(bid: int, k: str = ""):
+    b = await run_in_threadpool(exam_store().batch, bid)
+    _link_ok(b["exam_id"], k)
+    ex = await run_in_threadpool(exam_store().get, b["exam_id"])
+    return _Resp(content=exams_mod.csv_marks(ex["exam"], b["results"]).encode("utf-8"), media_type="text/csv; charset=utf-8",
+                 headers={"Content-Disposition": f'attachment; filename="exam{b["exam_id"]}-marks.csv"'})
+
+
+@app.get("/teacher")
+async def teacher_page():
+    return FileResponse(ROOT / "static" / "teacher.html")
+
+
 @app.get("/admin")
 async def admin_page():
     return FileResponse(ROOT / "static" / "admin.html")
@@ -222,7 +432,11 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
         message += ("\n\n[ما على شاشة الطالب الآن في منصة نبيل (اللوح والصفحة): " + screen + "]"
                     "\n[إذا سأل الطالب عن شيء على اللوح («من وين جبنا هيدا؟»، «ليش هون f'؟»، «كيف طلع هالرقم؟») فأجب عن تلك الخطوة بالذات"
                     " كأستاذ في الصف: استعمل ملاحظات الأستاذ المخفية إن وُجدت لتلك الخطوة، وإن لم توجد فاستنتج من اللوح نفسه."
-                    " لا تذكر كلمة «ملاحظات» ولا أنها مخفية، ولا تبتعد عن الخطوة إلى شرح عام.]")
+                    " لا تذكر كلمة «ملاحظات» ولا أنها مخفية، ولا تبتعد عن الخطوة إلى شرح عام.]"
+                    "\n[جوابك سيُقرأ بصوت عالٍ: اكتب كلاماً منطوقاً فقط، بلا LaTeX ولا رموز تنسيق (لا نجوم ** ولا # ولا \\( \\)) ولا شرطات قوائم؛"
+                    " اكتب الوحدات بالكلمات (سنتيمتر، متر، كيلوغرام) والكسور بالكلام (ثلاثة على أربعة)، وجمل قصيرة واضحة."
+                    " إذا كان الطالب في حصة، فأنهِ جوابك بجملة قصيرة مثل «يلا نكمّل الدرس».]")
+    message += ai_course.context_for(payload.message)
     if payload.lesson_context.strip():
         message += "\n\n[الطالب في حصة على لوح الأستاذ نبيل، وسؤاله عن هذه الخطوة؛ أجب عنها ثم شجّعه على متابعة الحصة: " + payload.lesson_context.strip() + "]"
     contents.append(types.Content(role="user", parts=[types.Part(text=message)]))
