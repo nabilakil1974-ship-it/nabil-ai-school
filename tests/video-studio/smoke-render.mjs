@@ -1,11 +1,11 @@
 import { mkdtemp, mkdir, writeFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
-const root = process.cwd();
-const producerEntry = resolve(root, "vendor/hyperframes/packages/producer/dist/index.js");
-const { createRenderJob, executeRenderJob } = await import(pathToFileURL(producerEntry).href);
+const root = resolve(new URL(".", import.meta.url).pathname, "../..");
+// Import the TypeScript source through Bun. The pinned package exports its
+// source entry for Bun but points Node at source .js specifiers that do not exist.
+const { createRenderJob, executeRenderJob } = await import("../../vendor/hyperframes/packages/producer/src/index.ts");
 const project = await mkdtemp(join(tmpdir(), "nabil-hf-smoke-"));
 const audioDir = join(project, "audio");
 await mkdir(audioDir, { recursive: true });
