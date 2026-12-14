@@ -40,10 +40,10 @@ def current_student(request: Optional[Request]) -> Optional[dict]:
 
 
 # Guests: Nabil opened from the platform's board (🗣) on a device with no account. Each device id gets its own
-# small daily quota (NABIL_GUEST_DAILY, default 15 questions); at most 10 new guest devices a day from one connection;
+# small daily quota (NABIL_GUEST_DAILY, default 40 questions); at most 10 new guest devices a day from one connection;
 # NABIL_GUEST_EMBED=0 turns guests off. The monthly spend cap and the free-tier limits apply to guests as to everyone.
 GUEST_EMBED = os.getenv("NABIL_GUEST_EMBED", "1") != "0"
-GUEST_DAILY = int(os.getenv("NABIL_GUEST_DAILY", "15"))
+GUEST_DAILY = int(os.getenv("NABIL_GUEST_DAILY", "40"))
 _guests_made: dict = {}
 
 

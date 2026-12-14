@@ -28,6 +28,7 @@ from voice_clone import router as local_voice_router
 app.include_router(local_voice_router)
 
 import nabil_tools
+import ai_course
 import accounts
 import auth_routes
 from starlette.concurrency import run_in_threadpool
@@ -222,7 +223,11 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
         message += ("\n\n[ما على شاشة الطالب الآن في منصة نبيل (اللوح والصفحة): " + screen + "]"
                     "\n[إذا سأل الطالب عن شيء على اللوح («من وين جبنا هيدا؟»، «ليش هون f'؟»، «كيف طلع هالرقم؟») فأجب عن تلك الخطوة بالذات"
                     " كأستاذ في الصف: استعمل ملاحظات الأستاذ المخفية إن وُجدت لتلك الخطوة، وإن لم توجد فاستنتج من اللوح نفسه."
-                    " لا تذكر كلمة «ملاحظات» ولا أنها مخفية، ولا تبتعد عن الخطوة إلى شرح عام.]")
+                    " لا تذكر كلمة «ملاحظات» ولا أنها مخفية، ولا تبتعد عن الخطوة إلى شرح عام.]"
+                    "\n[جوابك سيُقرأ بصوت عالٍ: اكتب كلاماً منطوقاً فقط، بلا LaTeX ولا رموز تنسيق (لا نجوم ** ولا # ولا \\( \\)) ولا شرطات قوائم؛"
+                    " اكتب الوحدات بالكلمات (سنتيمتر، متر، كيلوغرام) والكسور بالكلام (ثلاثة على أربعة)، وجمل قصيرة واضحة."
+                    " إذا كان الطالب في حصة، فأنهِ جوابك بجملة قصيرة مثل «يلا نكمّل الدرس».]")
+    message += ai_course.context_for(payload.message)
     if payload.lesson_context.strip():
         message += "\n\n[الطالب في حصة على لوح الأستاذ نبيل، وسؤاله عن هذه الخطوة؛ أجب عنها ثم شجّعه على متابعة الحصة: " + payload.lesson_context.strip() + "]"
     contents.append(types.Content(role="user", parts=[types.Part(text=message)]))
