@@ -734,6 +734,7 @@ if(EMBED){
  const f0=window.fetch.bind(window);
  window.fetch=(u,o={})=>{if(typeof u==='string'&&u.startsWith('/api/')){o={...o,headers:{...(o.headers||{}),'X-Nabil-Guest':gid}}}return f0(u,o)};
  document.documentElement.classList.add('embed');
+ document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('start');if(b)b.textContent='🎙 اسأل'});
 }
 
 (()=>{'use strict';const $=s=>document.querySelector(s),chat=$('#chat'),status=$('#status'),typed=$('#typed');
@@ -748,7 +749,7 @@ let idleTimer=null;
 function talk(on){if(!EMBED)return;try{parent.postMessage({nabil:'talk',on:!!on},'*')}catch(_){}}
 function armIdle(){if(!EMBED)return;clearTimeout(idleTimer);idleTimer=setTimeout(()=>{if(conversationActive&&!busy)backToLesson()},9000)}
 function backToLesson(){clearTimeout(idleTimer);idleTimer=null;conversationActive=false;try{stopAll()}catch(_){}
- const b=$('#start');if(b){b.disabled=false;b.textContent='🎙 تكلّم'}setStatus('رجعنا للدرس — اضغط 🎙 تكلّم لسؤال جديد');talk(false)}
+ const b=$('#start');if(b){b.disabled=false;b.textContent=EMBED?'🎙 اسأل':'🎙 تكلّم'}setStatus('رجعنا للدرس — اضغط 🎙 اسأل لسؤال جديد');talk(false)}
 window.addEventListener('message',e=>{const d=e.data||{};if(d.nabil==='listen'){const b=$('#start');if(b&&!conversationActive)b.click()}else if(d.nabil==='stop'){backToLesson()}});
 
 let busy=false,conversationActive=false,controller=null,streamFinished=false,pendingSpeech=0,sentenceBuffer='',activeAssistant=null,history=[];
@@ -846,7 +847,7 @@ function arVoiceObj(){const vs=(window.speechSynthesis&&speechSynthesis.getVoice
   // Lebanese first, then a male voice (Maged/Naayf/Hamed/Shakir…), then any Arabic voice of the phone
   return ar.find(v=>/^ar[-_]LB/i.test(v.lang))||ar.find(v=>/maged|naayf|hamed|shakir|tarik|male/i.test(v.name))||ar[0]||null}
 // Arabic voice: "silma" = the self-hosted Nabil voice (when the server has it), "browser" = the phone's Arabic voice (trial)
-let AR_MODE='natural',NATURAL_FAILS=0;
+let AR_MODE='natural',NATURAL_FAILS=0,GEMINI_OK=true;
 fetch('/api/voice/mode').then(r=>r.json()).then(d=>{AR_MODE=d.arabic==='silma'?'silma':d.arabic==='browser'?'browser':'natural'}).catch(()=>{});
 function speechClean(t,ar){
   let s=String(t||'');
@@ -883,11 +884,12 @@ function speakable(t){
 function finishIfReady(epoch){
  if(!isEpochValid(epoch)||!streamFinished||pendingSpeech>0)return;
  busy=false;
+ if(EMBED&&conversationActive){conversationActive=false;const b=$('#start');if(b){b.disabled=false;b.textContent='🎙 اسأل'}if(activePlaybackEpoch===epoch){activePlaybackEpoch=-1;activePlaybackCancel=null}setStatus('كبوس 🎙 اسأل لسؤال جديد');talk(false);return}
  if(activePlaybackEpoch===epoch){activePlaybackEpoch=-1;activePlaybackCancel=null}
  if(conversationActive){setStatus('الأستاذ نبيل يستمع إليك الآن…');startListening()}
  else setStatus('اكتمل الرد — أنا جاهز لسؤالك التالي');
 }
-function speakChunkWithNabil(text,lang,epoch){
+function speakChunkWithNabil(text,lang,epoch,whole=false){
  if(!isEpochValid(epoch)||!text.trim())return Promise.resolve({played:false,reason:'stale'});
  pendingSpeech++;
  const prev=epochSynthesisQueues.get(epoch)||Promise.resolve();
@@ -940,8 +942,11 @@ function speakChunkWithNabil(text,lang,epoch){
    // Ustaz Nabil's natural Lebanese voice (Rami, free neural voice from the server); the phone's voice if it fails.
    aborter=new AbortController();
    activePlaybackCancel=()=>{try{aborter.abort()}catch(_){};finish(false,'cancelled')};
-   timer=setTimeout(()=>{if(!audio){try{aborter.abort()}catch(_){};NATURAL_FAILS++;browserVoice()}},12000);
-   fetch('/api/tts?v=rami&t='+encodeURIComponent(speechText),{signal:aborter.signal}).then(async response=>{
+   timer=setTimeout(()=>{if(!audio){try{aborter.abort()}catch(_){};NATURAL_FAILS++;browserVoice()}},whole?30000:12000);
+   // In the board panel the whole answer is read by Gemini's voice (free daily share); when it is used up, Rami reads it.
+   const gem=whole&&GEMINI_OK;
+   const getVoice=v=>fetch('/api/tts?v='+v+'&t='+encodeURIComponent(speechText),{signal:aborter.signal});
+   (gem?getVoice('gemini').then(r=>{if(r.ok)return r;GEMINI_OK=false;clearTimeout(timer);timer=setTimeout(()=>{if(!audio){try{aborter.abort()}catch(_){};NATURAL_FAILS++;browserVoice()}},20000);return getVoice('rami')}):getVoice('rami')).then(async response=>{
     if(!response.ok)throw new Error('voice');
     const blob=await response.blob();
     if(!isEpochValid(epoch)){finish(false,'stale');return}
@@ -969,7 +974,7 @@ function speakChunkWithNabil(text,lang,epoch){
  return task;
 }
 function speakDetectedChunk(chunk,fallback,epoch){const spokenLang=forcedSpeechLanguage||detectSpeechLanguage(chunk,fallback);return speakChunkWithNabil(chunk,spokenLang,epoch)}
-function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){if(!isEpochValid(epoch))return;while(sentenceBuffer.trim()){const p=sentenceBuffer.search(/[.!؟?۔\n]/);if(p>=0&&(p<95||flush)){let c=p+1;while(c<sentenceBuffer.length&&/\s/.test(sentenceBuffer[c]))c++;speakDetectedChunk(sentenceBuffer.slice(0,c),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c);continue}if(sentenceBuffer.length>=88){let c=sentenceBuffer.lastIndexOf(' ',105);if(c<55)c=sentenceBuffer.indexOf(' ',88);if(c>0){speakDetectedChunk(sentenceBuffer.slice(0,c+1),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c+1);continue}}break}if(flush&&sentenceBuffer.trim()){speakDetectedChunk(sentenceBuffer,lang,epoch);sentenceBuffer=''}}
+function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){if(!isEpochValid(epoch))return;if(EMBED&&GEMINI_OK&&lang==='ar'){if(!flush)return;if(sentenceBuffer.trim()){const w=sentenceBuffer;sentenceBuffer='';speakChunkWithNabil(w,'ar',epoch,true)}return}while(sentenceBuffer.trim()){const p=sentenceBuffer.search(/[.!؟?۔\n]/);if(p>=0&&(p<95||flush)){let c=p+1;while(c<sentenceBuffer.length&&/\s/.test(sentenceBuffer[c]))c++;speakDetectedChunk(sentenceBuffer.slice(0,c),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c);continue}if(sentenceBuffer.length>=88){let c=sentenceBuffer.lastIndexOf(' ',105);if(c<55)c=sentenceBuffer.indexOf(' ',88);if(c>0){speakDetectedChunk(sentenceBuffer.slice(0,c+1),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c+1);continue}}break}if(flush&&sentenceBuffer.trim()){speakDetectedChunk(sentenceBuffer,lang,epoch);sentenceBuffer=''}}
 function startListening(){
  clearTimeout(restartTimer);restartTimer=null;
  if(!conversationActive||busy||!SR||currentRecognition||recognitionActive)return;
@@ -1089,8 +1094,9 @@ $('#start').onclick=()=>{
  // One automatic English welcome after the user starts the microphone session.
  // No language-selection or voice-sample button is required.
  const epoch=++turnEpoch;invalidateEpochsBefore(epoch);
- busy=true;streamFinished=true;pendingSpeech=0;sentenceBuffer='';
  talk(true);
+ if(EMBED){$('#start').textContent='عم اسمعك…';setStatus('تفضّل، الأستاذ نبيل عم يسمعك…');startListening();return}
+ busy=true;streamFinished=true;pendingSpeech=0;sentenceBuffer='';
  const greeting=EMBED?'تفضّل، شو سؤالك؟':'Hello! I am Professor Nabil. How can I help you today?';
  addMessage(greeting,'assistant');
  setStatus(EMBED?'تفضّل، الأستاذ نبيل عم يسمعك…':'Hello! I am Professor Nabil — جارٍ بدء المحادثة…');

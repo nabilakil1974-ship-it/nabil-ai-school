@@ -132,12 +132,43 @@ SAMPLE_AR = ("يا أبطال، اليوم رح نتعرّف على المجمو
 @app.get("/api/tts")
 async def tts_route(t: str, v: str = "rami", request: Request = None):
     await _student_or_admin(request)
+    if v == "gemini":
+        return await _gemini_voice(t)
     try:
         audio = await tts.synth(t, v)
     except Exception as exc:
         logger.error("TTS failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=503, detail="voice unavailable")
     return _Resp(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+_GEM_CACHE: dict = {}
+_GEM_OFF = {"day": ""}
+
+
+async def _gemini_voice(t: str):
+    """A whole answer of the live Nabil read by Gemini's voice — free daily share only. When Google's free limit is used up
+    (or the key is a paid one without the admin's switch) it answers 503 and the page reads it with Rami."""
+    today = accounts.now().date().isoformat()
+    paid_blocked = accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LIVE_GEMINI_VOICE_PAID", "") != "1"
+    if not API_KEY or paid_blocked or _GEM_OFF["day"] == today or os.getenv("NABIL_LIVE_GEMINI_VOICE", "1") == "0":
+        raise HTTPException(status_code=503, detail="gemini voice off")
+    text = lesson_audio.spoken(t)[:1500]
+    if not text:
+        raise HTTPException(status_code=400, detail="empty")
+    key = lesson_audio.text_hash(text)
+    if key not in _GEM_CACHE:
+        try:
+            pcm = await asyncio.wait_for(lesson_audio.gemini_pcm(API_KEY, text), timeout=25)
+        except Exception as exc:
+            if lesson_audio._is_limit(exc) == "day":
+                _GEM_OFF["day"] = today
+            logger.warning("Gemini live voice unavailable (%s)", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="gemini voice unavailable")
+        if len(_GEM_CACHE) > 200:
+            _GEM_CACHE.clear()
+        _GEM_CACHE[key] = await run_in_threadpool(lesson_audio.mp3_of, pcm)
+    return _Resp(content=_GEM_CACHE[key], media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.get("/api/voice-sample")
