@@ -895,20 +895,28 @@ async def _video_job(jid: str, script: dict, lesson_id: str, lang: str, publish:
                 # the whole lesson is being voiced already (another video): wait for the steps this one needs
                 lesson_video._set(jid, message=f"عم ولّد صوت Gemini للخطوات… ({st['done']} من {st['total']})")
                 await asyncio.sleep(4)
-            if r == "limit":
-                return lesson_video.fail(jid, "خلص حدّ Google المجاني لصوت Gemini اليوم (بيتجدّد كل يوم حوالي الساعة 10 الصبح). الصوت يلّي انعمل محفوظ؛ كبوس الفيديو بكرا وبيكمّل من مطرح ما وقف.")
         if (lesson_video.get(jid) or {}).get("status") == "failed":
             return
-        audio = []
+        # steps still without Gemini's voice (Google's free daily share used up): Rami's free voice reads them, so the
+        # video is made now; the Gemini-voiced version is published on its own later
+        audio, rami = [], 0
         for s in lesson_video.plan(script):
             mp3 = await run_in_threadpool(la.get, script, lesson_id, lang, s["sec"], s["step"])
             if not mp3 and lesson_audio.spoken(s["say"]):
-                return lesson_video.fail(jid, "في خطوة ما إلها صوت محفوظ بعد. جرّب كمان مرة.")
+                if not rami:
+                    lesson_video._set(jid, message="حصة Gemini المجانية خلصت لليوم: الخطوات الباقية بصوت رامي…")
+                try:
+                    mp3 = await tts.synth(lesson_audio.spoken(s["say"]), "rami")
+                    rami += 1
+                except Exception:
+                    return lesson_video.fail(jid, "ما قدرت إعمل صوت لكل الخطوات (لا Gemini ولا رامي). جرّب بعد شوي.")
             audio.append(mp3 or b"")
+        voice = "gemini" if not rami else ("rami" if rami == len(audio) else "mixed")
+        lesson_video._set(jid, voice=voice, rami_steps=rami)
         lesson_video.launch(jid, script, audio)
         item = library.lesson(lesson_id)
-        if item and publish:
-            asyncio.get_running_loop().create_task(_publish_after(jid, item, script, lang))
+        if item:
+            asyncio.get_running_loop().create_task(_publish_after(jid, item, script, lang, voice=voice, trial=not publish))
     except Exception as exc:
         lesson_video.fail(jid, "ما قدرت إعمل الفيديو: " + type(exc).__name__)
 
@@ -1036,7 +1044,7 @@ async def videos_page():
     return FileResponse(ROOT / "static" / "videos.html")
 
 
-async def _publish_after(jid: str, item: dict, script: dict, lang: str) -> None:
+async def _publish_after(jid: str, item: dict, script: dict, lang: str, voice: str = "gemini", trial: bool = False) -> None:
     """When the MP4 is ready (and checked) it is published on the channel, if the channel is linked."""
     while True:
         j = lesson_video.get(jid) or {}
@@ -1050,12 +1058,12 @@ async def _publish_after(jid: str, item: dict, script: dict, lang: str) -> None:
         return
     lesson_video._set(jid, youtube={"status": "uploading", "message": "عم إرفع الفيديو على قناة يوتيوب…"})
     try:
-        row = await run_in_threadpool(yt().publish, lesson_video.output(jid), item, script, lang)
+        row = await run_in_threadpool(yt().publish, lesson_video.output(jid), item, script, lang, voice, trial)
         priv = row.get("privacy") or ""
         note = " (يوتيوب قفلو «خاص» لحين موافقة Google على التطبيق)" if priv == "private" else ""
         lesson_video._set(jid, youtube={"status": "done", "url": "https://www.youtube.com/watch?v=" + row["youtube_id"],
                                         "playlists": json.loads(row.get("playlists") or "[]"), "privacy": priv,
-                                        "message": "✅ انرفع على القناة وانحط بالقوائم" + note})
+                                        "message": ("✅ التجربة انرفعت على القناة (عنوانها «تجربة»، برّا القوائم)" if trial else "✅ انرفع على القناة وانحط بالقوائم") + note})
     except Exception as exc:
         lesson_video._set(jid, youtube={"status": "failed", "message": "ما انرفع على يوتيوب: " + str(exc)[:200] + " — الفيديو محفوظ، فيك تعيد المحاولة."})
 

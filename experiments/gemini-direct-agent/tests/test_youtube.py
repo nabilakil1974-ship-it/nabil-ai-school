@@ -86,6 +86,16 @@ class T(unittest.TestCase):
             y.connect("CODE", "https://x")
         self.assertIn("المربّعين", str(e.exception)); self.assertIsNone(y.connected())
 
+    def test_trial_and_rami_versions(self):
+        f, y = self.yt(); y.connect("CODE", "https://x")
+        t = y.publish(self.mp4, ITEM, SCRIPT, "en", voice="rami", trial=True)
+        self.assertTrue(f.uploads[0]["snippet"]["title"].startswith("تجربة — ")); self.assertEqual(f.items, [], "a trial is outside the playlists")
+        self.assertEqual(t["status"], "trial"); self.assertEqual(y.videos("G12-CHE-LS-008"), [], "and outside the lesson library")
+        y.publish(self.mp4, ITEM, SCRIPT, "en", voice="rami")
+        y.publish(self.mp4, ITEM, SCRIPT, "en")
+        self.assertEqual(len(f.uploads), 3, "the Gemini-voiced lesson is published even after a Rami-voiced one")
+        self.assertEqual(len(y.videos("G12-CHE-LS-008")), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

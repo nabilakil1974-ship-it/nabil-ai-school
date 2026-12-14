@@ -70,7 +70,7 @@ header h1{font-size:18px;margin:0;flex:1 1 200px}
  <button id="lost" type="button" disabled>🤔 ما فهمت</button>
  <button id="next" type="button" disabled>⏭ التالي</button>
  <button id="video" type="button" disabled>🎬 إنتاج فيديو للدرس</button>
- <button id="vtrial" type="button" disabled title="أول 4 خطوات، ما بتنرفع على يوتيوب">🎬 تجربة قصيرة</button>
+ <button id="vtrial" type="button" disabled title="أول 4 خطوات، بتنرفع على القناة بعنوان «تجربة»">🎬 تجربة قصيرة</button>
 </div>
 <div id="watch" hidden style="margin:8px 10px;background:var(--card);border-radius:12px;padding:10px 12px"><b>📺 شاهد فيديو الدرس</b><div id="wbody" style="margin-top:6px"></div></div>
 <div id="vbox" hidden style="margin:8px 10px;background:var(--card);border-radius:12px;padding:10px 12px">
@@ -413,10 +413,10 @@ async function makeVideo(trial) {
     $('vbar').style.width = (j.progress || 0) + '%';
     if (j.status === 'done') {
       const u = '/api/lesson-video/' + job + '/file', m = Math.round((j.check && j.check.duration || 0) / 60 * 10) / 10;
-      $('vmsg').textContent = `✅ الفيديو جاهز — ${m} دقيقة، بصوت Gemini.`;
+      $('vmsg').textContent = `✅ الفيديو جاهز — ${m} دقيقة، ` + (j.voice === 'rami' ? 'بصوت رامي (حصة Gemini خلصت لليوم).' : j.voice === 'mixed' ? `بصوت Gemini، و${j.rami_steps} خطوات بصوت رامي.` : 'بصوت Gemini.');
       $('vout').innerHTML = `<video src="${u}" controls playsinline style="width:100%;border-radius:10px;background:#000"></video>
         <div class="row" style="margin-top:8px"><a class="main" href="${u}?download=1" download style="display:inline-block;padding:10px 14px;border-radius:10px;background:#1f6feb;color:#fff;text-decoration:none">⬇ نزّل MP4</a></div>`;
-      $('video').disabled = false; $('vtrial').disabled = false; if (!j.trial) ytPoll(job); else $('vout').insertAdjacentHTML('beforeend', '<div style="margin-top:6px;color:var(--mute)">تجربة قصيرة: ما انرفعت على يوتيوب.</div>'); return;
+      $('video').disabled = false; $('vtrial').disabled = false; ytPoll(job); return;
     }
     if (j.status === 'failed') { $('video').disabled = false; $('vtrial').disabled = false; return; }
     setTimeout(poll, 3000);

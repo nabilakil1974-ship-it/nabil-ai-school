@@ -102,9 +102,11 @@ def auth_link(base: str) -> str:
                                        "include_granted_scopes": "true", "state": make_state()})
 
 
-def version_key(lesson_id: str, lang: str, script: Dict[str, Any]) -> str:
+def version_key(lesson_id: str, lang: str, script: Dict[str, Any], voice: str = "gemini", trial: bool = False) -> str:
+    """One video per lesson version, voice and kind: the Gemini-voiced lesson is published even if a test with Rami's voice was."""
     h = hashlib.sha256(json.dumps(script.get("sections") or [], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
-    return f"{lesson_id}|{lang}|{h}"[:80]
+    tail = ("" if voice == "gemini" else "|" + voice) + ("|trial" if trial else "")
+    return f"{lesson_id}|{lang}|{h}{tail}"[:80]
 
 
 def metadata_for(item: Dict[str, Any], script: Dict[str, Any]) -> Dict[str, Any]:
@@ -252,13 +254,17 @@ class YouTube:
                 raise YouTubeError(f"الرفع ما كمل ({up.status_code}): {up.text[:200]}")
             return up.json()
 
-    def publish(self, path: Path, item: Dict[str, Any], script: Dict[str, Any], lang: str) -> Dict[str, Any]:
-        """Upload once per lesson version; returns the saved row. Retrying a failed one resumes from where it failed."""
-        key = version_key(item["id"], lang, script)
+    def publish(self, path: Path, item: Dict[str, Any], script: Dict[str, Any], lang: str, voice: str = "gemini",
+                trial: bool = False) -> Dict[str, Any]:
+        """Upload once per lesson version; returns the saved row. Retrying a failed one resumes from where it failed.
+        A trial (first steps only) goes up titled «تجربة», outside the playlists and the lesson library."""
+        key = version_key(item["id"], lang, script, voice, trial)
         meta = metadata_for(item, script)
+        if trial:
+            meta = {**meta, "title": ("تجربة — " + meta["title"])[:100], "playlists": []}
         with self.store.engine.begin() as c:
             row = c.execute(select(lesson_videos).where(lesson_videos.c.version_key == key)).mappings().first()
-            if row and row["youtube_id"] and row["status"] == "done":
+            if row and row["youtube_id"] and row["status"] in ("done", "trial"):
                 return dict(row)                                   # already on YouTube: never uploaded twice
             vals = dict(lesson_id=item["id"], board_lang=lang, title=meta["title"], lesson_title=item.get("ar") or item.get("en"),
                         subject=item.get("subject"), grade=item.get("grade"), track=item.get("track") or "", status="uploading",
@@ -278,7 +284,7 @@ class YouTube:
                     c.execute(update(lesson_videos).where(lesson_videos.c.version_key == key).values(youtube_id=yid, privacy=privacy))
             lists = self.add_to_playlists(yid, meta["playlists"])
             with self.store.engine.begin() as c:
-                c.execute(update(lesson_videos).where(lesson_videos.c.version_key == key).values(status="done", playlists=json.dumps(lists, ensure_ascii=False)))
+                c.execute(update(lesson_videos).where(lesson_videos.c.version_key == key).values(status="trial" if trial else "done", playlists=json.dumps(lists, ensure_ascii=False)))
         except Exception as exc:
             with self.store.engine.begin() as c:
                 c.execute(update(lesson_videos).where(lesson_videos.c.version_key == key).values(status="failed", error=str(exc)[:500]))
@@ -291,7 +297,9 @@ class YouTube:
 
     # ---------- library ----------
     def videos(self, lesson_id: str = "") -> List[Dict[str, Any]]:
-        q = select(lesson_videos).where(lesson_videos.c.youtube_id.isnot(None)).order_by(lesson_videos.c.id.desc())
+        q = (select(lesson_videos).where(lesson_videos.c.youtube_id.isnot(None) & (lesson_videos.c.status != "trial")
+                                         & (lesson_videos.c.status != "uploading") & (lesson_videos.c.status != "failed"))
+             .order_by(lesson_videos.c.id.desc()))
         if lesson_id:
             q = q.where(lesson_videos.c.lesson_id == lesson_id)
         with self.store.engine.connect() as c:
