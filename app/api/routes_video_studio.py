@@ -145,12 +145,18 @@ def create_lesson_plan(payload: LessonRequest):
 
 @router.get("/health")
 def video_studio_health():
+    import shutil as _shutil
+    from app.services.nabil_video_engine import AVATAR as _AVATAR
+    renderer_ready = bool(_shutil.which("ffmpeg") and _shutil.which("ffprobe") and _AVATAR.is_file())
     return {
-        "ok": True,
+        "ok": renderer_ready,
         "planner": "continuous-lesson-v1",
         "teacher_default": "locked-avatar",
-        "renderer": "not-connected-yet",
-        "mp4_rendering": False,
+        "renderer": "nabil-chromium-ffmpeg" if renderer_ready else "dependencies-not-ready",
+        "mp4_rendering": renderer_ready,
+        "render_mode": "standalone-local-engine",
+        "audio_source": "real-upload-required",
+        "lip_sync": "not-implemented",
         "duration_policy": "content-driven-no-fixed-lesson-length",
     }
 
