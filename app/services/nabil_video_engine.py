@@ -6,7 +6,7 @@ from typing import Any
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
-AVATAR = ROOT / "static" / "nabil-lesson-avatar.png"
+AVATAR = ROOT / "app" / "static" / "nabil-lesson-avatar.png"
 WORK_ROOT = Path(os.getenv("NABIL_VIDEO_WORKDIR", "/tmp/nabil-video-studio"))
 FPS = int(os.getenv("NABIL_VIDEO_FPS", "30"))
 WIDTH, HEIGHT = 1920, 1080
