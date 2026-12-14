@@ -14,6 +14,8 @@ import hashlib
 import hmac
 import io
 import json
+
+import jsonfix
 import os
 import re
 import threading
@@ -114,8 +116,7 @@ def validate(raw: Dict[str, Any], total: float) -> Dict[str, Any]:
 
 
 def _json(text: str) -> Dict[str, Any]:
-    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", str(text or "").strip())
-    return json.loads(t)
+    return jsonfix.loads(text)
 
 
 class Exams:

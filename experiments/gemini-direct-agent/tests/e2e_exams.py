@@ -65,6 +65,12 @@ with sync_playwright() as p:
     check(n_sheets >= 3, f"one answer sheet per student ({n_sheets} pages)")
     paper.goto(U + links[0].replace("k=", "k=wrong")); check("غير صالح" in paper.inner_text("body"), "print links need their key")
     paper.close()
+    wl = [h for h in links if "/word" in h]
+    r = pg.request.get(U + wl[0]); open("/tmp/exam-paper.docx", "wb").write(r.body())
+    import docx; d = docx.Document("/tmp/exam-paper.docx"); txt = "\n".join(p.text for p in d.paragraphs)
+    check(r.ok and "x²" in txt and "تمرين 2" in txt and "\\(" not in txt, "the exam downloads as a Word file the teacher can edit (formulas as text: x²)")
+    r = pg.request.get(U + wl[1]); d = docx.Document(__import__("io").BytesIO(r.body()))
+    check("جدول التغيرات" in "\n".join(p.text for p in d.paragraphs), "and the marking scheme too")
     pg.select_option("#subject", "physics"); pg.wait_for_timeout(200)
     pg.fill("#custom", "قانون نيوتن الثاني"); pg.fill("#studs", "")
     pg.click("#doMake"); pg.wait_for_function("document.querySelector('#mm').innerText.includes('مسابقة رقم 2')", timeout=20000)
