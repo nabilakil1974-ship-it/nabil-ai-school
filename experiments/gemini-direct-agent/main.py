@@ -33,6 +33,7 @@ import nabil_tools
 import ai_course
 import lesson_audio
 import lesson_video
+import youtube_publish
 import accounts
 import auth_routes
 from starlette.concurrency import run_in_threadpool
@@ -122,7 +123,7 @@ async def home():
 
 # ---------------- natural Arabic voice (free, edge-tts) ----------------
 import tts
-from fastapi.responses import Response as _Resp
+from fastapi.responses import Response as _Resp, RedirectResponse
 
 SAMPLE_AR = ("يا أبطال، اليوم رح نتعرّف على المجموعات الوظيفية، يعني Functional Groups. تخيّلوا عندنا مركّبين إلهن نفس الصيغة "
              "الجزيئية C2H6O: الإيثانول، سائل بيغلي على حوالي ثمانية وسبعين درجة، وثنائي ميثيل الإيثر، غاز. نفس الذرّات بالظبط، "
@@ -882,6 +883,9 @@ async def _video_job(jid: str, script: dict, lesson_id: str, lang: str) -> None:
                 return lesson_video.fail(jid, "في خطوة ما إلها صوت محفوظ بعد. جرّب كمان مرة.")
             audio.append(mp3 or b"")
         lesson_video.launch(jid, script, audio)
+        item = library.lesson(lesson_id)
+        if item:
+            asyncio.get_running_loop().create_task(_publish_after(jid, item, script, lang))
     except Exception as exc:
         lesson_video.fail(jid, "ما قدرت إعمل الفيديو: " + type(exc).__name__)
 
@@ -916,6 +920,122 @@ async def lesson_video_file(jid: str, download: int = 0):
     j = lesson_video.get(jid) or {}
     name = f"nabil-{j.get('lesson_id', 'lesson')}.mp4"
     return FileResponse(p, media_type="video/mp4", filename=name if download else None)
+
+
+# ---------- YouTube: the channel linked once; each finished lesson video published; the video library ----------
+_yt = None
+
+
+def yt() -> "youtube_publish.YouTube":
+    global _yt
+    if _yt is None or _yt.store is not auth_routes.store():
+        _yt = youtube_publish.YouTube(auth_routes.store())
+    return _yt
+
+
+def _public_base(request: Request) -> str:
+    base = os.getenv("NABIL_PUBLIC_URL") or str(request.base_url)
+    if not re.match(r"https?://(127\.0\.0\.1|localhost)", base):
+        base = base.replace("http://", "https://")
+    return base.rstrip("/")
+
+
+def _page(title: str, body: str) -> _HTML:
+    return _HTML(f'''<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title}</title><style>body{{font:18px/1.8 system-ui,Tahoma,sans-serif;background:#0d1a2e;color:#eef3fa;padding:24px;max-width:640px;margin:auto}}
+a.b{{display:inline-block;background:#1f6feb;color:#fff;padding:12px 18px;border-radius:12px;text-decoration:none;font-weight:700;margin:6px 0}}</style></head>
+<body>{body}</body></html>''')
+
+
+@app.get("/api/youtube/connect")
+async def youtube_connect(request: Request):
+    if not youtube_publish.configured():
+        return _page("ربط يوتيوب", "<h2>ربط قناة يوتيوب</h2><p>لازم أول شي تحط YOUTUBE_CLIENT_ID و YOUTUBE_CLIENT_SECRET بإعدادات Render (Environment)، بعدين ترجع لهون.</p>")
+    return RedirectResponse(youtube_publish.auth_link(_public_base(request)))
+
+
+@app.get("/api/youtube/callback")
+async def youtube_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    if error or not code:
+        return _page("ربط يوتيوب", f"<h2>ما تمّ الربط</h2><p>{_esc_html(error or 'ما وصلت موافقة.')}</p><a class=b href=/api/youtube/connect>جرّب مرة تانية</a>")
+    if not youtube_publish.check_state(state):
+        return _page("ربط يوتيوب", "<h2>الرابط قديم</h2><a class=b href=/api/youtube/connect>ابدأ الربط من جديد</a>")
+    try:
+        r = await run_in_threadpool(yt().connect, code, _public_base(request))
+    except youtube_publish.YouTubeError as exc:
+        return _page("ربط يوتيوب", f"<h2>ما تمّ الربط</h2><p>{_esc_html(str(exc))}</p><a class=b href=/api/youtube/connect>جرّب مرة تانية</a>")
+    return _page("ربط يوتيوب", f"<h2>✅ قناة «{_esc_html(r['channel'])}» مربوطة</h2><p>من هلّق، كل فيديو درس بيخلص بينرفع لحالو على القناة وبينحط بقوائم المادة والصف.</p><a class=b href=/videos>📺 مكتبة الفيديوهات</a>")
+
+
+def _esc_html(s: str) -> str:
+    import html as _h
+    return _h.escape(str(s or ""))
+
+
+@app.get("/api/youtube/status")
+async def youtube_status():
+    a = await run_in_threadpool(yt().connected) if youtube_publish.configured() else None
+    return {"configured": youtube_publish.configured(), "connected": bool(a), "channel": (a or {}).get("channel_title", ""), "handle": (a or {}).get("handle", "")}
+
+
+@app.post("/api/youtube/import")
+async def youtube_import():
+    """The channel's existing videos linked to their lessons (only when the title names one lesson exactly)."""
+    try:
+        return await run_in_threadpool(yt().import_channel, library.catalog())
+    except youtube_publish.YouTubeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@app.get("/api/videos")
+async def videos_list(lesson_id: str = "", subject: str = "", grade: int = 0, track: str = "", q: str = ""):
+    rows = await run_in_threadpool(yt().videos, lesson_id)
+    qn = q.strip().lower()
+    rows = [r for r in rows if (not subject or r["subject"] == subject) and (not grade or r["grade"] == grade)
+            and (not track or (r["track"] or "") == track) and (not qn or qn in (r["title"] or "").lower() or qn in (r["lesson_title"] or "").lower())]
+    return {"videos": rows}
+
+
+@app.get("/videos")
+async def videos_page():
+    return FileResponse(ROOT / "static" / "videos.html")
+
+
+async def _publish_after(jid: str, item: dict, script: dict, lang: str) -> None:
+    """When the MP4 is ready (and checked) it is published on the channel, if the channel is linked."""
+    while True:
+        j = lesson_video.get(jid) or {}
+        if j.get("status") in ("done", "failed"):
+            break
+        await asyncio.sleep(3)
+    if j.get("status") != "done":
+        return
+    if not youtube_publish.configured() or not await run_in_threadpool(yt().connected):
+        lesson_video._set(jid, youtube={"status": "off", "message": "قناة يوتيوب مش مربوطة بعد، فالفيديو ما انرفع."})
+        return
+    lesson_video._set(jid, youtube={"status": "uploading", "message": "عم إرفع الفيديو على قناة يوتيوب…"})
+    try:
+        row = await run_in_threadpool(yt().publish, lesson_video.output(jid), item, script, lang)
+        priv = row.get("privacy") or ""
+        note = " (يوتيوب قفلو «خاص» لحين موافقة Google على التطبيق)" if priv == "private" else ""
+        lesson_video._set(jid, youtube={"status": "done", "url": "https://www.youtube.com/watch?v=" + row["youtube_id"],
+                                        "playlists": json.loads(row.get("playlists") or "[]"), "privacy": priv,
+                                        "message": "✅ انرفع على القناة وانحط بالقوائم" + note})
+    except Exception as exc:
+        lesson_video._set(jid, youtube={"status": "failed", "message": "ما انرفع على يوتيوب: " + str(exc)[:200] + " — الفيديو محفوظ، فيك تعيد المحاولة."})
+
+
+@app.post("/api/lesson-video/{jid}/publish")
+async def lesson_video_republish(jid: str):
+    j = lesson_video.get(jid)
+    if not j or j.get("status") != "done":
+        raise HTTPException(status_code=404, detail="الفيديو مش جاهز.")
+    script = await run_in_threadpool(teacher().cached, j["lesson_id"], j["lang"])
+    item = library.lesson(j["lesson_id"])
+    if not script or not item:
+        raise HTTPException(status_code=404, detail="الدرس مش موجود.")
+    asyncio.get_running_loop().create_task(_publish_after(jid, item, script, j["lang"]))
+    return {"ok": True}
 
 
 @app.get("/privacy")

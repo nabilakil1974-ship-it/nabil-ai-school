@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مكتبة الفيديوهات التعليمية — NABIL AI</title>
+<style>
+:root{--bg:#0d1a2e;--card:#14253d;--line:#2a4365;--ink:#eef3fa;--mute:#a9b8cc;--blue:#1f6feb;--y:#ffd866}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,Tahoma,sans-serif}
+header{position:sticky;top:0;z-index:3;background:#0f1f35;border-bottom:3px solid #55c7ff;padding:10px 14px}
+h1{font-size:20px;margin:0 0 8px}.f{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.f input{grid-column:1/-1}
+select,input{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:#0b1726;color:var(--ink);font-size:16px}
+main{max-width:980px;margin:auto;padding:12px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.v{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.th{position:relative;aspect-ratio:16/9;background:#000;cursor:pointer}.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th .pl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:54px;color:#fff;text-shadow:0 2px 12px #000}
+.th iframe{width:100%;height:100%;border:0;display:block}
+.m{padding:10px 12px}.m b{display:block;font-size:16px}.tags{color:var(--mute);font-size:14px;margin:4px 0}.m a{color:#7cc4ff}
+.empty{color:var(--mute);text-align:center;padding:30px 10px}.top{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.top a,.top button{background:var(--blue);color:#fff;border:0;border-radius:10px;padding:9px 12px;font:700 15px system-ui;text-decoration:none;cursor:pointer}
+.msg{color:var(--mute);font-size:14px}
+@media(max-width:520px){.f{grid-template-columns:1fr 1fr}.f select:last-of-type{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header>
+ <h1>📺 مكتبة الفيديوهات التعليمية — NABIL AI</h1>
+ <div class="f">
+  <select id="subject" aria-label="المادة"><option value="">كل المواد</option><option value="math">الرياضيات</option><option value="physics">الفيزياء</option><option value="chemistry">الكيمياء</option><option value="biology">علوم الحياة</option></select>
+  <select id="grade" aria-label="الصف"><option value="">كل الصفوف</option><option value="7">السابع</option><option value="8">الثامن</option><option value="9">التاسع</option><option value="10">الأول ثانوي</option><option value="11">الثاني ثانوي</option><option value="12">الثالث ثانوي</option></select>
+  <select id="track" aria-label="الفرع"><option value="">كل الفروع</option><option value="LS">علوم الحياة</option><option value="GS">العلوم العامة</option><option value="SE">الاجتماع والاقتصاد</option><option value="LH">الآداب والإنسانيات</option></select>
+  <input id="q" type="search" placeholder="ابحث باسم الدرس…" aria-label="بحث">
+ </div>
+</header>
+<main>
+ <div class="top" id="top"></div>
+ <div class="msg" id="msg" aria-live="polite"></div>
+ <div class="grid" id="list"></div>
+</main>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const SUB = {math: 'الرياضيات', physics: 'الفيزياء', chemistry: 'الكيمياء', biology: 'علوم الحياة'};
+const GR = {7: 'السابع', 8: 'الثامن', 9: 'التاسع', 10: 'الأول ثانوي', 11: 'الثاني ثانوي', 12: 'الثالث ثانوي'};
+let timer = null;
+async function load() {
+  const p = new URLSearchParams({subject: $('subject').value, grade: $('grade').value || 0, track: $('track').value, q: $('q').value.trim()});
+  const r = await (await fetch('/api/videos?' + p)).json();
+  const vs = (r.videos || []).filter(v => v.latest);
+  $('list').innerHTML = vs.length ? vs.map(v => `<div class="v">
+     <div class="th" data-e="${esc(v.embed)}"><img loading="lazy" src="https://i.ytimg.com/vi/${esc(v.youtube_id)}/hqdefault.jpg" alt=""><div class="pl">▶</div></div>
+     <div class="m"><b>${esc(v.lesson_title || v.title)}</b><div class="tags">${esc(SUB[v.subject] || v.subject || '')} · ${esc(GR[v.grade] || v.grade || '')}${v.track ? ' · ' + esc(v.track) : ''}</div>
+     <a href="${esc(v.url)}" target="_blank" rel="noopener">فتح على YouTube ↗</a></div></div>`).join('')
+    : '<div class="empty">ما في فيديوهات بهالاختيار بعد.</div>';
+  $('list').querySelectorAll('.th').forEach(t => t.onclick = () => { t.innerHTML = `<iframe src="${t.dataset.e}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="فيديو الدرس"></iframe>`; });
+}
+async function top() {
+  try {
+    const s = await (await fetch('/api/youtube/status')).json();
+    $('top').innerHTML = s.connected
+      ? `<span class="msg">القناة المربوطة: ${esc(s.channel)} ${esc(s.handle)}</span><button id="imp">🔄 جيب فيديوهات القناة الموجودة</button>`
+      : (s.configured ? '<a href="/api/youtube/connect">🔗 اربط قناة يوتيوب (مرة وحدة)</a>' : '');
+    const b = $('imp'); if (b) b.onclick = async () => { b.disabled = true; $('msg').textContent = 'عم جيب فيديوهات القناة…';
+      const r = await fetch('/api/youtube/import', {method: 'POST'}); const j = await r.json().catch(() => ({}));
+      $('msg').textContent = r.ok ? `شفت ${j.seen} فيديو، وربطت ${j.linked} بدروسها (يلّي اسمو بيدلّ على درس واحد بدقّة).` : (j.detail || 'صار خطأ.'); b.disabled = false; load(); };
+  } catch (e) {}
+}
+['subject', 'grade', 'track'].forEach(id => $(id).onchange = load);
+$('q').oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
+const u = new URLSearchParams(location.search); ['subject', 'grade', 'track', 'q'].forEach(k => { if (u.get(k)) $(k).value = u.get(k); });
+top(); load();
+})();
+</script>
+</body>
+</html>

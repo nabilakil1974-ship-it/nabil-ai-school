@@ -71,6 +71,7 @@ header h1{font-size:18px;margin:0;flex:1 1 200px}
  <button id="next" type="button" disabled>⏭ التالي</button>
  <button id="video" type="button" disabled>🎬 إنتاج فيديو للدرس</button>
 </div>
+<div id="watch" hidden style="margin:8px 10px;background:var(--card);border-radius:12px;padding:10px 12px"><b>📺 شاهد فيديو الدرس</b><div id="wbody" style="margin-top:6px"></div></div>
 <div id="vbox" hidden style="margin:8px 10px;background:var(--card);border-radius:12px;padding:10px 12px">
  <div id="vmsg" aria-live="polite"></div><div style="height:8px;background:#0006;border-radius:5px;overflow:hidden;margin:6px 0"><i id="vbar" style="display:block;height:100%;width:0;background:#3fb950"></i></div>
  <div id="vout"></div>
@@ -282,7 +283,7 @@ $('start').onclick = async () => {
   hush(); controls(false); board.innerHTML = ''; status.textContent = 'عم حضّر الدرس بأسلوبي… (أوّل مرة بياخد شوي، بعدها بيكون جاهز لكل الطلاب)';
   try {
     const r = await api('/api/teach/start', {lesson_id: id, board_lang: lang, request_id: rid()});
-    S = r.script; $('video').disabled = false; let n = 0; S.sections.forEach(sec => sec.steps.forEach((st, i) => { st._o = i; st._id = n++; st._g = 1; })); LA = {hit: 0, miss: 0};
+    S = r.script; $('video').disabled = false; watchVideo(S.lesson_id); let n = 0; S.sections.forEach(sec => sec.steps.forEach((st, i) => { st._o = i; st._id = n++; st._g = 1; })); LA = {hit: 0, miss: 0};
     status.textContent = (S.lesson_title && S.lesson_title.ar || '') + (S.from_library ? '' : ' — المكتبة فيها عنوان الدرس فقط، فشرحتو حسب المنهج.');
     let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
     pos = saved && saved.id === id && saved.lang === lang && saved.sec < S.sections.length ? {sec: saved.sec, step: 0, cur: 0} : {sec: 0, step: 0, cur: 0};
@@ -376,6 +377,25 @@ $('mic').onclick = () => {
   rec.start();
 };
 
+// «شاهد فيديو الدرس»: the lesson's video on YouTube (played from YouTube; nothing stored twice)
+async function watchVideo(id) {
+  $('watch').hidden = false;
+  let v = null; try { v = ((await api('/api/videos?lesson_id=' + encodeURIComponent(id))).videos || [])[0]; } catch (e) {}
+  $('wbody').innerHTML = v ? `<div style="position:relative;aspect-ratio:16/9"><iframe src="${v.embed}?rel=0" style="position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:10px" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="فيديو الدرس"></iframe></div><a href="${v.url}" target="_blank" rel="noopener" style="color:#7cc4ff">فتح على YouTube ↗</a>`
+    : '<div style="color:var(--mute)">لا يتوفر فيديو لهذا الدرس حالياً.</div>';
+}
+// after the MP4: its publication on the channel
+async function ytPoll(job) {
+  let j; try { j = await api('/api/lesson-video/' + job); } catch (e) { return; }
+  const y = j.youtube || {}, line = document.getElementById('ytline') || Object.assign(document.createElement('div'), {id: 'ytline'});
+  line.style.margin = '6px 0'; $('vout').appendChild(line);
+  line.innerHTML = esc(y.message || 'عم شيّك على يوتيوب…') + (y.url ? ` — <a href="${y.url}" target="_blank" rel="noopener" style="color:#7cc4ff">الرابط على YouTube</a>` : '')
+    + (y.status === 'failed' ? ` <button type="button" id="ytretry">🔁 أعد المحاولة</button>` : '');
+  const rb = document.getElementById('ytretry'); if (rb) rb.onclick = async () => { await api('/api/lesson-video/' + job + '/publish', {}); setTimeout(() => ytPoll(job), 2000); };
+  if (!y.status || y.status === 'uploading') return setTimeout(() => ytPoll(job), 4000);
+  if (y.status === 'done') watchVideo(S.lesson_id);
+}
+
 // «إنتاج فيديو للدرس»: this lesson (its board and the Gemini voice saved for each step) becomes one MP4
 $('video').onclick = async () => {
   if (!S) return;
@@ -392,7 +412,7 @@ $('video').onclick = async () => {
       $('vmsg').textContent = `✅ الفيديو جاهز — ${m} دقيقة، بصوت Gemini.`;
       $('vout').innerHTML = `<video src="${u}" controls playsinline style="width:100%;border-radius:10px;background:#000"></video>
         <div class="row" style="margin-top:8px"><a class="main" href="${u}?download=1" download style="display:inline-block;padding:10px 14px;border-radius:10px;background:#1f6feb;color:#fff;text-decoration:none">⬇ نزّل MP4</a></div>`;
-      $('video').disabled = false; return;
+      $('video').disabled = false; ytPoll(job); return;
     }
     if (j.status === 'failed') { $('video').disabled = false; return; }
     setTimeout(poll, 3000);
