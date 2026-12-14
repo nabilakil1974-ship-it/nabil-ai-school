@@ -1,6 +1,6 @@
 """First-party NABIL AI renderer: deterministic HTML canvas -> Chromium -> FFmpeg MP4."""
 from __future__ import annotations
-import base64, json, math, os, subprocess, threading, time, uuid
+import base64, json, math, os, shutil, subprocess, threading, time, uuid
 from pathlib import Path
 from typing import Any
 from playwright.sync_api import sync_playwright
