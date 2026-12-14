@@ -105,3 +105,15 @@ def test_class_device_by_header():
     assert not main.class_device(R({"x-nabil-class": "f" * 32})) and not main.class_device(R({}))
     c.post("/api/class-mode", json={"pin": "4321", "on": False})
     assert not main.class_device(R({"x-nabil-class": ct}))
+
+
+def test_class_device_answers_through_openrouter(monkeypatch):
+    got = []
+    async def fake_answer(system, msgs):
+        got.append(msgs[-1]["content"][:20]); return "جواب الحصة"
+    monkeypatch.setattr(main, "openrouter_answer", fake_answer); monkeypatch.setattr(main, "CLASS_OR_KEY", "sk-or-test")
+    c = TestClient(main.app)
+    ct = c.post("/api/class-mode", json={"pin": "4321", "on": True}).json()["ct"]
+    r = c.post("/api/chat/stream", json={"message": "شو يعني كسر؟"}, headers={"X-Nabil-Class": ct})
+    assert r.status_code == 200 and "جواب الحصة" in r.text and got
+    c.post("/api/class-mode", json={"pin": "4321", "on": False})

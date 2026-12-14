@@ -43,6 +43,19 @@ def class_device(request) -> bool:
     return bool(ct) and hmac.compare_digest(ct, _CLASS["token"] or "-")
 
 
+async def openrouter_answer(system: str, msgs: list) -> str:
+    """The class answer on the OpenRouter key (the same Gemini model, paid from the key's limited credit)."""
+    import httpx
+    model = os.getenv("NABIL_CLASS_CHAT_MODEL", "google/" + MODEL)
+    async with httpx.AsyncClient(timeout=60) as c:
+        r = await c.post("https://openrouter.ai/api/v1/chat/completions",
+                         headers={"Authorization": f"Bearer {CLASS_OR_KEY}", "HTTP-Referer": "https://nabil-one-assistant-trial.onrender.com", "X-Title": "NABIL AI"},
+                         json={"model": model, "messages": [{"role": "system", "content": system}] + msgs, "temperature": 0.45, "max_tokens": 1400})
+    if r.status_code != 200:
+        raise RuntimeError(f"openrouter chat {r.status_code}: {r.text[:200]}")
+    return (r.json()["choices"][0]["message"].get("content") or "").strip()
+
+
 def gkey() -> str:
     """Written answers always use the free key; only the teacher's own device gets the paid class voice (see _gemini_voice)."""
     return API_KEY
@@ -604,9 +617,22 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
 
     usage = {"in": 0, "out": 0, "tools": 0, "measured": True, "text": 0}
 
+    in_class = class_device(request) and bool(CLASS_OR_KEY)
+
     async def generate() -> AsyncIterator[str]:
         received = False
         failed_note = ""
+        if in_class:                      # the teacher's device in his class: the whole answer on the OpenRouter key
+            try:
+                msgs = [{"role": "user" if t.role == "user" else "assistant", "content": t.text} for t in payload.history[-8:]]
+                msgs.append({"role": "user", "content": message})
+                text = await openrouter_answer(SYSTEM_INSTRUCTIONS, msgs)
+                if text:
+                    yield ndjson({"type": "delta", "text": text})
+                    yield ndjson({"type": "done"})
+                    return
+            except Exception as exc:
+                logger.warning("class answer via OpenRouter failed (%s): %s", type(exc).__name__, str(exc)[:300])
         try:
             if quota:
                 yield ndjson({"type": "quota", **quota})
