@@ -1003,14 +1003,8 @@ function startListening(){
    if(e.results[i].isFinal)finalText+=e.results[i][0].transcript;
    else interimText+=e.results[i][0].transcript;
   }
-  // the pupil may pause while explaining: what he says is gathered, and sent only after ~2.5 s of silence
-  // all final pieces of this listening, rebuilt each time (phones may repeat earlier pieces), after what was heard before it
-  let cur='';for(let i=0;i<e.results.length;i++){if(!e.results[i].isFinal)continue;const t=e.results[i][0].transcript.trim();if(!t)continue;
-   if(cur&&t.startsWith(cur))cur=t;else if(!cur.endsWith(t))cur=(cur+' '+t).trim()}
-  if(cur)HEARD.text=(HEARD.base+' '+cur).trim();
-  HEARD.interim=interimText.trim();          // iPhone gives only "interim" pieces while listening continuously: they count too
-  if(finalText.trim()||interimText.trim()){HEARD.at=Date.now();clearTimeout(idleTimer);clearTimeout(HEARD.timer);HEARD.timer=setTimeout(()=>sendHeard(inst),2500);
-   setStatus('عم اسمعك: '+(HEARD.text+' '+interimText).trim());armIdle()}
+  if(interimText){setStatus('عم اسمعك: '+interimText);armIdle()}
+  if(finalText.trim()){clearTimeout(idleTimer);if(EMBED&&/^\s*(كم+ل|كم+ل الدرس|تابع|تابع الدرس|خلص|خلاص|بس|يلا كمل|رجاع ع الدرس|ارجع للدرس)\s*[.!؟]*\s*$/.test(finalText.trim())){backToLesson();return}typed.value='';talk(true);beginTurn(finalText.trim(),{fromVoice:true})}
  };
  inst.onerror=e=>{
   if(mySession!==currentRecognitionSession||currentRecognition!==inst)return;
@@ -1021,9 +1015,6 @@ function startListening(){
   if(mySession!==currentRecognitionSession||currentRecognition!==inst)return;
   recognitionActive=false;currentRecognition=null;
   if(wasAborted||busy||!conversationActive)return;
-  if(HEARD.interim){HEARD.text=(HEARD.text+' '+HEARD.interim).trim();HEARD.interim=''}
-  HEARD.base=HEARD.text;
-  if(HEARD.text&&Date.now()-HEARD.at>=2500){sendHeard(null);return}
   setStatus('الأستاذ نبيل يستمع إليك مجدداً…');
   restartTimer=setTimeout(()=>{
    if(mySession===currentRecognitionSession&&conversationActive&&!busy&&!currentRecognition)startListening();
