@@ -21,6 +21,21 @@ from google.genai import types
 ROOT = Path(__file__).resolve().parent
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+# «وضع الحصة»: a second, paid key (its own Google project with a prepaid balance) used ONLY while the teacher has switched the
+# class on (60 minutes at a time, with his PIN). Everything else always stays on the free key.
+CLASS_KEY = os.getenv("GEMINI_CLASS_KEY", "").strip()
+CLASS_PIN = os.getenv("NABIL_CLASS_PIN", "").strip()
+_CLASS = {"until": 0.0}
+
+
+def class_on() -> bool:
+    import time as _t
+    return bool(CLASS_KEY) and _CLASS["until"] > _t.time()
+
+
+def gkey() -> str:
+    """The key to use right now: the class key during an active class, otherwise the free key."""
+    return CLASS_KEY if class_on() else API_KEY
 logger = logging.getLogger("nabil.gemini")
 
 app = FastAPI(title="NABIL Gemini Direct Voice")
@@ -153,7 +168,11 @@ async def _gemini_voice(t: str):
     (or the key is a paid one without the admin's switch) it answers 503 and the page reads it with Rami."""
     today = accounts.now().date().isoformat()
     paid_blocked = accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LIVE_GEMINI_VOICE_PAID", "") != "1"
-    if not API_KEY or paid_blocked or _GEM_OFF["day"] == today or os.getenv("NABIL_LIVE_GEMINI_VOICE", "1") == "0":
+    if class_on():
+        paid_blocked = False
+    elif _GEM_OFF["day"] == today:
+        raise HTTPException(status_code=503, detail="gemini voice off")
+    if not API_KEY or paid_blocked or os.getenv("NABIL_LIVE_GEMINI_VOICE", "1") == "0":
         raise HTTPException(status_code=503, detail="gemini voice off")
     text = lesson_audio.spoken(t)[:1500]
     if not text:
@@ -161,9 +180,9 @@ async def _gemini_voice(t: str):
     key = lesson_audio.text_hash(text)
     if key not in _GEM_CACHE:
         try:
-            pcm = await asyncio.wait_for(lesson_audio.gemini_pcm(API_KEY, text), timeout=25)
+            pcm = await asyncio.wait_for(lesson_audio.gemini_pcm(gkey(), text), timeout=25)
         except Exception as exc:
-            if lesson_audio._is_limit(exc) == "day":
+            if lesson_audio._is_limit(exc) == "day" and not class_on():
                 _GEM_OFF["day"] = today
             logger.warning("Gemini live voice unavailable (%s)", type(exc).__name__)
             raise HTTPException(status_code=503, detail="gemini voice unavailable")
@@ -201,7 +220,7 @@ _exams = None
 
 
 async def _gemini_vision(system: str, parts):
-    client = genai.Client(api_key=API_KEY)
+    client = genai.Client(api_key=gkey())
     ps = [types.Part.from_bytes(data=p[1], mime_type=p[0]) if isinstance(p, tuple) else types.Part.from_text(text=p) for p in parts]
     resp = await client.aio.models.generate_content(model=MODEL, contents=[types.Content(role="user", parts=ps)], config=types.GenerateContentConfig(
         system_instruction=system, temperature=0.1, max_output_tokens=6000, response_mime_type="application/json"))
@@ -539,7 +558,7 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
         except accounts.QuotaError as exc:
             raise HTTPException(status_code=exc.code, detail={"kind": exc.kind, "message": exc.message})
 
-    client = genai.Client(api_key=API_KEY)
+    client = genai.Client(api_key=gkey())
     contents = []
     for turn in payload.history[-8:]:
         contents.append(types.Content(
@@ -703,7 +722,7 @@ def _transient(exc: Exception) -> bool:
 
 
 async def _gemini_json_only(system: str, prompt: str):
-    client = genai.Client(api_key=API_KEY)
+    client = genai.Client(api_key=gkey())
     for wait in (4, 10, 20, None):                       # a busy moment is retried quietly; the teacher hears of it only if it lasts
         try:
             resp = await client.aio.models.generate_content(model=MODEL, contents=prompt, config=types.GenerateContentConfig(
@@ -1164,6 +1183,35 @@ async def lesson_video_republish(jid: str):
         raise HTTPException(status_code=404, detail="الدرس مش موجود.")
     asyncio.get_running_loop().create_task(_publish_after(jid, item, script, j["lang"]))
     return {"ok": True}
+
+
+class ClassReq(_BM):
+    pin: str = ""
+    on: bool = True
+    minutes: int = 60
+
+
+@app.post("/api/class-mode")
+async def class_mode(payload: ClassReq):
+    import time as _t
+    if not CLASS_KEY:
+        raise HTTPException(status_code=503, detail="مفتاح الحصة مش محطوط برندر بعد.")
+    if not CLASS_PIN or not hmac.compare_digest(payload.pin.strip(), CLASS_PIN):
+        raise HTTPException(status_code=403, detail="الرمز غلط.")
+    _CLASS["until"] = _t.time() + max(5, min(120, payload.minutes)) * 60 if payload.on else 0.0
+    return await class_status()
+
+
+@app.get("/api/class-mode")
+async def class_status():
+    import time as _t
+    left = max(0, int(_CLASS["until"] - _t.time())) if class_on() else 0
+    return {"ok": True, "configured": bool(CLASS_KEY), "on": left > 0, "minutes_left": (left + 59) // 60}
+
+
+@app.get("/class")
+async def class_page():
+    return FileResponse(ROOT / "static" / "class.html")
 
 
 @app.get("/privacy")

@@ -1,0 +1,30 @@
+"""«وضع الحصة»: the paid class key is used only while the teacher has switched the class on with his PIN."""
+import os, sys, tempfile
+os.environ["NABIL_ALLOW_SQLITE"] = "1"; os.environ["DATABASE_URL"] = "sqlite:///" + tempfile.mktemp(suffix=".db")
+os.environ["GEMINI_API_KEY"] = "free-key"; os.environ["GEMINI_CLASS_KEY"] = "class-key"; os.environ["NABIL_CLASS_PIN"] = "4321"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import importlib, main
+importlib.reload(main)
+from fastapi.testclient import TestClient
+
+
+def test_class_mode():
+    c = TestClient(main.app)
+    assert main.gkey() == "free-key"
+    assert c.get("/api/class-mode").json()["on"] is False
+    assert c.post("/api/class-mode", json={"pin": "0000", "on": True}).status_code == 403
+    assert main.gkey() == "free-key"
+    d = c.post("/api/class-mode", json={"pin": "4321", "on": True, "minutes": 60}).json()
+    assert d["on"] and d["minutes_left"] == 60 and main.gkey() == "class-key"
+    main._CLASS["until"] = 1                      # the hour is over → back to the free key by itself
+    assert main.gkey() == "free-key" and c.get("/api/class-mode").json()["on"] is False
+    c.post("/api/class-mode", json={"pin": "4321", "on": True}); c.post("/api/class-mode", json={"pin": "4321", "on": False})
+    assert main.gkey() == "free-key"
+    assert c.get("/class").status_code == 200 and "وضع الحصة" in c.get("/class").text
+
+
+def test_no_class_key_means_never_paid():
+    main.CLASS_KEY = ""
+    main._CLASS["until"] = 9e12
+    assert main.gkey() == "free-key"
+    main.CLASS_KEY = "class-key"; main._CLASS["until"] = 0
