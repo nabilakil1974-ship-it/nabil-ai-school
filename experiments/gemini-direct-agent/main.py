@@ -26,12 +26,13 @@ API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 CLASS_KEY = os.getenv("GEMINI_CLASS_KEY", "").strip()           # a paid Google key (optional)
 CLASS_OR_KEY = os.getenv("OPENROUTER_CLASS_KEY", "").strip()    # or an OpenRouter key: the class voice is paid from its credit
 CLASS_PIN = os.getenv("NABIL_CLASS_PIN", "").strip()
-_CLASS = {"until": 0.0}
+_CLASS = {"until": 0.0, "used": 0}
+CLASS_MAX_ANSWERS = int(os.getenv("NABIL_CLASS_MAX_ANSWERS", "80"))   # a class pays for at most this many spoken answers
 
 
 def class_on() -> bool:
     import time as _t
-    return bool(CLASS_KEY or CLASS_OR_KEY) and _CLASS["until"] > _t.time()
+    return bool(CLASS_KEY or CLASS_OR_KEY) and _CLASS["until"] > _t.time() and _CLASS["used"] < CLASS_MAX_ANSWERS
 
 
 def gkey() -> str:
@@ -182,6 +183,7 @@ async def _gemini_voice(t: str):
     if key not in _GEM_CACHE:
         try:
             if class_on() and CLASS_OR_KEY:
+                _CLASS["used"] += 1
                 pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(CLASS_OR_KEY, text), timeout=35)
             else:
                 pcm = await asyncio.wait_for(lesson_audio.gemini_pcm(gkey(), text), timeout=25)
@@ -1204,6 +1206,8 @@ async def class_mode(payload: ClassReq):
         return re.sub(r"\s+", "", (x or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")))
     if not CLASS_PIN or not hmac.compare_digest(_pin(payload.pin), _pin(CLASS_PIN)):
         raise HTTPException(status_code=403, detail="الرمز غلط.")
+    if payload.on and not class_on():
+        _CLASS["used"] = 0                                            # a new class starts with a fresh allowance
     _CLASS["until"] = _t.time() + max(5, min(120, payload.minutes)) * 60 if payload.on else 0.0
     return await class_status()
 
@@ -1219,7 +1223,8 @@ async def class_try(payload: ClassReq):
 async def class_status():
     import time as _t
     left = max(0, int(_CLASS["until"] - _t.time())) if class_on() else 0
-    return {"ok": True, "configured": bool(CLASS_KEY or CLASS_OR_KEY), "on": left > 0, "minutes_left": (left + 59) // 60}
+    return {"ok": True, "configured": bool(CLASS_KEY or CLASS_OR_KEY), "on": left > 0, "minutes_left": (left + 59) // 60,
+            "answers_used": _CLASS["used"], "answers_max": CLASS_MAX_ANSWERS}
 
 
 @app.get("/class")

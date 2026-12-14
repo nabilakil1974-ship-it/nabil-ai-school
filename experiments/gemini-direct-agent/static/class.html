@@ -7,7 +7,7 @@ button{font:800 19px system-ui,Tahoma;width:100%;min-height:52px;border:0;border
 #go{background:#ffd966;color:#111}#stop{background:#33405f;color:#fff}#st{font-size:20px;font-weight:800;margin:12px 0}.on{color:#7ee0a1}.off{color:#ffb4a8}</style></head>
 <body><div class="c">
 <h1>🎓 وضع الحصة</h1>
-<p>خلال الحصة نبيل بيحكي بصوته الكامل ومن الرصيد المدفوع.<br>بعد الوقت بترجع المنصة عالمجاني لحالها.</p>
+<p>خلال الحصة نبيل بيحكي بصوته الكامل ومن الرصيد المدفوع.<br>بعد ساعة، أو بعد 80 جواب بالصوت، بترجع المنصة عالمجاني لحالها.</p>
 <div id="st">…</div>
 <input id="pin" type="password" inputmode="numeric" placeholder="رمز الحصة" autocomplete="off">
 <button id="go">▶ بلّش الحصة (ساعة)</button>
@@ -18,7 +18,7 @@ button{font:800 19px system-ui,Tahoma;width:100%;min-height:52px;border:0;border
 <script>
 var $=function(i){return document.getElementById(i)};
 function show(d){if(!d.configured){$('st').innerHTML='<span class="off">مفتاح الحصة مش محطوط برندر بعد</span>';return}
- $('st').innerHTML=d.on?'<span class="on">✅ الحصة شغّالة — باقي '+d.minutes_left+' دقيقة</span>':'<span class="off">الحصة مطفية — المنصة عالمجاني</span>'}
+ $('st').innerHTML=d.on?'<span class="on">✅ الحصة شغّالة — باقي '+d.minutes_left+' دقيقة</span><br><small>أجوبة بالصوت: '+d.answers_used+' من '+d.answers_max+'</small>':'<span class="off">الحصة مطفية — المنصة عالمجاني</span>'}
 function load(){fetch('/api/class-mode').then(function(r){return r.json()}).then(show).catch(function(){})}
 function set(on){$('msg').textContent='';fetch('/api/class-mode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({pin:$('pin').value,on:on,minutes:60})})
  .then(function(r){return r.json().then(function(d){if(!r.ok){$('msg').textContent=d.detail||'ما زبط';return}show(d)})}).catch(function(){$('msg').textContent='ما في اتصال، جرّب كمان مرة.'})}

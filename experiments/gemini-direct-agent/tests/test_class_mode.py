@@ -55,3 +55,16 @@ def test_pin_with_arabic_digits_and_spaces():
     c = TestClient(main.app)
     assert c.post("/api/class-mode", json={"pin": " ٤٣٢١ ", "on": True}).json()["on"]
     c.post("/api/class-mode", json={"pin": "4321", "on": False})
+
+
+def test_class_answer_cap(monkeypatch):
+    c = TestClient(main.app)
+    monkeypatch.setattr(main, "CLASS_MAX_ANSWERS", 2)
+    c.post("/api/class-mode", json={"pin": "4321", "on": True})
+    assert main.class_on()
+    main._CLASS["used"] = 2
+    assert not main.class_on() and main.gkey() == "free-key"       # the allowance is used up → free again
+    d = c.get("/api/class-mode").json(); assert d["on"] is False
+    c.post("/api/class-mode", json={"pin": "4321", "on": True})       # a new class: a fresh allowance
+    assert main.class_on() and main._CLASS["used"] == 0
+    c.post("/api/class-mode", json={"pin": "4321", "on": False})
