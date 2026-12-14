@@ -41,7 +41,7 @@ class Beat(BaseModel):
 class LessonRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     language: str = Field(default="ar-LB", max_length=20)
-    format: str = Field(default="16:9", pattern=r"^(16:9|9:16|1:1)$")
+    format: str = Field(default="16:9", pattern=r"^16:9$")
     opening: str = Field(default="", max_length=2000)
     closing: str = Field(default="", max_length=2000)
     beats: list[Beat] = Field(min_length=2, max_length=40)

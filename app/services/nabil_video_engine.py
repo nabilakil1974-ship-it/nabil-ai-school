@@ -104,6 +104,7 @@ def _run(job_id: str) -> None:
         meta=json.loads(probe.stdout);streams=meta.get("streams",[])
         if not output.is_file() or output.stat().st_size<10000: raise RuntimeError("MP4_OUTPUT_EMPTY_OR_TOO_SMALL")
         if not any(s.get("codec_type")=="video" for s in streams) or not any(s.get("codec_type")=="audio" for s in streams): raise RuntimeError("MP4_MISSING_VIDEO_OR_AUDIO_STREAM")
+        shutil.rmtree(work / "frames", ignore_errors=True)
         _status(job_id,status="completed",progress=100,output_file=str(output),file_size=output.stat().st_size,metadata=meta,
                 lip_sync="not_implemented_not_claimed",message="MP4 created; narration stream verified. Lip-sync is not implemented.")
     except Exception as exc: _status(job_id,status="failed",error=f"{type(exc).__name__}: {exc}",progress=0)

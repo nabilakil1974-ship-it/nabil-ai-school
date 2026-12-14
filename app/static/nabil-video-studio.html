@@ -19,7 +19,7 @@ video{width:100%;margin-top:12px;background:#05080d;border-radius:10px}.full{gri
 <p class="muted">اللوح والشرح المرئي يتبعان ترتيب المفاهيم. أرفق صوتاً حقيقياً كاملاً؛ لا نستخدم صوتاً وهمياً.</p><div class="timeline" id="timeline"></div></section>
 <section class="panel"><h2>٢. الصوت والتصدير</h2><label>ملف الصوت الكامل</label><input type="file" id="audio" accept="audio/*">
 <p class="muted">WAV / MP3 / M4A / AAC / OGG / FLAC. يوزّع المحرك مدة الصوت على المقاطع، ويبقي مسار الصوت متصلاً.</p>
-<label>الأبعاد</label><select id="format"><option value="16:9">16:9 — Full HD</option><option value="9:16">9:16 — عمودي</option><option value="1:1">1:1 — مربع</option></select>
+<label>الأبعاد</label><div class="muted">16:9 — Full HD (1920×1080)</div>
 <button id="render">إنشاء فيديو MP4</button><div class="status" id="status">جاهز. أضف الدرس والصوت ثم ابدأ التصيير.</div>
 <video id="preview" controls hidden></video><a id="download" hidden download="nabil-lesson.mp4">تنزيل الفيديو النهائي</a></section>
 <section class="panel full"><h2>٣. حالة المحرك</h2><div class="muted">NABIL Chromium Frame Renderer + FFmpeg · أفتار الأستاذ نبيل الرسمي · فحص مساري الصوت والصورة بعد التصدير.</div><div class="muted">مزامنة حركة الفم غير منفذة في هذا الإصدار، ولن ندّعي وجودها.</div></section></main>
@@ -29,7 +29,7 @@ function timeline(){try{let b=JSON.parse(el("beats").value);el("timeline").inner
 el("beats").addEventListener("input",timeline);timeline();
 el("render").onclick=async()=>{let beats;try{beats=JSON.parse(el("beats").value);if(!Array.isArray(beats)||beats.length<2)throw Error("أدخل فكرتين على الأقل")}catch(e){el("status").textContent="خطأ: "+e.message;return}
 let audio=el("audio").files[0];if(!audio){el("status").textContent="أرفق ملف الصوت الحقيقي أولاً.";return}
-let plan={title:el("title").value,language:el("language").value,format:el("format").value,beats};let form=new FormData();form.append("lesson",JSON.stringify(plan));form.append("audio",audio);
+let plan={title:el("title").value,language:el("language").value,beats};let form=new FormData();form.append("lesson",JSON.stringify(plan));form.append("audio",audio);
 el("render").disabled=true;el("status").textContent="إرسال مهمة التصيير...";
 try{let response=await fetch("/api/video-studio/render",{method:"POST",body:form}),data=await response.json();if(!response.ok)throw Error(data.detail||"تعذر بدء التصيير");let job=data.job_id;
 async function poll(){let s=await fetch("/api/video-studio/jobs/"+job).then(r=>r.json());el("status").textContent="الحالة: "+s.status+"\nالتقدم: "+(s.progress||0)+"%\n"+(s.message||s.error||"");
