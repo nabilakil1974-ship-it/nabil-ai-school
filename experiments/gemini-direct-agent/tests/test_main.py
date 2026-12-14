@@ -77,3 +77,12 @@ class GeminiStreamTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_gemini_json_with_single_backslash_latex():
+    """The exam that failed live: «Invalid \\escape» from LaTeX written with single backslashes."""
+    import exams, teach
+    raw = r'{"title":"t","q":"احسب \(\frac{3}{4}\times 2\) cm","a":"line1\nline2"}'
+    for f in (exams._json, teach._json_of):
+        d = f(raw)
+        assert d["q"] == r"احسب \(\frac{3}{4}\times 2\) cm" and d["a"] == "line1\nline2"

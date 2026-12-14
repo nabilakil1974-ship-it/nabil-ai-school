@@ -191,6 +191,7 @@ async def voice_page():
 # ---------------- exams for teachers: make, print, grade scanned sheets ----------------
 import exams as exams_mod
 import exam_print
+import exam_word
 import exam_sheets
 from fastapi.responses import HTMLResponse as _HTML
 from pydantic import BaseModel as _BM
@@ -284,7 +285,8 @@ class MarkRequest(_BM):
 
 def _exam_view(ex: dict) -> dict:
     k = exams_mod.link_key(auth_routes.ADMIN_TOKEN, ex["id"])
-    return {**ex, "links": {"paper": f"/exam/{ex['id']}/paper?k={k}", "scheme": f"/exam/{ex['id']}/scheme?k={k}", "sheets": f"/exam/{ex['id']}/sheets?k={k}"}}
+    return {**ex, "links": {"paper": f"/exam/{ex['id']}/paper?k={k}", "scheme": f"/exam/{ex['id']}/scheme?k={k}", "sheets": f"/exam/{ex['id']}/sheets?k={k}",
+                           "word": f"/exam/{ex['id']}/word?k={k}", "word_scheme": f"/exam/{ex['id']}/word?what=scheme&k={k}"}}
 
 
 @app.post("/api/exams")
@@ -356,6 +358,17 @@ async def exam_students(eid: int, payload: StudentsRequest, request: Request):
 async def exam_paper(eid: int, k: str = ""):
     _link_ok(eid, k)
     return exam_print.paper_html(await run_in_threadpool(exam_store().get, eid))
+
+
+@app.get("/exam/{eid}/word")
+async def exam_word_file(eid: int, k: str = "", what: str = "paper"):
+    """The exam (or its marking scheme) as a Word file the teacher can edit."""
+    _link_ok(eid, k)
+    ex = await run_in_threadpool(exam_store().get, eid)
+    data = await run_in_threadpool(exam_word.scheme_docx if what == "scheme" else exam_word.paper_docx, ex)
+    name = f"exam-{eid}-{'scheme' if what == 'scheme' else 'paper'}.docx"
+    return _Resp(content=data, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                 headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @app.get("/exam/{eid}/scheme", response_class=_HTML)
