@@ -189,11 +189,17 @@ def _generate_narration_wav(plan: dict[str, Any]) -> bytes:
     scenes[0]["narration"] = " ".join(x for x in (plan.get("opening", ""), scenes[0].get("narration", "")) if x).strip()
     scenes[-1]["narration"] = " ".join(x for x in (scenes[-1].get("narration", ""), plan.get("closing", "")) if x).strip()
     content = []
+    is_arabic = str(plan.get("language", "")).lower().startswith("ar")
     for scene in scenes:
-        spoken = " ".join(x for x in (
+        board_action = (scene.get("board") or {}).get("action", "")
+        example = (scene.get("board") or {}).get("example", "")
+        spoken_parts = [
             scene.get("narration", ""),
+            (("وعلى اللوح: " if is_arabic else "On the board: ") + board_action) if board_action else "",
+            (("مثال: " if is_arabic else "For example: ") + example) if example else "",
             scene.get("student_prompt", ""),
-        ) if x).strip()
+        ]
+        spoken = " ".join(x for x in spoken_parts if x).strip()
         if spoken:
             content.append({
                 "type": "text", "text": spoken,
