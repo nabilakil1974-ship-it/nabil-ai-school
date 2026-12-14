@@ -1,0 +1,64 @@
+name: NABIL source audio to WAV
+
+on:
+  push:
+    branches:
+      - feat/nabil-video-studio-hyperframes
+    paths:
+      - "voice-reference/InShot_20261211_225637583.mp4"
+      - ".github/workflows/nabil-source-audio-wav.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the selected branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/nabil-video-studio-hyperframes
+          lfs: false
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Verify source and inspect original streams
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="voice-reference/InShot_20261211_225637583.mp4"
+          test -s "$SOURCE"
+          ffprobe -v error -show_entries format=duration,size:stream=index,codec_type,codec_name,sample_rate,channels -of json "$SOURCE" | tee source-probe.json
+          AUDIO_STREAMS="$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$SOURCE" | wc -l)"
+          test "$AUDIO_STREAMS" -gt 0
+
+      - name: Extract original audio as PCM WAV (no TTS, no replacement)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          ffmpeg -hide_banner -y -i "voice-reference/InShot_20261211_225637583.mp4" -map 0:a:0 -vn -ac 1 -ar 48000 -c:a pcm_s16le -af "aresample=async=1:first_pts=0" output/nabil-source-audio.wav
+          test -s output/nabil-source-audio.wav
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_name,sample_fmt,sample_rate,channels,bits_per_sample,duration -show_entries format=duration,size -of json output/nabil-source-audio.wav | tee output/wav-probe.json
+          ffmpeg -hide_banner -i output/nabil-source-audio.wav -af volumedetect -f null - 2> output/volume-report.txt
+          cat output/volume-report.txt
+          grep -q "mean_volume:" output/volume-report.txt
+          grep -q "max_volume:" output/volume-report.txt
+          ! grep -q "mean_volume: -inf" output/volume-report.txt
+
+      - name: Upload the converted WAV and inspection reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: nabil-source-audio-wav
+          path: |
+            output/nabil-source-audio.wav
+            output/wav-probe.json
+            output/volume-report.txt
+            source-probe.json
+          if-no-files-found: error
+          retention-days: 14
