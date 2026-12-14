@@ -1027,14 +1027,7 @@ function startListening(){
   }
  }
 }
-const HEARD={text:'',base:'',interim:'',at:0,timer:null};
-function sendHeard(inst){
- clearTimeout(HEARD.timer);const t=(HEARD.text+' '+HEARD.interim).trim();HEARD.text='';HEARD.base='';HEARD.interim='';if(!t||busy||!conversationActive)return;
- const r=currentRecognition||inst;if(r){try{recognitionAbortedMap.set(r,true);r.abort()}catch(_){}}
- if(EMBED&&/^\s*(كم+ل|كم+ل الدرس|تابع|تابع الدرس|خلص|خلاص|بس|يلا كمل|رجاع ع الدرس|ارجع للدرس)\s*[.!؟]*\s*$/.test(t)){backToLesson();return}
- typed.value='';talk(true);beginTurn(t,{fromVoice:true})}
 function beginTurn(message,options={}){
- if(currentRecognition){try{recognitionAbortedMap.set(currentRecognition,true);currentRecognition.abort()}catch(_){}}
  if(!message.trim())return false;
  const requestedLanguage=explicitLanguageIntent(message);
  if(requestedLanguage)forcedSpeechLanguage=requestedLanguage;
