@@ -23,19 +23,20 @@ MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 # «وضع الحصة»: a second, paid key (its own Google project with a prepaid balance) used ONLY while the teacher has switched the
 # class on (60 minutes at a time, with his PIN). Everything else always stays on the free key.
-CLASS_KEY = os.getenv("GEMINI_CLASS_KEY", "").strip()
+CLASS_KEY = os.getenv("GEMINI_CLASS_KEY", "").strip()           # a paid Google key (optional)
+CLASS_OR_KEY = os.getenv("OPENROUTER_CLASS_KEY", "").strip()    # or an OpenRouter key: the class voice is paid from its credit
 CLASS_PIN = os.getenv("NABIL_CLASS_PIN", "").strip()
 _CLASS = {"until": 0.0}
 
 
 def class_on() -> bool:
     import time as _t
-    return bool(CLASS_KEY) and _CLASS["until"] > _t.time()
+    return bool(CLASS_KEY or CLASS_OR_KEY) and _CLASS["until"] > _t.time()
 
 
 def gkey() -> str:
     """The key to use right now: the class key during an active class, otherwise the free key."""
-    return CLASS_KEY if class_on() else API_KEY
+    return CLASS_KEY if (class_on() and CLASS_KEY) else API_KEY
 logger = logging.getLogger("nabil.gemini")
 
 app = FastAPI(title="NABIL Gemini Direct Voice")
@@ -180,7 +181,10 @@ async def _gemini_voice(t: str):
     key = lesson_audio.text_hash(text)
     if key not in _GEM_CACHE:
         try:
-            pcm = await asyncio.wait_for(lesson_audio.gemini_pcm(gkey(), text), timeout=25)
+            if class_on() and CLASS_OR_KEY:
+                pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(CLASS_OR_KEY, text), timeout=35)
+            else:
+                pcm = await asyncio.wait_for(lesson_audio.gemini_pcm(gkey(), text), timeout=25)
         except Exception as exc:
             if lesson_audio._is_limit(exc) == "day" and not class_on():
                 _GEM_OFF["day"] = today
@@ -1194,7 +1198,7 @@ class ClassReq(_BM):
 @app.post("/api/class-mode")
 async def class_mode(payload: ClassReq):
     import time as _t
-    if not CLASS_KEY:
+    if not (CLASS_KEY or CLASS_OR_KEY):
         raise HTTPException(status_code=503, detail="مفتاح الحصة مش محطوط برندر بعد.")
     if not CLASS_PIN or not hmac.compare_digest(payload.pin.strip(), CLASS_PIN):
         raise HTTPException(status_code=403, detail="الرمز غلط.")
@@ -1206,7 +1210,7 @@ async def class_mode(payload: ClassReq):
 async def class_status():
     import time as _t
     left = max(0, int(_CLASS["until"] - _t.time())) if class_on() else 0
-    return {"ok": True, "configured": bool(CLASS_KEY), "on": left > 0, "minutes_left": (left + 59) // 60}
+    return {"ok": True, "configured": bool(CLASS_KEY or CLASS_OR_KEY), "on": left > 0, "minutes_left": (left + 59) // 60}
 
 
 @app.get("/class")

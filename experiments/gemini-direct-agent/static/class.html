@@ -12,6 +12,7 @@ button{font:800 19px system-ui,Tahoma;width:100%;min-height:52px;border:0;border
 <input id="pin" type="password" inputmode="numeric" placeholder="رمز الحصة" autocomplete="off">
 <button id="go">▶ بلّش الحصة (ساعة)</button>
 <button id="stop">■ خلصت الحصة</button>
+<button id="try" style="background:#2a95ff;color:#fff">🔊 جرّب صوت نبيل</button>
 <p id="msg"></p>
 </div>
 <script>
@@ -21,5 +22,7 @@ function show(d){if(!d.configured){$('st').innerHTML='<span class="off">مفتا
 function load(){fetch('/api/class-mode').then(function(r){return r.json()}).then(show).catch(function(){})}
 function set(on){$('msg').textContent='';fetch('/api/class-mode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({pin:$('pin').value,on:on,minutes:60})})
  .then(function(r){return r.json().then(function(d){if(!r.ok){$('msg').textContent=d.detail||'ما زبط';return}show(d)})}).catch(function(){$('msg').textContent='ما في اتصال، جرّب كمان مرة.'})}
+$('try').onclick=function(){$('msg').textContent='عم جرّب…';var a=new Audio('/api/tts?v=gemini&t='+encodeURIComponent('أهلا وسهلا يا شباب، أنا الأستاذ نبيل، ويلّا نبلّش الحصة. '+Date.now()%1000));
+ a.oncanplay=function(){$('msg').textContent='✅ الصوت شغّال'};a.onerror=function(){$('msg').textContent='❌ الصوت ما اشتغل. شغّل الحصة أوّل، وإذا ضلّ هيك خبّرني.'};a.play().catch(function(){})};
 $('go').onclick=function(){set(true)};$('stop').onclick=function(){set(false)};load();setInterval(load,30000);
 </script></body></html>
