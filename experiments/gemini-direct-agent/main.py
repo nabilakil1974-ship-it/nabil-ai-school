@@ -32,6 +32,7 @@ app.include_router(local_voice_router)
 import nabil_tools
 import ai_course
 import lesson_audio
+import lesson_video
 import accounts
 import auth_routes
 from starlette.concurrency import run_in_threadpool
@@ -842,6 +843,66 @@ async def lesson_audio_all(background: BackgroundTasks, grades: str = "9,12", su
 async def lesson_audio_all_status():
     q = laudio().jobs.get("queue") or {}
     return {"running": q.get("running", False), "done": q.get("done", 0), "total": q.get("total", 0), "message": q.get("message", "")}
+
+
+# ---------- «إنتاج فيديو للدرس»: the lesson on the board -> one MP4 (lesson_video.py) ----------
+class VideoRequest(BaseModel):
+    lesson_id: str = Field(min_length=3, max_length=80)
+    board_lang: str = Field(default="en", pattern="^(en|fr|ar)$")
+
+
+async def _video_job(jid: str, script: dict, lesson_id: str, lang: str) -> None:
+    la = laudio()
+    try:
+        st = la.status(script, lesson_id, lang)
+        if st["done"] < st["total"]:                     # steps not voiced yet: voice them once (the same saved lesson audio)
+            lesson_video._set(jid, status="voicing", progress=1, message="عم ولّد صوت Gemini للخطوات يلّي ما إلها صوت محفوظ…")
+            if not API_KEY:
+                return lesson_video.fail(jid, "GEMINI_API_KEY غير مضبوط على الخدمة.")
+            r = await la.generate(script, lesson_id, lang)
+            if r == "limit":
+                return lesson_video.fail(jid, "خلص حدّ Google المجاني لصوت اليوم. الصوت يلّي انعمل محفوظ؛ جرّب الفيديو بكرا.")
+        audio = []
+        for s in lesson_video.plan(script):
+            mp3 = await run_in_threadpool(la.get, script, lesson_id, lang, s["sec"], s["step"])
+            if not mp3 and lesson_audio.spoken(s["say"]):
+                return lesson_video.fail(jid, "في خطوة ما إلها صوت محفوظ بعد. جرّب كمان مرة.")
+            audio.append(mp3 or b"")
+        lesson_video.launch(jid, script, audio)
+    except Exception as exc:
+        lesson_video.fail(jid, "ما قدرت إعمل الفيديو: " + type(exc).__name__)
+
+
+@app.post("/api/lesson-video")
+async def lesson_video_make(payload: VideoRequest, request: Request = None):
+    await _student_or_admin(request)
+    script = await run_in_threadpool(teacher().cached, payload.lesson_id, payload.board_lang)
+    if not script:
+        raise HTTPException(status_code=404, detail="افتح الدرس على اللوح أولاً، بعدين اعمل الفيديو.")
+    try:
+        jid = lesson_video.reserve(payload.lesson_id, payload.board_lang)
+    except lesson_video.VideoError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    asyncio.get_running_loop().create_task(_video_job(jid, script, payload.lesson_id, payload.board_lang))
+    return {"ok": True, "job": jid}
+
+
+@app.get("/api/lesson-video/{jid}")
+async def lesson_video_status(jid: str):
+    j = lesson_video.get(jid)
+    if not j:
+        raise HTTPException(status_code=404, detail="ما في فيديو بهالرقم.")
+    return j
+
+
+@app.get("/api/lesson-video/{jid}/file")
+async def lesson_video_file(jid: str, download: int = 0):
+    p = lesson_video.output(jid)
+    if not p:
+        raise HTTPException(status_code=404, detail="الفيديو مش جاهز.")
+    j = lesson_video.get(jid) or {}
+    name = f"nabil-{j.get('lesson_id', 'lesson')}.mp4"
+    return FileResponse(p, media_type="video/mp4", filename=name if download else None)
 
 
 @app.get("/voice-lessons")

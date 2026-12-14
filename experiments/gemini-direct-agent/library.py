@@ -84,6 +84,12 @@ async def source(lesson_id: str) -> Dict[str, Any]:
     item = lesson(lesson_id)
     if not item:
         return {"lesson": None, "kind": "missing", "text": "", "figs": {}}
+    if item["source"] == "file":                        # a lesson kept as a file in data/lessons (e.g. chapter 8 functional groups)
+        try:
+            with open(os.path.join(ROOT, "data", "lessons", lesson_id + ".md"), encoding="utf-8") as f:
+                return {"lesson": item, "kind": "file", "text": f.read()[:MAX_SOURCE_CHARS], "figs": {}}
+        except OSError:
+            pass
     if item["source"] == "discover":
         d = await _get_json(f"{NABIL_BASE}/lessons/discover/{lesson_id}.json")
         if d:

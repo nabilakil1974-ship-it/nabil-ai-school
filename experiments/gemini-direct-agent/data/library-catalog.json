@@ -1,3767 +1,3776 @@
 {
-"source": "NABIL platform library: public/lessons/discover/*.json (full lessons) and public/lessons/catalog-sciences.json (science lesson titles, text from /api/lesson-cache)",
-"lessons": [
-{
-"id": "g01-math-en-001",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "تحديد المواقع",
-"en": "Positioning",
-"source": "discover"
-},
-{
-"id": "g01-math-en-002",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الأعداد من 1 إلى 3",
-"en": "The numbers from 1 to 3",
-"source": "discover"
-},
-{
-"id": "g01-math-en-003",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الأعداد من 1 إلى 5",
-"en": "The numbers from 1 to 5",
-"source": "discover"
-},
-{
-"id": "g01-math-en-004",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "مقارنة الأعداد من 1 إلى 5",
-"en": "Comparing the numbers from 1 to 5",
-"source": "discover"
-},
-{
-"id": "g01-math-en-005",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "المجموع",
-"en": "Total",
-"source": "discover"
-},
-{
-"id": "g01-math-en-006",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الجمع",
-"en": "Addition",
-"source": "discover"
-},
-{
-"id": "g01-math-en-007",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الكتابة الجمعية",
-"en": "Additive writings",
-"source": "discover"
-},
-{
-"id": "g01-math-en-008",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الجمع",
-"en": "Add",
-"source": "discover"
-},
-{
-"id": "g01-math-en-009",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الخطوط",
-"en": "Lines",
-"source": "discover"
-},
-{
-"id": "g01-math-en-010",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الأعداد من 1 إلى 7",
-"en": "The numbers from 1 to 7",
-"source": "discover"
-},
-{
-"id": "g01-math-en-011",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الأعداد من 1 إلى 9",
-"en": "The numbers from 1 to 9",
-"source": "discover"
-},
-{
-"id": "g01-math-en-012",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "بقدر",
-"en": "As many as",
-"source": "discover"
-},
-{
-"id": "g01-math-en-013",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "أكثر من - أقل من",
-"en": "More than - Fewer than",
-"source": "discover"
-},
-{
-"id": "g01-math-en-014",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "ترتيب الأعداد حتى 9",
-"en": "Order of numbers up to 9",
-"source": "discover"
-},
-{
-"id": "g01-math-en-015",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "مقارنة الأعداد حتى 9",
-"en": "Comparing numbers up to 9",
-"source": "discover"
-},
-{
-"id": "g01-math-en-016",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الكتابة الجمعية (تتمة)",
-"en": "Additive writings (continuation)",
-"source": "discover"
-},
-{
-"id": "g01-math-en-017",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الجمع (تتمة)",
-"en": "Add (continuation)",
-"source": "discover"
-},
-{
-"id": "g01-math-en-018",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الأشكال الهندسية",
-"en": "Geometric shapes",
-"source": "discover"
-},
-{
-"id": "g01-math-en-019",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "التجميع",
-"en": "Grouping",
-"source": "discover"
-},
-{
-"id": "g01-math-en-020",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "العشرات والآحاد",
-"en": "Tens and ones",
-"source": "discover"
-},
-{
-"id": "g01-math-en-021",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "العشرات والآحاد (تتمة)",
-"en": "Tens and ones (continuation)",
-"source": "discover"
-},
-{
-"id": "g01-math-en-022",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "كتابة العدد 10",
-"en": "Writing 10",
-"source": "discover"
-},
-{
-"id": "g01-math-en-023",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "كتابة العدد 10",
-"en": "The writing of 10",
-"source": "discover"
-},
-{
-"id": "g01-math-en-024",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الأعداد حتى 13",
-"en": "The numbers up to 13",
-"source": "discover"
-},
-{
-"id": "g01-math-en-025",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الأعداد حتى 16",
-"en": "The numbers up to 16",
-"source": "discover"
-},
-{
-"id": "g01-math-en-026",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الرسم بالمسطرة",
-"en": "Draw with a ruler",
-"source": "discover"
-},
-{
-"id": "g01-math-en-027",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الأعداد حتى 19",
-"en": "The numbers up to 19",
-"source": "discover"
-},
-{
-"id": "g01-math-en-028",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "ترتيب الأعداد حتى 19",
-"en": "Order of numbers up to 19",
-"source": "discover"
-},
-{
-"id": "g01-math-en-029",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "مقارنة الأعداد حتى 19",
-"en": "Comparing numbers up to 19",
-"source": "discover"
-},
-{
-"id": "g01-math-en-030",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "المجسّمات",
-"en": "Solids",
-"source": "discover"
-},
-{
-"id": "g01-math-en-031",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الجمع على خط الأعداد",
-"en": "Add on the number line",
-"source": "discover"
-},
-{
-"id": "g01-math-en-032",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الجمع مع 6 و7",
-"en": "Add with 6 and 7",
-"source": "discover"
-},
-{
-"id": "g01-math-en-033",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "مقارنة الأطوال",
-"en": "Comparing lengths",
-"source": "discover"
-},
-{
-"id": "g01-math-en-034",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "العشرات من 20 إلى 60",
-"en": "The tens from 20 up to 60",
-"source": "discover"
-},
-{
-"id": "g01-math-en-035",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "جمع العشرات",
-"en": "Adding tens",
-"source": "discover"
-},
-{
-"id": "g01-math-en-036",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الأعداد حتى 69",
-"en": "The numbers up to 69",
-"source": "discover"
-},
-{
-"id": "g01-math-en-037",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "ترتيب الأعداد حتى 69",
-"en": "Order of numbers up to 69",
-"source": "discover"
-},
-{
-"id": "g01-math-en-038",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "قياس الأطوال",
-"en": "Measure of lengths",
-"source": "discover"
-},
-{
-"id": "g01-math-en-039",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الأعداد الترتيبية",
-"en": "Ordinal numbers",
-"source": "discover"
-},
-{
-"id": "g01-math-en-040",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "جمع العشرات",
-"en": "Add tens",
-"source": "discover"
-},
-{
-"id": "g01-math-en-041",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الحساب السريع",
-"en": "Fast computation",
-"source": "discover"
-},
-{
-"id": "g01-math-en-042",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "جمع عدد من رقم واحد",
-"en": "Add a number of one digit",
-"source": "discover"
-},
-{
-"id": "g01-math-en-043",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "مسائل",
-"en": "Problems",
-"source": "discover"
-},
-{
-"id": "g01-math-en-044",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "جمع عدة أعداد",
-"en": "Addition of several numbers",
-"source": "discover"
-},
-{
-"id": "g01-math-en-045",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الجمع مع 8 و9",
-"en": "Add with 8 and 9",
-"source": "discover"
-},
-{
-"id": "g01-math-en-046",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الجمع بالتجميع في عشرات",
-"en": "Add by grouping by 10",
-"source": "discover"
-},
-{
-"id": "g01-math-en-047",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "تطابق الأشكال بالوضع فوق بعضها",
-"en": "Superposition of figures",
-"source": "discover"
-},
-{
-"id": "g01-math-en-048",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الطرح",
-"en": "Subtraction",
-"source": "discover"
-},
-{
-"id": "g01-math-en-049",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "إشارة «−»",
-"en": "The sign “−”",
-"source": "discover"
-},
-{
-"id": "g01-math-en-050",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الجمع دون حمل",
-"en": "Addition without carry-out",
-"source": "discover"
-},
-{
-"id": "g01-math-en-051",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "مسائل (تابع)",
-"en": "Problems (continuation)",
-"source": "discover"
-},
-{
-"id": "g01-math-en-052",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "التناظر",
-"en": "Symmetry",
-"source": "discover"
-},
-{
-"id": "g01-math-en-053",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الأعداد حتى 79",
-"en": "The numbers up to 79",
-"source": "discover"
-},
-{
-"id": "g01-math-en-054",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "نجمع أم نطرح",
-"en": "Add or subtract",
-"source": "discover"
-},
-{
-"id": "g01-math-en-055",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الجمع مع حمل",
-"en": "Addition with carry-out",
-"source": "discover"
-},
-{
-"id": "g01-math-en-056",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الأعداد حتى 89",
-"en": "The numbers up to 89",
-"source": "discover"
-},
-{
-"id": "g01-math-en-057",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "الأعداد حتى 99",
-"en": "The numbers up to 99",
-"source": "discover"
-},
-{
-"id": "g01-math-en-058",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "ترتيب الأعداد",
-"en": "Order of numbers",
-"source": "discover"
-},
-{
-"id": "g01-math-en-059",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "مقارنة الأعداد",
-"en": "Comparing numbers",
-"source": "discover"
-},
-{
-"id": "g01-math-en-060",
-"grade": 1,
-"subject": "math",
-"track": "",
-"ar": "إعادة رسم الأشكال",
-"en": "Reproduction of figures",
-"source": "discover"
-},
-{
-"id": "g02-math-en-001",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "الأعداد حتى 20",
-"en": "Numbers up to 20",
-"source": "discover"
-},
-{
-"id": "g02-math-en-002",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "ترتيب الأعداد حتى 20",
-"en": "Order of numbers up to 20",
-"source": "discover"
-},
-{
-"id": "g02-math-en-003",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "الجمع (1)",
-"en": "Addition (1)",
-"source": "discover"
-},
-{
-"id": "g02-math-en-004",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "الجمع أم الطرح",
-"en": "Adding or Subtracting",
-"source": "discover"
-},
-{
-"id": "g02-math-en-005",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "القطعة المستقيمة",
-"en": "Segment",
-"source": "discover"
-},
-{
-"id": "g02-math-en-006",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "الأعداد حتى 69",
-"en": "Numbers up to 69",
-"source": "discover"
-},
-{
-"id": "g02-math-en-007",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "ترتيب الأعداد حتى 69",
-"en": "Order of Numbers up to 69",
-"source": "discover"
-},
-{
-"id": "g02-math-en-008",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "الجمع (2)",
-"en": "Addition (2)",
-"source": "discover"
-},
-{
-"id": "g02-math-en-009",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "إيجاد المعلومات",
-"en": "Finding Information",
-"source": "discover"
-},
-{
-"id": "g02-math-en-010",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "تحديد مربعات الشبكة",
-"en": "Locating the Squares of a Grid",
-"source": "discover"
-},
-{
-"id": "g02-math-en-013",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "ترتيب الأعداد حتى 99",
-"en": "Order of numbers up to 99",
-"source": "discover"
-},
-{
-"id": "g02-math-en-014",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "الجمع: تقنية الحساب (1)",
-"en": "Addition: calculation technique (1)",
-"source": "discover"
-},
-{
-"id": "g02-math-en-017",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "الطرح (1)",
-"en": "Subtraction (1)",
-"source": "discover"
-},
-{
-"id": "g02-math-en-018",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "فهم المعلومات",
-"en": "Understanding Information",
-"source": "discover"
-},
-{
-"id": "g02-math-en-019",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "إعادة رسم الأشكال",
-"en": "Reproducing Figures",
-"source": "discover"
-},
-{
-"id": "g02-math-en-020",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "مسائل (3)",
-"en": "Problems (3)",
-"source": "discover"
-},
-{
-"id": "g02-math-en-021",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "جمع أو طرح الآحاد والعشرات",
-"en": "Adding or Subtracting Ones and Tens",
-"source": "discover"
-},
-{
-"id": "g02-math-en-024",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "الطرح: تقنية الحساب (1)",
-"en": "Subtraction: calculation technique (1)",
-"source": "discover"
-},
-{
-"id": "g02-math-en-025",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "ترتيب المعطيات",
-"en": "Sorting the given",
-"source": "discover"
-},
-{
-"id": "g02-math-en-026",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "قياس الطول: السنتيمتر",
-"en": "Measurement of length: the centimeter",
-"source": "discover"
-},
-{
-"id": "g02-math-en-031",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "الأعداد حتى 199",
-"en": "Numbers up to 199",
-"source": "discover"
-},
-{
-"id": "g02-math-en-032",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "ترتيب الأعداد حتى 199",
-"en": "Order of numbers up to 199",
-"source": "discover"
-},
-{
-"id": "g02-math-en-033",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "مسائل (6)",
-"en": "Problems (6)",
-"source": "discover"
-},
-{
-"id": "g02-math-en-034",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "اتباع التعليمات المصوّرة",
-"en": "Following visual instructions",
-"source": "discover"
-},
-{
-"id": "g02-math-en-035",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "إشارة الضرب «×»",
-"en": "The sign “×”",
-"source": "discover"
-},
-{
-"id": "g02-math-en-036",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "الجداء (ناتج الضرب)",
-"en": "Product",
-"source": "discover"
-},
-{
-"id": "g02-math-en-037",
-"grade": 2,
-"subject": "math",
-"track": "",
-"ar": "الضرب: جدولا 2 و10",
-"en": "Multiplication: tables of 2 and 10",
-"source": "discover"
-},
-{
-"id": "g03-math-en-001",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "الأعداد حتى 99",
-"en": "Numbers Up to 99",
-"source": "discover"
-},
-{
-"id": "g03-math-en-002",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "الأعداد حتى 999",
-"en": "Numbers Up to 999",
-"source": "discover"
-},
-{
-"id": "g03-math-en-003",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "الجمع",
-"en": "Addition",
-"source": "discover"
-},
-{
-"id": "g03-math-en-004",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "الجمع",
-"en": "Adding",
-"source": "discover"
-},
-{
-"id": "g03-math-en-005",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "قراءة التقويم",
-"en": "Reading the Calendar",
-"source": "discover"
-},
-{
-"id": "g03-math-en-006",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "البحث عن المعلومات",
-"en": "Finding Information",
-"source": "discover"
-},
-{
-"id": "g03-math-en-007",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "الجمع والطرح",
-"en": "Adding and Subtraction",
-"source": "discover"
-},
-{
-"id": "g03-math-en-008",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "الطرح",
-"en": "Subtraction",
-"source": "discover"
-},
-{
-"id": "g03-math-en-009",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "الطرح مع الاستلاف",
-"en": "Subtracting",
-"source": "discover"
-},
-{
-"id": "g03-math-en-053",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "تقنية القسمة (1)",
-"en": "Division Technique (1)",
-"source": "discover"
-},
-{
-"id": "g03-math-en-055",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "التناظر",
-"en": "Symmetry",
-"source": "discover"
-},
-{
-"id": "g03-math-en-056",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "القسمة",
-"en": "Division",
-"source": "discover"
-},
-{
-"id": "g03-math-en-057",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "تقنية القسمة (2)",
-"en": "Division Technique (2)",
-"source": "discover"
-},
-{
-"id": "g03-math-en-058",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "إعادة رسم الأشكال",
-"en": "Reproduction of Figures",
-"source": "discover"
-},
-{
-"id": "g03-math-en-059",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "كتابة مسألة",
-"en": "Writing a Problem",
-"source": "discover"
-},
-{
-"id": "g03-math-en-060",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "تقنية القسمة (3)",
-"en": "Division Technique (3)",
-"source": "discover"
-},
-{
-"id": "g03-math-en-061",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "مسائل (7)",
-"en": "Problems (7)",
-"source": "discover"
-},
-{
-"id": "g03-math-en-062",
-"grade": 3,
-"subject": "math",
-"track": "",
-"ar": "مسائل (8)",
-"en": "Problems (8)",
-"source": "discover"
-},
-{
-"id": "g04-math-en-01",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "بناء المجسّمات",
-"en": "Construction of solids",
-"source": "discover"
-},
-{
-"id": "g04-math-en-02",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "الآلة الحاسبة",
-"en": "The calculator",
-"source": "discover"
-},
-{
-"id": "g04-math-en-03",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "مئات الآلاف",
-"en": "The hundreds of thousands",
-"source": "discover"
-},
-{
-"id": "g04-math-en-04",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "الضرب وخصائصه",
-"en": "Multiplication and its properties",
-"source": "discover"
-},
-{
-"id": "g04-math-en-05",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "مضاعفات عدد طبيعي",
-"en": "Multiples of a natural number",
-"source": "discover"
-},
-{
-"id": "g04-math-en-06",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "الإحصاء",
-"en": "Statistics",
-"source": "discover"
-},
-{
-"id": "g04-math-en-07",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "الملايين",
-"en": "The millions",
-"source": "discover"
-},
-{
-"id": "g04-math-en-08",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "مقارنة الأعداد الكبيرة",
-"en": "Comparison of large numbers",
-"source": "discover"
-},
-{
-"id": "g04-math-en-09",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "المستقيمات المتوازية",
-"en": "Parallel lines",
-"source": "discover"
-},
-{
-"id": "g04-math-en-10",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "خصائص قابلية القسمة على 2 و5 و10",
-"en": "Characteristics of divisibility by 2, 5 and 10",
-"source": "discover"
-},
-{
-"id": "g04-math-en-11",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "وحدات قياس الطول",
-"en": "Units of length",
-"source": "discover"
-},
-{
-"id": "g04-math-en-12",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "قسمة عدد على عدد من رقم واحد",
-"en": "Division of a number by a numeral",
-"source": "discover"
-},
-{
-"id": "g04-math-en-13",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "عملية القسمة",
-"en": "The function divide",
-"source": "discover"
-},
-{
-"id": "g04-math-en-14",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "الدائرة",
-"en": "The circle",
-"source": "discover"
-},
-{
-"id": "g04-math-en-15",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "الكسور",
-"en": "Fractions",
-"source": "discover"
-},
-{
-"id": "g04-math-en-16",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "الأشكال الرباعية",
-"en": "Quadrilaterals",
-"source": "discover"
-},
-{
-"id": "g04-math-en-17",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "مقارنة الكسور",
-"en": "Comparing fractions",
-"source": "discover"
-},
-{
-"id": "g04-math-en-18",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "العمليات على الكسور",
-"en": "Operations on fractions",
-"source": "discover"
-},
-{
-"id": "g04-math-en-19",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "بُعد نقطة عن مستقيم",
-"en": "Distance from a point to a line",
-"source": "discover"
-},
-{
-"id": "g04-math-en-20",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "العدّ الستّيني",
-"en": "Sexagesimal numeration",
-"source": "discover"
-},
-{
-"id": "g04-math-en-21",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "حساب المدد الزمنية والأوقات",
-"en": "Computation of durations and times",
-"source": "discover"
-},
-{
-"id": "g04-math-en-22",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "الأعداد العشرية (1)",
-"en": "Decimal numbers (1)",
-"source": "discover"
-},
-{
-"id": "g04-math-en-23",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "تحديد موقع نقطة",
-"en": "Locating a point",
-"source": "discover"
-},
-{
-"id": "g04-math-en-24",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "القسمة على مضاعفات العدد 10",
-"en": "Division by the multiples of 10",
-"source": "discover"
-},
-{
-"id": "g04-math-en-25",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "القسمة على عدد من رقمين",
-"en": "Division by a number of two digits",
-"source": "discover"
-},
-{
-"id": "g04-math-en-26",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "الأعداد العشرية (2)",
-"en": "Decimal numbers (2)",
-"source": "discover"
-},
-{
-"id": "g04-math-en-27",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "التناظر بالنسبة إلى محور",
-"en": "Symmetry with respect to an axis",
-"source": "discover"
-},
-{
-"id": "g04-math-en-28",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "جمع الأعداد العشرية",
-"en": "Addition of decimals",
-"source": "discover"
-},
-{
-"id": "g04-math-en-29",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "طرح الأعداد العشرية",
-"en": "Subtraction of decimals",
-"source": "discover"
-},
-{
-"id": "g04-math-en-30",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "قياس الطول",
-"en": "Measure of length",
-"source": "discover"
-},
-{
-"id": "g04-math-en-31",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "ضرب عدد عشري في عدد صحيح",
-"en": "Multiplication of a decimal by an integer",
-"source": "discover"
-},
-{
-"id": "g04-math-en-32",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "قياس الكتل",
-"en": "Measuring masses",
-"source": "discover"
-},
-{
-"id": "g04-math-en-33",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "قياس السعات",
-"en": "Measuring capacities",
-"source": "discover"
-},
-{
-"id": "g04-math-en-34",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "قياس المساحات",
-"en": "Measuring areas",
-"source": "discover"
-},
-{
-"id": "g04-math-en-35",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "المسائل",
-"en": "Problems",
-"source": "discover"
-},
-{
-"id": "g04-math-en-36",
-"grade": 4,
-"subject": "math",
-"track": "",
-"ar": "التقويم الذاتي",
-"en": "Self-evaluation",
-"source": "discover"
-},
-{
-"id": "g05-math-en-01",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "المكعب",
-"en": "The cube",
-"source": "discover"
-},
-{
-"id": "g05-math-en-02",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "نظام العدّ العشري",
-"en": "Decimal numeration system",
-"source": "discover"
-},
-{
-"id": "g05-math-en-03",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "المضاعفات المشتركة لعددين طبيعيين",
-"en": "Common multiples of two natural numbers",
-"source": "discover"
-},
-{
-"id": "g05-math-en-04",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "أنماط المجسّمات",
-"en": "Patterns of solids",
-"source": "discover"
-},
-{
-"id": "g05-math-en-05",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "قواسم عدد طبيعي",
-"en": "Divisors of a natural number",
-"source": "discover"
-},
-{
-"id": "g05-math-en-06",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "قطر الدائرة",
-"en": "Diameter of a circle",
-"source": "discover"
-},
-{
-"id": "g05-math-en-07",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "خصائص القسمة على 3 و4 و9",
-"en": "Characteristics of divisibility by 3, 4, and 9",
-"source": "discover"
-},
-{
-"id": "g05-math-en-08",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "المحيط",
-"en": "The perimeter",
-"source": "discover"
-},
-{
-"id": "g05-math-en-09",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "الكسور: التمثيل والمقارنة بالوحدة",
-"en": "Fractions: representation, comparison to the unit",
-"source": "discover"
-},
-{
-"id": "g05-math-en-10",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "الأسطوانة والمخروط",
-"en": "Cylinder and cone",
-"source": "discover"
-},
-{
-"id": "g05-math-en-11",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "الكسور: التكافؤ والتبسيط والمقارنة",
-"en": "Fractions: equivalence, simplifying, comparison",
-"source": "discover"
-},
-{
-"id": "g05-math-en-12",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "المسافة بين مستقيمين متوازيين",
-"en": "Distance between two parallel lines",
-"source": "discover"
-},
-{
-"id": "g05-math-en-13",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "جمع الكسور",
-"en": "Addition of fractions",
-"source": "discover"
-},
-{
-"id": "g05-math-en-14",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "خصائص الأشكال الرباعية",
-"en": "Characteristics of quadrilaterals",
-"source": "discover"
-},
-{
-"id": "g05-math-en-15",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "طرح الكسور",
-"en": "Subtraction of fractions",
-"source": "discover"
-},
-{
-"id": "g05-math-en-16",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "الأعداد الكسرية",
-"en": "Mixed numbers",
-"source": "discover"
-},
-{
-"id": "g05-math-en-17",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "الإحصاء",
-"en": "Statistics",
-"source": "discover"
-},
-{
-"id": "g05-math-en-18",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "تمثيل الأعداد العشرية",
-"en": "Representation of decimal numbers",
-"source": "discover"
-},
-{
-"id": "g05-math-en-19",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "مقارنة الأعداد العشرية",
-"en": "Comparison of decimals",
-"source": "discover"
-},
-{
-"id": "g05-math-en-20",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "جمع الأعداد العشرية",
-"en": "Addition of decimals",
-"source": "discover"
-},
-{
-"id": "g05-math-en-21",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "طرح الأعداد العشرية",
-"en": "Subtraction of decimals",
-"source": "discover"
-},
-{
-"id": "g05-math-en-22",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "التكبير والتصغير",
-"en": "Dilation",
-"source": "discover"
-},
-{
-"id": "g05-math-en-23",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "ضرب مدة زمنية في عدد طبيعي",
-"en": "Product of a duration by a natural number",
-"source": "discover"
-},
-{
-"id": "g05-math-en-24",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "قسمة عدد عشري على عدد طبيعي",
-"en": "Division of a decimal by a natural number",
-"source": "discover"
-},
-{
-"id": "g05-math-en-25",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "الزوايا",
-"en": "Angles",
-"source": "discover"
-},
-{
-"id": "g05-math-en-26",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "خارج القسمة العشري",
-"en": "Decimal quotient",
-"source": "discover"
-},
-{
-"id": "g05-math-en-27",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "ضرب عددين عشريين",
-"en": "Multiplication of two decimals",
-"source": "discover"
-},
-{
-"id": "g05-math-en-28",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "مساحة المربع والمستطيل",
-"en": "Area of a square and rectangle",
-"source": "discover"
-},
-{
-"id": "g05-math-en-29",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "محيط الدائرة",
-"en": "Length of a circle",
-"source": "discover"
-},
-{
-"id": "g05-math-en-30",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "قسمة عددين عشريين",
-"en": "Division of two decimals",
-"source": "discover"
-},
-{
-"id": "g05-math-en-31",
-"grade": 5,
-"subject": "math",
-"track": "",
-"ar": "مساحة القرص",
-"en": "Area of a disc",
-"source": "discover"
-},
-{
-"id": "g06-math-en-01",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "ترتيب العمليات",
-"en": "Order of operations",
-"source": "discover"
-},
-{
-"id": "g06-math-en-02",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "تطوّر الأعداد",
-"en": "Development of numbers",
-"source": "discover"
-},
-{
-"id": "g06-math-en-03",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "المستقيمات والدوائر",
-"en": "Lines and circles",
-"source": "discover"
-},
-{
-"id": "g06-math-en-04",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "المضاعف المشترك الأصغر والقاسم المشترك الأكبر لعددين صحيحين",
-"en": "L.C.M. and G.C.D. of two whole numbers",
-"source": "discover"
-},
-{
-"id": "g06-math-en-05",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "الأنماط والمجسّمات",
-"en": "Patterns and solids",
-"source": "discover"
-},
-{
-"id": "g06-math-en-06",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "القوى",
-"en": "Powers",
-"source": "discover"
-},
-{
-"id": "g06-math-en-07",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "الزوايا المتجاورة والزوايا المتقابلة بالرأس",
-"en": "Adjacent angles and vertically opposite angles",
-"source": "discover"
-},
-{
-"id": "g06-math-en-08",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "الكسور غير القابلة للاختزال",
-"en": "Irreducible fractions",
-"source": "discover"
-},
-{
-"id": "g06-math-en-09",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "منصّف الزاوية",
-"en": "Bisector of an angle",
-"source": "discover"
-},
-{
-"id": "g06-math-en-10",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "الكسور العشرية - الكتابة الكسرية للعدد العشري",
-"en": "Decimal fractions - fractional writing of a decimal number",
-"source": "discover"
-},
-{
-"id": "g06-math-en-11",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "المنصّف العمودي لقطعة مستقيمة",
-"en": "The perpendicular bisector of a segment",
-"source": "discover"
-},
-{
-"id": "g06-math-en-12",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "المثلثات",
-"en": "Triangles",
-"source": "discover"
-},
-{
-"id": "g06-math-en-13",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "تحليل العدد العشري بدلالة قوى العدد 10",
-"en": "Development of a decimal number in terms of powers of 10",
-"source": "discover"
-},
-{
-"id": "g06-math-en-14",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "التناظر المركزي",
-"en": "Central symmetry",
-"source": "discover"
-},
-{
-"id": "g06-math-en-15",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "حساب المساحات",
-"en": "Calculating areas",
-"source": "discover"
-},
-{
-"id": "g06-math-en-16",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "الحساب على التعابير الحرفية",
-"en": "Calculation on literal expressions",
-"source": "discover"
-},
-{
-"id": "g06-math-en-17",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "الأعداد الموجَّهة",
-"en": "Signed numbers",
-"source": "discover"
-},
-{
-"id": "g06-math-en-18",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "مقارنة الأعداد الموجَّهة",
-"en": "Comparison of signed numbers",
-"source": "discover"
-},
-{
-"id": "g06-math-en-19",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "ضرب الكسور وقسمتها",
-"en": "Multiplying and dividing fractions",
-"source": "discover"
-},
-{
-"id": "g06-math-en-20",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "ناتج القسمة والنسبة",
-"en": "Quotient and ratio",
-"source": "discover"
-},
-{
-"id": "g06-math-en-21",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "النسبة المئوية",
-"en": "Percentage",
-"source": "discover"
-},
-{
-"id": "g06-math-en-22",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "التناسب",
-"en": "Proportionality",
-"source": "discover"
-},
-{
-"id": "g06-math-en-23",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "الإحصاء",
-"en": "Statistics",
-"source": "discover"
-},
-{
-"id": "g06-math-en-24",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "جمع الأعداد النسبية الموجبة والسالبة وطرحها",
-"en": "Addition and subtraction of signed numbers",
-"source": "discover"
-},
-{
-"id": "g06-math-en-25",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "الحجم (1)",
-"en": "Volume (1)",
-"source": "discover"
-},
-{
-"id": "g06-math-en-26",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "قسمة مدة زمنية على عدد صحيح",
-"en": "Division of a duration by an integer",
-"source": "discover"
-},
-{
-"id": "g06-math-en-27",
-"grade": 6,
-"subject": "math",
-"track": "",
-"ar": "الحجم (2)",
-"en": "Volume (2)",
-"source": "discover"
-},
-{
-"id": "g07-math-en-02",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "الأعداد الأولية",
-"en": "Prime numbers",
-"source": "discover"
-},
-{
-"id": "g07-math-en-04",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "الأعداد الصحيحة النسبية (زائد وناقص)",
-"en": "Signed numbers (+ and −)",
-"source": "discover"
-},
-{
-"id": "g07-math-en-05",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "الأعداد الصحيحة النسبية (ضرب وقسمة)",
-"en": "Signed numbers (× and ÷)",
-"source": "discover"
-},
-{
-"id": "g07-math-en-06",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "الزوايا والمستقيمات",
-"en": "Angles and lines",
-"source": "discover"
-},
-{
-"id": "g07-math-en-07",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "اختصار الكسور",
-"en": "Reduce fractions",
-"source": "discover"
-},
-{
-"id": "g07-math-en-08",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "الكسور العشرية",
-"en": "Decimal fractions",
-"source": "discover"
-},
-{
-"id": "g07-math-en-09",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "تعيين نقطة في المستوي",
-"en": "Locating a point in the plane",
-"source": "discover"
-},
-{
-"id": "g07-math-en-10",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "العبارات الجبرية",
-"en": "Algebraic Expressions",
-"source": "discover"
-},
-{
-"id": "g07-math-en-11",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "المنصّفات العمودية",
-"en": "Perpendicular bisectors",
-"source": "discover"
-},
-{
-"id": "g07-math-en-12",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "المحل الهندسي",
-"en": "Locus",
-"source": "discover"
-},
-{
-"id": "g07-math-en-13",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "التناسب",
-"en": "Proportion",
-"source": "discover"
-},
-{
-"id": "g07-math-en-14",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "الإحصاء",
-"en": "Statistics",
-"source": "discover"
-},
-{
-"id": "g07-math-en-15",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "المعادلات",
-"en": "Equations",
-"source": "discover"
-},
-{
-"id": "g07-math-en-ch04",
-"grade": 7,
-"subject": "math",
-"track": "",
-"ar": "المثلثات: حالات تساوي المثلثات",
-"en": "Triangles: Case of Equality",
-"source": "discover"
-},
-{
-"id": "g08-math-en-01",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "القوى",
-"en": "Powers",
-"source": "discover"
-},
-{
-"id": "g08-math-en-02",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "الدائرة",
-"en": "The circle",
-"source": "discover"
-},
-{
-"id": "g08-math-en-03",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "المربع",
-"en": "The square",
-"source": "discover"
-},
-{
-"id": "g08-math-en-04",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "قوى العدد 10",
-"en": "Powers of 10",
-"source": "discover"
-},
-{
-"id": "g08-math-en-05",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "المستطيل",
-"en": "The rectangle",
-"source": "discover"
-},
-{
-"id": "g08-math-en-06",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "الكسور الحرفية",
-"en": "Literal fractions",
-"source": "discover"
-},
-{
-"id": "g08-math-en-08",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "الجذور التربيعية",
-"en": "Square Roots",
-"source": "discover"
-},
-{
-"id": "g08-math-en-09",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "متوازي الأضلاع",
-"en": "The parallelogram",
-"source": "discover"
-},
-{
-"id": "g08-math-en-10",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "المتطابقات الشهيرة",
-"en": "Remarkable identities",
-"source": "discover"
-},
-{
-"id": "g08-math-en-11",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "مبرهنة المنتصفين",
-"en": "Midpoint theorem",
-"source": "discover"
-},
-{
-"id": "g08-math-en-12",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "الأقواس والزوايا",
-"en": "Arcs and angles",
-"source": "discover"
-},
-{
-"id": "g08-math-en-13",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "نظرية فيثاغورس",
-"en": "Pythagoras theorem",
-"source": "discover"
-},
-{
-"id": "g08-math-en-14",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "المعادلات",
-"en": "Equations",
-"source": "discover"
-},
-{
-"id": "g08-math-en-15",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "الكسور الجبرية",
-"en": "Rational fractions",
-"source": "discover"
-},
-{
-"id": "g08-math-en-16",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "المثلث القائم",
-"en": "Right triangle",
-"source": "discover"
-},
-{
-"id": "g08-math-en-17",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "المتراجحات",
-"en": "Inequalities",
-"source": "discover"
-},
-{
-"id": "g08-math-en-18",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "التمثيل في معلم",
-"en": "Plotting in a system",
-"source": "discover"
-},
-{
-"id": "g08-math-en-19",
-"grade": 8,
-"subject": "math",
-"track": "",
-"ar": "الإحصاء",
-"en": "Statistics",
-"source": "discover"
-},
-{
-"id": "g09-math-en-01",
-"grade": 9,
-"subject": "math",
-"track": "",
-"ar": "الأعداد الحقيقية",
-"en": "Real numbers",
-"source": "discover"
-},
-{
-"id": "g09-math-en-02",
-"grade": 9,
-"subject": "math",
-"track": "",
-"ar": "العبارات الجبرية",
-"en": "Algebraic Expressions",
-"source": "discover"
-},
-{
-"id": "g09-math-en-03",
-"grade": 9,
-"subject": "math",
-"track": "",
-"ar": "المستقيمات والدوائر",
-"en": "Lines and circles",
-"source": "discover"
-},
-{
-"id": "g09-math-en-04",
-"grade": 9,
-"subject": "math",
-"track": "",
-"ar": "التناسب",
-"en": "Proportion",
-"source": "discover"
-},
-{
-"id": "g09-math-en-05",
-"grade": 9,
-"subject": "math",
-"track": "",
-"ar": "المستقيمات والمستوي الإحداثي",
-"en": "Lines and the Coordinate System",
-"source": "discover"
-},
-{
-"id": "g09-math-en-06",
-"grade": 9,
-"subject": "math",
-"track": "",
-"ar": "نظرية طالس",
-"en": "Thales theorem",
-"source": "discover"
-},
-{
-"id": "g09-math-en-07",
-"grade": 9,
-"subject": "math",
-"track": "",
-"ar": "الهندسة التحليلية",
-"en": "Analytic geometry",
-"source": "discover"
-},
-{
-"id": "g09-math-en-08",
-"grade": 9,
-"subject": "math",
-"track": "",
-"ar": "حساب المثلثات",
-"en": "Trigonometry",
-"source": "discover"
-},
-{
-"id": "g09-math-en-09",
-"grade": 9,
-"subject": "math",
-"track": "",
-"ar": "جمل المعادلات",
-"en": "System of equations",
-"source": "discover"
-},
-{
-"id": "g09-math-en-10",
-"grade": 9,
-"subject": "math",
-"track": "",
-"ar": "المتجهات",
-"en": "Vectors",
-"source": "discover"
-},
-{
-"id": "g09-math-en-11",
-"grade": 9,
-"subject": "math",
-"track": "",
-"ar": "الإحصاء",
-"en": "Statistics",
-"source": "discover"
-},
-{
-"id": "g09-math-en-12",
-"grade": 9,
-"subject": "math",
-"track": "",
-"ar": "المثلثات المتشابهة",
-"en": "Similar triangles",
-"source": "discover"
-},
-{
-"id": "g10-math-en-001",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "مفردات الإحصاء والتوزيع الإحصائي",
-"en": "Statistical vocabulary and distribution",
-"source": "discover"
-},
-{
-"id": "g10-math-en-002",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "المؤشرات الإحصائية",
-"en": "Statistical indicators",
-"source": "discover"
-},
-{
-"id": "g10-math-en-003",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "المجموعات",
-"en": "Sets",
-"source": "discover"
-},
-{
-"id": "g10-math-en-004",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "قوى عدد حقيقي",
-"en": "Powers of a real number",
-"source": "discover"
-},
-{
-"id": "g10-math-en-005",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "ترتيب الأعداد الحقيقية",
-"en": "Order of real numbers",
-"source": "discover"
-},
-{
-"id": "g10-math-en-006",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "القيمة المطلقة والتقريب",
-"en": "Absolute value – Approximation",
-"source": "discover"
-},
-{
-"id": "g10-math-en-007",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "الدوال المثلثية",
-"en": "Trigonometric functions",
-"source": "discover"
-},
-{
-"id": "g10-math-en-008",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "المتجهات",
-"en": "Vectors",
-"source": "discover"
-},
-{
-"id": "g10-math-en-009",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "تطبيقات العمليات على المتجهات",
-"en": "Applications of vector operations",
-"source": "discover"
-},
-{
-"id": "g10-math-en-010",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "الموضع في المستوي",
-"en": "Position in the plane",
-"source": "discover"
-},
-{
-"id": "g10-math-en-011",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "الجداء الديكارتي والتطبيقات",
-"en": "Cartesian product – Mappings",
-"source": "discover"
-},
-{
-"id": "g10-math-en-012",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "الجمل الإحداثية",
-"en": "Coordinate systems",
-"source": "discover"
-},
-{
-"id": "g10-math-en-013",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "المستقيمات في المستوي الإحداثي",
-"en": "Lines in the coordinate plane",
-"source": "discover"
-},
-{
-"id": "g10-math-en-014",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "الجداء السلمي",
-"en": "Scalar product (Dot product)",
-"source": "discover"
-},
-{
-"id": "g10-math-en-015",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "الصيغة التحليلية للجداء السلمي",
-"en": "Analytic form of the scalar product",
-"source": "discover"
-},
-{
-"id": "g10-math-en-016",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "المعادلات من الدرجة الأولى",
-"en": "Linear equations",
-"source": "discover"
-},
-{
-"id": "g10-math-en-017",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "المتراجحات من الدرجة الأولى بمجهول واحد",
-"en": "Linear inequalities in one unknown",
-"source": "discover"
-},
-{
-"id": "g10-math-en-018",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "جمل المعادلات الخطية",
-"en": "Linear systems",
-"source": "discover"
-},
-{
-"id": "g10-math-en-019",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "الدوال",
-"en": "Functions",
-"source": "discover"
-},
-{
-"id": "g10-math-en-020",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "الدوال المرجعية",
-"en": "Basic functions",
-"source": "discover"
-},
-{
-"id": "g10-math-en-021",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "الحل البياني للمعادلات والمتراجحات",
-"en": "Graphical solutions of equations and inequalities",
-"source": "discover"
-},
-{
-"id": "g10-math-en-022",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "كثيرات الحدود",
-"en": "Polynomials",
-"source": "discover"
-},
-{
-"id": "g10-math-en-023",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "التمثيل المستوي للمجسمات",
-"en": "Plane representation of solids",
-"source": "discover"
-},
-{
-"id": "g10-math-en-024",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "مقاطع المجسمات المألوفة بمستوٍ",
-"en": "Plane sections of common solids",
-"source": "discover"
-},
-{
-"id": "g10-math-en-025",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "المستقيمات والمستويات",
-"en": "Lines and planes",
-"source": "discover"
-},
-{
-"id": "g10-math-en-026",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "المستويات المتوازية",
-"en": "Parallel planes",
-"source": "discover"
-},
-{
-"id": "g10-math-en-027",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "التقييم الذاتي",
-"en": "Self evaluation — answers and hints",
-"source": "discover"
-},
-{
-"id": "g10-math-en-028",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "مراجعة شاملة: الجبر والدوال",
-"en": "Cumulative review: Algebra and functions",
-"source": "discover"
-},
-{
-"id": "g10-math-en-029",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "مراجعة شاملة: الهندسة الإحداثية والمتجهات",
-"en": "Cumulative review: Coordinate geometry and vectors",
-"source": "discover"
-},
-{
-"id": "g10-math-en-030",
-"grade": 10,
-"subject": "math",
-"track": "",
-"ar": "مراجعة شاملة: الهندسة الفضائية",
-"en": "Cumulative review: Solid geometry",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-01",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "المعادلات من الدرجة الثانية",
-"en": "Quadratic equations",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-02",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "الدوال من الدرجة الثانية",
-"en": "Quadratic functions",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-03",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "مفهوم النهاية",
-"en": "Limit concept",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-04",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "العمليات على النهايات",
-"en": "Operations on limits",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-05",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "الاتصال",
-"en": "Continuity",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-06",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "المشتقات",
-"en": "Derivatives",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-07",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "تطبيقات المشتقة",
-"en": "Applications of the derivatives",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-08",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "تغيّر الدوال",
-"en": "Variation of functions",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-09",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "التبديلات",
-"en": "Permutations",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-10",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "الأحداث",
-"en": "Events",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-11",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "مفهوم الاحتمال",
-"en": "Notion on probability",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-12",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "قواعد الاحتمال",
-"en": "Rules of probability",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-13",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "المتتاليات الحسابية",
-"en": "Arithmetic sequences",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-14",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "المتتاليات الهندسية",
-"en": "Geometric sequences",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-15",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "الدالة الأصلية",
-"en": "Anti derivative",
-"source": "discover"
-},
-{
-"id": "g11-lh-math-en-16",
-"grade": 11,
-"subject": "math",
-"track": "LH",
-"ar": "الإحصاء",
-"en": "Statistics",
-"source": "discover"
-},
-{
-"id": "g11-math-en-001",
-"grade": 11,
-"subject": "math",
-"track": "",
-"ar": "جمل المعادلات الخطية",
-"en": "Systems of linear equations",
-"source": "discover"
-},
-{
-"id": "g11-math-en-030",
-"grade": 11,
-"subject": "math",
-"track": "",
-"ar": "التقييم الذاتي",
-"en": "Self evaluation — answers and hints",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-01",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "المعادلات من الدرجة الثانية",
-"en": "Quadratic equations",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-02",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "إشارة الدوال من الدرجة الثانية",
-"en": "Signs of quadratic functions",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-03",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "نهاية الدوال عند ما لا نهاية",
-"en": "Limit of functions at infinity",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-04",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "نهاية دالة عند نقطة",
-"en": "Limit of a function at a point",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-05",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "المشتقات",
-"en": "Derivatives",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-06",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "الدوال: مجموعة التعريف، التمثيل البياني، الزوجية، التغيّرات والتركيب",
-"en": "Functions: domain, graph, parity, variations and composition",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-07",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "التبديلات والترتيبات والتوفيقات",
-"en": "Permutations, arrangements and combinations",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-08",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "الاحتمال 1: فضاء العينة والحوادث وتساوي الاحتمال",
-"en": "Probability I: sample space, events and equiprobability",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-09",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "الاحتمال 2: الاحتمال الشرطي، الاستقلال والتجارب المتكررة",
-"en": "Probability II: conditional probability, independence and repeated trials",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-10",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "التعامد في الفراغ",
-"en": "Orthogonality in space",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-11",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "المتجهات والمعلم الإحداثي في المستوي",
-"en": "Vectors and coordinate system in the plane",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-12",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "المتتاليات: المتتاليات الحسابية والهندسية وتطبيقاتها على الفوائد",
-"en": "Sequences: arithmetic, geometric and applications to interest",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-13",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "المعادلات المثلثية",
-"en": "Trigonometric equations",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-14",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "الصيغ المثلثية",
-"en": "Trigonometric formulas",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-15",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "الدائرة",
-"en": "Circle",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-16",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "الجداء السُّلَّمي",
-"en": "Scalar product",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-17",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "الدوال الأصلية",
-"en": "Antiderivatives",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-18",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "الأعداد العقدية",
-"en": "Complex numbers",
-"source": "discover"
-},
-{
-"id": "g11-se-math-en-19",
-"grade": 11,
-"subject": "math",
-"track": "SE",
-"ar": "الإحصاء",
-"en": "Statistics",
-"source": "discover"
-},
-{
-"id": "g12-ec-math-en-01",
-"grade": 12,
-"subject": "math",
-"track": "EC",
-"ar": "توزيع متغيرين",
-"en": "Distribution of two variables",
-"source": "discover"
-},
-{
-"id": "g12-ec-math-en-02",
-"grade": 12,
-"subject": "math",
-"track": "EC",
-"ar": "الدوال الكسرية",
-"en": "Rational Functions",
-"source": "discover"
-},
-{
-"id": "g12-ec-math-en-03",
-"grade": 12,
-"subject": "math",
-"track": "EC",
-"ar": "المشتقات",
-"en": "Derivatives",
-"source": "discover"
-},
-{
-"id": "g12-ec-math-en-04",
-"grade": 12,
-"subject": "math",
-"track": "EC",
-"ar": "دوال الاقتصاد",
-"en": "Functions of economics",
-"source": "discover"
-},
-{
-"id": "g12-ec-math-en-05",
-"grade": 12,
-"subject": "math",
-"track": "EC",
-"ar": "اللوغاريتم",
-"en": "Logarithm",
-"source": "discover"
-},
-{
-"id": "g12-ec-math-en-06",
-"grade": 12,
-"subject": "math",
-"track": "EC",
-"ar": "الدوال الأسّية",
-"en": "Exponential functions",
-"source": "discover"
-},
-{
-"id": "g12-ec-math-en-07",
-"grade": 12,
-"subject": "math",
-"track": "EC",
-"ar": "التوافيق",
-"en": "Combinations",
-"source": "discover"
-},
-{
-"id": "g12-ec-math-en-08",
-"grade": 12,
-"subject": "math",
-"track": "EC",
-"ar": "الاحتمال الشرطي والاحتمال الكلي",
-"en": "Conditional probability and total probability",
-"source": "discover"
-},
-{
-"id": "g12-ec-math-en-09",
-"grade": 12,
-"subject": "math",
-"track": "EC",
-"ar": "المتتالية",
-"en": "Sequence",
-"source": "discover"
-},
-{
-"id": "g12-ec-math-en-10",
-"grade": 12,
-"subject": "math",
-"track": "EC",
-"ar": "الفائدة",
-"en": "Interest",
-"source": "discover"
-},
-{
-"id": "g12-ec-math-en-11",
-"grade": 12,
-"subject": "math",
-"track": "EC",
-"ar": "الفائدة المركّبة",
-"en": "Compound interest",
-"source": "discover"
-},
-{
-"id": "g12-ec-math-en-12",
-"grade": 12,
-"subject": "math",
-"track": "EC",
-"ar": "الدفعات الدورية",
-"en": "Annuity",
-"source": "discover"
-},
-{
-"id": "g12-ec-math-en-13",
-"grade": 12,
-"subject": "math",
-"track": "EC",
-"ar": "المتغيّرات العشوائية",
-"en": "Random variables",
-"source": "discover"
-},
-{
-"id": "g12-lh-math-en-01",
-"grade": 12,
-"subject": "math",
-"track": "LH",
-"ar": "مقاييس الموقع للبيانات الإحصائية",
-"en": "Position measures of statistical data",
-"source": "discover"
-},
-{
-"id": "g12-lh-math-en-02",
-"grade": 12,
-"subject": "math",
-"track": "LH",
-"ar": "الدوال الكسرية",
-"en": "Rational functions",
-"source": "discover"
-},
-{
-"id": "g12-lh-math-en-03",
-"grade": 12,
-"subject": "math",
-"track": "LH",
-"ar": "الاحتمال الشرطي",
-"en": "Conditional probability",
-"source": "discover"
-},
-{
-"id": "g12-lh-math-en-04",
-"grade": 12,
-"subject": "math",
-"track": "LH",
-"ar": "التشتت",
-"en": "Dispersion",
-"source": "discover"
-},
-{
-"id": "g12-lh-math-en-05",
-"grade": 12,
-"subject": "math",
-"track": "LH",
-"ar": "القراءة البيانية",
-"en": "Graphical interpretation",
-"source": "discover"
-},
-{
-"id": "g12-lh-math-en-06",
-"grade": 12,
-"subject": "math",
-"track": "LH",
-"ar": "المعادلات والمتراجحات",
-"en": "Equations and inequalities",
-"source": "discover"
-},
-{
-"id": "g12-ls-math-en-01",
-"grade": 12,
-"subject": "math",
-"track": "LS",
-"ar": "الدوال المتصلة على مجال",
-"en": "Continuous functions on an interval",
-"source": "discover"
-},
-{
-"id": "g12-ls-math-en-02",
-"grade": 12,
-"subject": "math",
-"track": "LS",
-"ar": "الدالة العكسية",
-"en": "Inverse function",
-"source": "discover"
-},
-{
-"id": "g12-ls-math-en-03",
-"grade": 12,
-"subject": "math",
-"track": "LS",
-"ar": "المشتقة الثانية والمشتقات ذات الرتب العليا",
-"en": "Second and higher order derivatives",
-"source": "discover"
-},
-{
-"id": "g12-ls-math-en-04",
-"grade": 12,
-"subject": "math",
-"track": "LS",
-"ar": "اللوغاريتم",
-"en": "Logarithm",
-"source": "discover"
-},
-{
-"id": "g12-ls-math-en-06",
-"grade": 12,
-"subject": "math",
-"track": "LS",
-"ar": "التوافيق (العدّ)",
-"en": "Combinations (counting)",
-"source": "discover"
-},
-{
-"id": "g12-ls-math-en-07",
-"grade": 12,
-"subject": "math",
-"track": "LS",
-"ar": "الاحتمال الشرطي",
-"en": "Conditional probability",
-"source": "discover"
-},
-{
-"id": "g12-ls-math-en-08",
-"grade": 12,
-"subject": "math",
-"track": "LS",
-"ar": "المتغيّر العشوائي",
-"en": "Random variable",
-"source": "discover"
-},
-{
-"id": "g12-ls-math-en-10",
-"grade": 12,
-"subject": "math",
-"track": "LS",
-"ar": "طرائق التكامل",
-"en": "Methods of integration",
-"source": "discover"
-},
-{
-"id": "g12-ls-math-en-11",
-"grade": 12,
-"subject": "math",
-"track": "LS",
-"ar": "تطبيقات التكامل",
-"en": "Applications of the integral calculus",
-"source": "discover"
-},
-{
-"id": "g12-ls-math-en-12",
-"grade": 12,
-"subject": "math",
-"track": "LS",
-"ar": "مركّبات الجداء الشعاعي",
-"en": "Components of the vector product",
-"source": "discover"
-},
-{
-"id": "g12-ls-math-en-13",
-"grade": 12,
-"subject": "math",
-"track": "LS",
-"ar": "المستويات والمستقيمات",
-"en": "Planes and lines",
-"source": "discover"
-},
-{
-"id": "g12-ls-math-en-14",
-"grade": 12,
-"subject": "math",
-"track": "LS",
-"ar": "التوازي والتعامد",
-"en": "Parallelism and orthogonality",
-"source": "discover"
-},
-{
-"id": "g12-ls-math-en-15",
-"grade": 12,
-"subject": "math",
-"track": "LS",
-"ar": "المعادلات التفاضلية",
-"en": "Differential equations",
-"source": "discover"
-},
-{
-"id": "g12-math-gs-001",
-"grade": 12,
-"subject": "math",
-"track": "",
-"ar": "الدوال اللاجذرية",
-"en": "Irrational functions",
-"source": "discover"
-},
-{
-"id": "g12-math-gs-003",
-"grade": 12,
-"subject": "math",
-"track": "",
-"ar": "الدوال المثلثية العكسية",
-"en": "Inverse trigonometric functions",
-"source": "discover"
-},
-{
-"id": "g12-math-gs-004",
-"grade": 12,
-"subject": "math",
-"track": "",
-"ar": "التفاضل",
-"en": "Differential calculus",
-"source": "discover"
-},
-{
-"id": "g12-math-gs-021",
-"grade": 12,
-"subject": "math",
-"track": "",
-"ar": "الاحتمال الشرطي",
-"en": "Conditional probability",
-"source": "discover"
-},
-{
-"id": "g12-math-ls-001",
-"grade": 12,
-"subject": "math",
-"track": "",
-"ar": "جمل المعادلات الخطية",
-"en": "Systems of linear equations",
-"source": "discover"
-},
-{
-"id": "g12-math-ls-006",
-"grade": 12,
-"subject": "math",
-"track": "",
-"ar": "الدوال المثلثية العكسية",
-"en": "Inverse trigonometric functions",
-"source": "discover"
-},
-{
-"id": "g12-math-ls-009",
-"grade": 12,
-"subject": "math",
-"track": "",
-"ar": "الدوال الأسية",
-"en": "Exponential functions",
-"source": "discover"
-},
-{
-"id": "g12-math-ls-010",
-"grade": 12,
-"subject": "math",
-"track": "",
-"ar": "الدوال القوى",
-"en": "Power functions",
-"source": "discover"
-},
-{
-"id": "g12-math-ls-011",
-"grade": 12,
-"subject": "math",
-"track": "",
-"ar": "التكامل",
-"en": "Integrals",
-"source": "discover"
-},
-{
-"id": "G09-PHY-001",
-"grade": 9,
-"subject": "physics",
-"track": "",
-"ar": "القوى وتأثيراتها",
-"en": "Forces",
-"source": "cache"
-},
-{
-"id": "G09-PHY-002",
-"grade": 9,
-"subject": "physics",
-"track": "",
-"ar": "الحركة والسرعة",
-"en": "Motion and speed",
-"source": "cache"
-},
-{
-"id": "G09-PHY-003",
-"grade": 9,
-"subject": "physics",
-"track": "",
-"ar": "الضغط في السوائل والغازات",
-"en": "Pressure",
-"source": "cache"
-},
-{
-"id": "G09-PHY-004",
-"grade": 9,
-"subject": "physics",
-"track": "",
-"ar": "التيار الكهربائي والتوتر وقانون أوم",
-"en": "Ohm law",
-"source": "cache"
-},
-{
-"id": "G09-PHY-005",
-"grade": 9,
-"subject": "physics",
-"track": "",
-"ar": "المقاومات والدارات الكهربائية",
-"en": "Circuits",
-"source": "cache"
-},
-{
-"id": "G09-PHY-006",
-"grade": 9,
-"subject": "physics",
-"track": "",
-"ar": "الانعكاس والانكسار",
-"en": "Reflection and refraction",
-"source": "cache"
-},
-{
-"id": "G09-PHY-007",
-"grade": 9,
-"subject": "physics",
-"track": "",
-"ar": "الطاقة وتحولاتها",
-"en": "Energy",
-"source": "cache"
-},
-{
-"id": "G09-PHY-008",
-"grade": 9,
-"subject": "physics",
-"track": "",
-"ar": "الوزن والكتلة",
-"en": "Weight and mass",
-"source": "cache"
-},
-{
-"id": "G09-CHE-001",
-"grade": 9,
-"subject": "chemistry",
-"track": "",
-"ar": "بنية الذرة",
-"en": "Atomic structure",
-"source": "cache"
-},
-{
-"id": "G09-CHE-002",
-"grade": 9,
-"subject": "chemistry",
-"track": "",
-"ar": "الجدول الدوري",
-"en": "Periodic table",
-"source": "cache"
-},
-{
-"id": "G09-CHE-003",
-"grade": 9,
-"subject": "chemistry",
-"track": "",
-"ar": "الروابط الكيميائية",
-"en": "Chemical bonds",
-"source": "cache"
-},
-{
-"id": "G09-CHE-004",
-"grade": 9,
-"subject": "chemistry",
-"track": "",
-"ar": "المحاليل المائية والتركيز",
-"en": "Solutions",
-"source": "cache"
-},
-{
-"id": "G09-CHE-005",
-"grade": 9,
-"subject": "chemistry",
-"track": "",
-"ar": "الحموض والقواعد وpH",
-"en": "Acids and bases",
-"source": "cache"
-},
-{
-"id": "G09-CHE-006",
-"grade": 9,
-"subject": "chemistry",
-"track": "",
-"ar": "التفاعلات الكيميائية وموازنتها",
-"en": "Chemical reactions",
-"source": "cache"
-},
-{
-"id": "G09-BIO-001",
-"grade": 9,
-"subject": "biology",
-"track": "",
-"ar": "الخلية",
-"en": "The cell",
-"source": "cache"
-},
-{
-"id": "G09-BIO-002",
-"grade": 9,
-"subject": "biology",
-"track": "",
-"ar": "الهضم والتغذية",
-"en": "Digestion",
-"source": "cache"
-},
-{
-"id": "G09-BIO-003",
-"grade": 9,
-"subject": "biology",
-"track": "",
-"ar": "التنفس",
-"en": "Respiration",
-"source": "cache"
-},
-{
-"id": "G09-BIO-004",
-"grade": 9,
-"subject": "biology",
-"track": "",
-"ar": "القلب والدورة الدموية",
-"en": "Heart and circulation",
-"source": "cache"
-},
-{
-"id": "G09-BIO-005",
-"grade": 9,
-"subject": "biology",
-"track": "",
-"ar": "الإخراج والكلية",
-"en": "Excretion",
-"source": "cache"
-},
-{
-"id": "G09-BIO-006",
-"grade": 9,
-"subject": "biology",
-"track": "",
-"ar": "الجهاز العصبي",
-"en": "Nervous system",
-"source": "cache"
-},
-{
-"id": "G09-BIO-007",
-"grade": 9,
-"subject": "biology",
-"track": "",
-"ar": "التكاثر عند الإنسان",
-"en": "Human reproduction",
-"source": "cache"
-},
-{
-"id": "G09-BIO-008",
-"grade": 9,
-"subject": "biology",
-"track": "",
-"ar": "الوراثة والصبغيات",
-"en": "Heredity",
-"source": "cache"
-},
-{
-"id": "G09-BIO-009",
-"grade": 9,
-"subject": "biology",
-"track": "",
-"ar": "المناعة",
-"en": "Immunity",
-"source": "cache"
-},
-{
-"id": "G12-PHY-GS-001",
-"grade": 12,
-"subject": "physics",
-"track": "GS",
-"ar": "قوانين نيوتن والحركة المستقيمة",
-"en": "Newton laws",
-"source": "cache"
-},
-{
-"id": "G12-PHY-GS-002",
-"grade": 12,
-"subject": "physics",
-"track": "GS",
-"ar": "حركة المقذوف",
-"en": "Projectile motion",
-"source": "cache"
-},
-{
-"id": "G12-PHY-GS-003",
-"grade": 12,
-"subject": "physics",
-"track": "GS",
-"ar": "المتذبذب الميكانيكي (النابض والنواس)",
-"en": "Mechanical oscillator",
-"source": "cache"
-},
-{
-"id": "G12-PHY-GS-004",
-"grade": 12,
-"subject": "physics",
-"track": "GS",
-"ar": "الطاقة الميكانيكية وانحفاظها",
-"en": "Mechanical energy",
-"source": "cache"
-},
-{
-"id": "G12-PHY-GS-005",
-"grade": 12,
-"subject": "physics",
-"track": "GS",
-"ar": "المكثف والدارة RC",
-"en": "RC circuit",
-"source": "cache"
-},
-{
-"id": "G12-PHY-GS-006",
-"grade": 12,
-"subject": "physics",
-"track": "GS",
-"ar": "الوشيعة والدارة RL",
-"en": "RL circuit",
-"source": "cache"
-},
-{
-"id": "G12-PHY-GS-007",
-"grade": 12,
-"subject": "physics",
-"track": "GS",
-"ar": "التذبذبات الكهربائية RLC",
-"en": "RLC oscillations",
-"source": "cache"
-},
-{
-"id": "G12-PHY-GS-008",
-"grade": 12,
-"subject": "physics",
-"track": "GS",
-"ar": "الانتشار والتداخل والحيود",
-"en": "Waves interference diffraction",
-"source": "cache"
-},
-{
-"id": "G12-PHY-GS-009",
-"grade": 12,
-"subject": "physics",
-"track": "GS",
-"ar": "التفكك النووي والنشاط الإشعاعي",
-"en": "Radioactivity",
-"source": "cache"
-},
-{
-"id": "G12-PHY-GS-010",
-"grade": 12,
-"subject": "physics",
-"track": "GS",
-"ar": "الطاقة النووية: الانشطار والاندماج",
-"en": "Nuclear energy",
-"source": "cache"
-},
-{
-"id": "G12-PHY-GS-011",
-"grade": 12,
-"subject": "physics",
-"track": "GS",
-"ar": "التأثير الكهروضوئي",
-"en": "Photoelectric effect",
-"source": "cache"
-},
-{
-"id": "G12-CHE-GS-001",
-"grade": 12,
-"subject": "chemistry",
-"track": "GS",
-"ar": "سرعة التفاعل الكيميائي",
-"en": "Reaction rate",
-"source": "cache"
-},
-{
-"id": "G12-CHE-GS-002",
-"grade": 12,
-"subject": "chemistry",
-"track": "GS",
-"ar": "التوازن الكيميائي",
-"en": "Chemical equilibrium",
-"source": "cache"
-},
-{
-"id": "G12-CHE-GS-003",
-"grade": 12,
-"subject": "chemistry",
-"track": "GS",
-"ar": "الحموض والقواعد وثابت الحموضة",
-"en": "Acid-base constants",
-"source": "cache"
-},
-{
-"id": "G12-CHE-GS-004",
-"grade": 12,
-"subject": "chemistry",
-"track": "GS",
-"ar": "المعايرة حمض-أساس",
-"en": "Titration",
-"source": "cache"
-},
-{
-"id": "G12-CHE-GS-005",
-"grade": 12,
-"subject": "chemistry",
-"track": "GS",
-"ar": "المحاليل المنظمة",
-"en": "Buffer solutions",
-"source": "cache"
-},
-{
-"id": "G12-CHE-GS-006",
-"grade": 12,
-"subject": "chemistry",
-"track": "GS",
-"ar": "الخلايا الغلفانية (البطاريات)",
-"en": "Galvanic cells",
-"source": "cache"
-},
-{
-"id": "G12-CHE-GS-007",
-"grade": 12,
-"subject": "chemistry",
-"track": "GS",
-"ar": "التحليل الكهربائي",
-"en": "Electrolysis",
-"source": "cache"
-},
-{
-"id": "G12-CHE-GS-008",
-"grade": 12,
-"subject": "chemistry",
-"track": "GS",
-"ar": "الأسترة والتحلل المائي",
-"en": "Esterification",
-"source": "cache"
-},
-{
-"id": "G12-CHE-GS-009",
-"grade": 12,
-"subject": "chemistry",
-"track": "GS",
-"ar": "الكيمياء العضوية: الكحولات والأحماض",
-"en": "Organic chemistry",
-"source": "cache"
-},
-{
-"id": "G12-BIO-GS-001",
-"grade": 12,
-"subject": "biology",
-"track": "GS",
-"ar": "الانقسام المنصف والوراثة",
-"en": "Meiosis",
-"source": "cache"
-},
-{
-"id": "G12-BIO-GS-002",
-"grade": 12,
-"subject": "biology",
-"track": "GS",
-"ar": "قوانين مندل: وراثة صفة وصفتين",
-"en": "Mendel laws",
-"source": "cache"
-},
-{
-"id": "G12-BIO-GS-003",
-"grade": 12,
-"subject": "biology",
-"track": "GS",
-"ar": "الوراثة المرتبطة بالجنس",
-"en": "Sex-linked inheritance",
-"source": "cache"
-},
-{
-"id": "G12-BIO-GS-004",
-"grade": 12,
-"subject": "biology",
-"track": "GS",
-"ar": "الجهاز المناعي والمناعة",
-"en": "Immune system",
-"source": "cache"
-},
-{
-"id": "G12-BIO-GS-005",
-"grade": 12,
-"subject": "biology",
-"track": "GS",
-"ar": "التواصل العصبي والمشبك",
-"en": "Nervous communication",
-"source": "cache"
-},
-{
-"id": "G12-BIO-GS-006",
-"grade": 12,
-"subject": "biology",
-"track": "GS",
-"ar": "التنظيم الهرموني",
-"en": "Hormonal regulation",
-"source": "cache"
-},
-{
-"id": "G12-BIO-GS-007",
-"grade": 12,
-"subject": "biology",
-"track": "GS",
-"ar": "تركيب البروتين والمورثات",
-"en": "Protein synthesis",
-"source": "cache"
-},
-{
-"id": "G12-PHY-LS-001",
-"grade": 12,
-"subject": "physics",
-"track": "LS",
-"ar": "قوانين نيوتن والحركة المستقيمة",
-"en": "Newton laws",
-"source": "cache"
-},
-{
-"id": "G12-PHY-LS-002",
-"grade": 12,
-"subject": "physics",
-"track": "LS",
-"ar": "المتذبذب الميكانيكي",
-"en": "Mechanical oscillator",
-"source": "cache"
-},
-{
-"id": "G12-PHY-LS-003",
-"grade": 12,
-"subject": "physics",
-"track": "LS",
-"ar": "الدارة الكهربائية RC",
-"en": "RC circuit",
-"source": "cache"
-},
-{
-"id": "G12-PHY-LS-004",
-"grade": 12,
-"subject": "physics",
-"track": "LS",
-"ar": "التفكك النووي",
-"en": "Radioactivity",
-"source": "cache"
-},
-{
-"id": "G12-CHE-LS-001",
-"grade": 12,
-"subject": "chemistry",
-"track": "LS",
-"ar": "سرعة التفاعل الكيميائي",
-"en": "Reaction rate",
-"source": "cache"
-},
-{
-"id": "G12-CHE-LS-002",
-"grade": 12,
-"subject": "chemistry",
-"track": "LS",
-"ar": "التوازن الكيميائي",
-"en": "Chemical equilibrium",
-"source": "cache"
-},
-{
-"id": "G12-CHE-LS-003",
-"grade": 12,
-"subject": "chemistry",
-"track": "LS",
-"ar": "الحموض والقواعد والمعايرة",
-"en": "Acids bases titration",
-"source": "cache"
-},
-{
-"id": "G12-CHE-LS-004",
-"grade": 12,
-"subject": "chemistry",
-"track": "LS",
-"ar": "الكيمياء العضوية",
-"en": "Organic chemistry",
-"source": "cache"
-},
-{
-"id": "G12-BIO-LS-001",
-"grade": 12,
-"subject": "biology",
-"track": "LS",
-"ar": "الانقسام المنصف وتنوع الأمشاج",
-"en": "Meiosis",
-"source": "cache"
-},
-{
-"id": "G12-BIO-LS-002",
-"grade": 12,
-"subject": "biology",
-"track": "LS",
-"ar": "الوراثة: قوانين مندل",
-"en": "Mendel laws",
-"source": "cache"
-},
-{
-"id": "G12-BIO-LS-003",
-"grade": 12,
-"subject": "biology",
-"track": "LS",
-"ar": "الوراثة البشرية وشجرة النسب",
-"en": "Human genetics pedigree",
-"source": "cache"
-},
-{
-"id": "G12-BIO-LS-004",
-"grade": 12,
-"subject": "biology",
-"track": "LS",
-"ar": "الطفرات والأمراض الوراثية",
-"en": "Mutations",
-"source": "cache"
-},
-{
-"id": "G12-BIO-LS-005",
-"grade": 12,
-"subject": "biology",
-"track": "LS",
-"ar": "المناعة النوعية",
-"en": "Specific immunity",
-"source": "cache"
-},
-{
-"id": "G12-BIO-LS-006",
-"grade": 12,
-"subject": "biology",
-"track": "LS",
-"ar": "التواصل العصبي",
-"en": "Nervous communication",
-"source": "cache"
-},
-{
-"id": "G12-BIO-LS-007",
-"grade": 12,
-"subject": "biology",
-"track": "LS",
-"ar": "التنظيم الهرموني للجهاز التناسلي",
-"en": "Reproductive hormones",
-"source": "cache"
-},
-{
-"id": "G12-BIO-LS-008",
-"grade": 12,
-"subject": "biology",
-"track": "LS",
-"ar": "التنظيم الهرموني لسكر الدم",
-"en": "Blood glucose regulation",
-"source": "cache"
-},
-{
-"id": "G12-BIO-LS-009",
-"grade": 12,
-"subject": "biology",
-"track": "LS",
-"ar": "التركيب الضوئي والتنفس الخلوي",
-"en": "Photosynthesis and respiration",
-"source": "cache"
-}
-]
+ "source": "NABIL platform library: public/lessons/discover/*.json (full lessons) and public/lessons/catalog-sciences.json (science lesson titles, text from /api/lesson-cache)",
+ "lessons": [
+  {
+   "id": "g01-math-en-001",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "تحديد المواقع",
+   "en": "Positioning",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-002",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد من 1 إلى 3",
+   "en": "The numbers from 1 to 3",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-003",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد من 1 إلى 5",
+   "en": "The numbers from 1 to 5",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-004",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "مقارنة الأعداد من 1 إلى 5",
+   "en": "Comparing the numbers from 1 to 5",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-005",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "المجموع",
+   "en": "Total",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-006",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع",
+   "en": "Addition",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-007",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الكتابة الجمعية",
+   "en": "Additive writings",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-008",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع",
+   "en": "Add",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-009",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الخطوط",
+   "en": "Lines",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-010",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد من 1 إلى 7",
+   "en": "The numbers from 1 to 7",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-011",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد من 1 إلى 9",
+   "en": "The numbers from 1 to 9",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-012",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "بقدر",
+   "en": "As many as",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-013",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "أكثر من - أقل من",
+   "en": "More than - Fewer than",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-014",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "ترتيب الأعداد حتى 9",
+   "en": "Order of numbers up to 9",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-015",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "مقارنة الأعداد حتى 9",
+   "en": "Comparing numbers up to 9",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-016",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الكتابة الجمعية (تتمة)",
+   "en": "Additive writings (continuation)",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-017",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع (تتمة)",
+   "en": "Add (continuation)",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-018",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الأشكال الهندسية",
+   "en": "Geometric shapes",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-019",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "التجميع",
+   "en": "Grouping",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-020",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "العشرات والآحاد",
+   "en": "Tens and ones",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-021",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "العشرات والآحاد (تتمة)",
+   "en": "Tens and ones (continuation)",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-022",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "كتابة العدد 10",
+   "en": "Writing 10",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-023",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "كتابة العدد 10",
+   "en": "The writing of 10",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-024",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد حتى 13",
+   "en": "The numbers up to 13",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-025",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد حتى 16",
+   "en": "The numbers up to 16",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-026",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الرسم بالمسطرة",
+   "en": "Draw with a ruler",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-027",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد حتى 19",
+   "en": "The numbers up to 19",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-028",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "ترتيب الأعداد حتى 19",
+   "en": "Order of numbers up to 19",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-029",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "مقارنة الأعداد حتى 19",
+   "en": "Comparing numbers up to 19",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-030",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "المجسّمات",
+   "en": "Solids",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-031",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع على خط الأعداد",
+   "en": "Add on the number line",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-032",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع مع 6 و7",
+   "en": "Add with 6 and 7",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-033",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "مقارنة الأطوال",
+   "en": "Comparing lengths",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-034",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "العشرات من 20 إلى 60",
+   "en": "The tens from 20 up to 60",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-035",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "جمع العشرات",
+   "en": "Adding tens",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-036",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد حتى 69",
+   "en": "The numbers up to 69",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-037",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "ترتيب الأعداد حتى 69",
+   "en": "Order of numbers up to 69",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-038",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "قياس الأطوال",
+   "en": "Measure of lengths",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-039",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد الترتيبية",
+   "en": "Ordinal numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-040",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "جمع العشرات",
+   "en": "Add tens",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-041",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الحساب السريع",
+   "en": "Fast computation",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-042",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "جمع عدد من رقم واحد",
+   "en": "Add a number of one digit",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-043",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "مسائل",
+   "en": "Problems",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-044",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "جمع عدة أعداد",
+   "en": "Addition of several numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-045",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع مع 8 و9",
+   "en": "Add with 8 and 9",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-046",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع بالتجميع في عشرات",
+   "en": "Add by grouping by 10",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-047",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "تطابق الأشكال بالوضع فوق بعضها",
+   "en": "Superposition of figures",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-048",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الطرح",
+   "en": "Subtraction",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-049",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "إشارة «−»",
+   "en": "The sign “−”",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-050",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع دون حمل",
+   "en": "Addition without carry-out",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-051",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "مسائل (تابع)",
+   "en": "Problems (continuation)",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-052",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "التناظر",
+   "en": "Symmetry",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-053",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد حتى 79",
+   "en": "The numbers up to 79",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-054",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "نجمع أم نطرح",
+   "en": "Add or subtract",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-055",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع مع حمل",
+   "en": "Addition with carry-out",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-056",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد حتى 89",
+   "en": "The numbers up to 89",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-057",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد حتى 99",
+   "en": "The numbers up to 99",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-058",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "ترتيب الأعداد",
+   "en": "Order of numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-059",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "مقارنة الأعداد",
+   "en": "Comparing numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g01-math-en-060",
+   "grade": 1,
+   "subject": "math",
+   "track": "",
+   "ar": "إعادة رسم الأشكال",
+   "en": "Reproduction of figures",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-001",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد حتى 20",
+   "en": "Numbers up to 20",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-002",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "ترتيب الأعداد حتى 20",
+   "en": "Order of numbers up to 20",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-003",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع (1)",
+   "en": "Addition (1)",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-004",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع أم الطرح",
+   "en": "Adding or Subtracting",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-005",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "القطعة المستقيمة",
+   "en": "Segment",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-006",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد حتى 69",
+   "en": "Numbers up to 69",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-007",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "ترتيب الأعداد حتى 69",
+   "en": "Order of Numbers up to 69",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-008",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع (2)",
+   "en": "Addition (2)",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-009",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "إيجاد المعلومات",
+   "en": "Finding Information",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-010",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "تحديد مربعات الشبكة",
+   "en": "Locating the Squares of a Grid",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-013",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "ترتيب الأعداد حتى 99",
+   "en": "Order of numbers up to 99",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-014",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع: تقنية الحساب (1)",
+   "en": "Addition: calculation technique (1)",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-017",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "الطرح (1)",
+   "en": "Subtraction (1)",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-018",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "فهم المعلومات",
+   "en": "Understanding Information",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-019",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "إعادة رسم الأشكال",
+   "en": "Reproducing Figures",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-020",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "مسائل (3)",
+   "en": "Problems (3)",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-021",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "جمع أو طرح الآحاد والعشرات",
+   "en": "Adding or Subtracting Ones and Tens",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-024",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "الطرح: تقنية الحساب (1)",
+   "en": "Subtraction: calculation technique (1)",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-025",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "ترتيب المعطيات",
+   "en": "Sorting the given",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-026",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "قياس الطول: السنتيمتر",
+   "en": "Measurement of length: the centimeter",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-031",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد حتى 199",
+   "en": "Numbers up to 199",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-032",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "ترتيب الأعداد حتى 199",
+   "en": "Order of numbers up to 199",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-033",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "مسائل (6)",
+   "en": "Problems (6)",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-034",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "اتباع التعليمات المصوّرة",
+   "en": "Following visual instructions",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-035",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "إشارة الضرب «×»",
+   "en": "The sign “×”",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-036",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "الجداء (ناتج الضرب)",
+   "en": "Product",
+   "source": "discover"
+  },
+  {
+   "id": "g02-math-en-037",
+   "grade": 2,
+   "subject": "math",
+   "track": "",
+   "ar": "الضرب: جدولا 2 و10",
+   "en": "Multiplication: tables of 2 and 10",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-001",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد حتى 99",
+   "en": "Numbers Up to 99",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-002",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد حتى 999",
+   "en": "Numbers Up to 999",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-003",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع",
+   "en": "Addition",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-004",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع",
+   "en": "Adding",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-005",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "قراءة التقويم",
+   "en": "Reading the Calendar",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-006",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "البحث عن المعلومات",
+   "en": "Finding Information",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-007",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمع والطرح",
+   "en": "Adding and Subtraction",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-008",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "الطرح",
+   "en": "Subtraction",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-009",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "الطرح مع الاستلاف",
+   "en": "Subtracting",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-053",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "تقنية القسمة (1)",
+   "en": "Division Technique (1)",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-055",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "التناظر",
+   "en": "Symmetry",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-056",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "القسمة",
+   "en": "Division",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-057",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "تقنية القسمة (2)",
+   "en": "Division Technique (2)",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-058",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "إعادة رسم الأشكال",
+   "en": "Reproduction of Figures",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-059",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "كتابة مسألة",
+   "en": "Writing a Problem",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-060",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "تقنية القسمة (3)",
+   "en": "Division Technique (3)",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-061",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "مسائل (7)",
+   "en": "Problems (7)",
+   "source": "discover"
+  },
+  {
+   "id": "g03-math-en-062",
+   "grade": 3,
+   "subject": "math",
+   "track": "",
+   "ar": "مسائل (8)",
+   "en": "Problems (8)",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-01",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "بناء المجسّمات",
+   "en": "Construction of solids",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-02",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "الآلة الحاسبة",
+   "en": "The calculator",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-03",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "مئات الآلاف",
+   "en": "The hundreds of thousands",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-04",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "الضرب وخصائصه",
+   "en": "Multiplication and its properties",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-05",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "مضاعفات عدد طبيعي",
+   "en": "Multiples of a natural number",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-06",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "الإحصاء",
+   "en": "Statistics",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-07",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "الملايين",
+   "en": "The millions",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-08",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "مقارنة الأعداد الكبيرة",
+   "en": "Comparison of large numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-09",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "المستقيمات المتوازية",
+   "en": "Parallel lines",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-10",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "خصائص قابلية القسمة على 2 و5 و10",
+   "en": "Characteristics of divisibility by 2, 5 and 10",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-11",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "وحدات قياس الطول",
+   "en": "Units of length",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-12",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "قسمة عدد على عدد من رقم واحد",
+   "en": "Division of a number by a numeral",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-13",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "عملية القسمة",
+   "en": "The function divide",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-14",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "الدائرة",
+   "en": "The circle",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-15",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "الكسور",
+   "en": "Fractions",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-16",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "الأشكال الرباعية",
+   "en": "Quadrilaterals",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-17",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "مقارنة الكسور",
+   "en": "Comparing fractions",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-18",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "العمليات على الكسور",
+   "en": "Operations on fractions",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-19",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "بُعد نقطة عن مستقيم",
+   "en": "Distance from a point to a line",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-20",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "العدّ الستّيني",
+   "en": "Sexagesimal numeration",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-21",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "حساب المدد الزمنية والأوقات",
+   "en": "Computation of durations and times",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-22",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد العشرية (1)",
+   "en": "Decimal numbers (1)",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-23",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "تحديد موقع نقطة",
+   "en": "Locating a point",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-24",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "القسمة على مضاعفات العدد 10",
+   "en": "Division by the multiples of 10",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-25",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "القسمة على عدد من رقمين",
+   "en": "Division by a number of two digits",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-26",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد العشرية (2)",
+   "en": "Decimal numbers (2)",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-27",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "التناظر بالنسبة إلى محور",
+   "en": "Symmetry with respect to an axis",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-28",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "جمع الأعداد العشرية",
+   "en": "Addition of decimals",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-29",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "طرح الأعداد العشرية",
+   "en": "Subtraction of decimals",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-30",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "قياس الطول",
+   "en": "Measure of length",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-31",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "ضرب عدد عشري في عدد صحيح",
+   "en": "Multiplication of a decimal by an integer",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-32",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "قياس الكتل",
+   "en": "Measuring masses",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-33",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "قياس السعات",
+   "en": "Measuring capacities",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-34",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "قياس المساحات",
+   "en": "Measuring areas",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-35",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "المسائل",
+   "en": "Problems",
+   "source": "discover"
+  },
+  {
+   "id": "g04-math-en-36",
+   "grade": 4,
+   "subject": "math",
+   "track": "",
+   "ar": "التقويم الذاتي",
+   "en": "Self-evaluation",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-01",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "المكعب",
+   "en": "The cube",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-02",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "نظام العدّ العشري",
+   "en": "Decimal numeration system",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-03",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "المضاعفات المشتركة لعددين طبيعيين",
+   "en": "Common multiples of two natural numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-04",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "أنماط المجسّمات",
+   "en": "Patterns of solids",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-05",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "قواسم عدد طبيعي",
+   "en": "Divisors of a natural number",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-06",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "قطر الدائرة",
+   "en": "Diameter of a circle",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-07",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "خصائص القسمة على 3 و4 و9",
+   "en": "Characteristics of divisibility by 3, 4, and 9",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-08",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "المحيط",
+   "en": "The perimeter",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-09",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "الكسور: التمثيل والمقارنة بالوحدة",
+   "en": "Fractions: representation, comparison to the unit",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-10",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "الأسطوانة والمخروط",
+   "en": "Cylinder and cone",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-11",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "الكسور: التكافؤ والتبسيط والمقارنة",
+   "en": "Fractions: equivalence, simplifying, comparison",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-12",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "المسافة بين مستقيمين متوازيين",
+   "en": "Distance between two parallel lines",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-13",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "جمع الكسور",
+   "en": "Addition of fractions",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-14",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "خصائص الأشكال الرباعية",
+   "en": "Characteristics of quadrilaterals",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-15",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "طرح الكسور",
+   "en": "Subtraction of fractions",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-16",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد الكسرية",
+   "en": "Mixed numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-17",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "الإحصاء",
+   "en": "Statistics",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-18",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "تمثيل الأعداد العشرية",
+   "en": "Representation of decimal numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-19",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "مقارنة الأعداد العشرية",
+   "en": "Comparison of decimals",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-20",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "جمع الأعداد العشرية",
+   "en": "Addition of decimals",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-21",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "طرح الأعداد العشرية",
+   "en": "Subtraction of decimals",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-22",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "التكبير والتصغير",
+   "en": "Dilation",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-23",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "ضرب مدة زمنية في عدد طبيعي",
+   "en": "Product of a duration by a natural number",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-24",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "قسمة عدد عشري على عدد طبيعي",
+   "en": "Division of a decimal by a natural number",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-25",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "الزوايا",
+   "en": "Angles",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-26",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "خارج القسمة العشري",
+   "en": "Decimal quotient",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-27",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "ضرب عددين عشريين",
+   "en": "Multiplication of two decimals",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-28",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "مساحة المربع والمستطيل",
+   "en": "Area of a square and rectangle",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-29",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "محيط الدائرة",
+   "en": "Length of a circle",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-30",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "قسمة عددين عشريين",
+   "en": "Division of two decimals",
+   "source": "discover"
+  },
+  {
+   "id": "g05-math-en-31",
+   "grade": 5,
+   "subject": "math",
+   "track": "",
+   "ar": "مساحة القرص",
+   "en": "Area of a disc",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-01",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "ترتيب العمليات",
+   "en": "Order of operations",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-02",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "تطوّر الأعداد",
+   "en": "Development of numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-03",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "المستقيمات والدوائر",
+   "en": "Lines and circles",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-04",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "المضاعف المشترك الأصغر والقاسم المشترك الأكبر لعددين صحيحين",
+   "en": "L.C.M. and G.C.D. of two whole numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-05",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "الأنماط والمجسّمات",
+   "en": "Patterns and solids",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-06",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "القوى",
+   "en": "Powers",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-07",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "الزوايا المتجاورة والزوايا المتقابلة بالرأس",
+   "en": "Adjacent angles and vertically opposite angles",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-08",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "الكسور غير القابلة للاختزال",
+   "en": "Irreducible fractions",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-09",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "منصّف الزاوية",
+   "en": "Bisector of an angle",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-10",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "الكسور العشرية - الكتابة الكسرية للعدد العشري",
+   "en": "Decimal fractions - fractional writing of a decimal number",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-11",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "المنصّف العمودي لقطعة مستقيمة",
+   "en": "The perpendicular bisector of a segment",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-12",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "المثلثات",
+   "en": "Triangles",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-13",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "تحليل العدد العشري بدلالة قوى العدد 10",
+   "en": "Development of a decimal number in terms of powers of 10",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-14",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "التناظر المركزي",
+   "en": "Central symmetry",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-15",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "حساب المساحات",
+   "en": "Calculating areas",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-16",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "الحساب على التعابير الحرفية",
+   "en": "Calculation on literal expressions",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-17",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد الموجَّهة",
+   "en": "Signed numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-18",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "مقارنة الأعداد الموجَّهة",
+   "en": "Comparison of signed numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-19",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "ضرب الكسور وقسمتها",
+   "en": "Multiplying and dividing fractions",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-20",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "ناتج القسمة والنسبة",
+   "en": "Quotient and ratio",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-21",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "النسبة المئوية",
+   "en": "Percentage",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-22",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "التناسب",
+   "en": "Proportionality",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-23",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "الإحصاء",
+   "en": "Statistics",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-24",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "جمع الأعداد النسبية الموجبة والسالبة وطرحها",
+   "en": "Addition and subtraction of signed numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-25",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "الحجم (1)",
+   "en": "Volume (1)",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-26",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "قسمة مدة زمنية على عدد صحيح",
+   "en": "Division of a duration by an integer",
+   "source": "discover"
+  },
+  {
+   "id": "g06-math-en-27",
+   "grade": 6,
+   "subject": "math",
+   "track": "",
+   "ar": "الحجم (2)",
+   "en": "Volume (2)",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-02",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد الأولية",
+   "en": "Prime numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-04",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد الصحيحة النسبية (زائد وناقص)",
+   "en": "Signed numbers (+ and −)",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-05",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد الصحيحة النسبية (ضرب وقسمة)",
+   "en": "Signed numbers (× and ÷)",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-06",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "الزوايا والمستقيمات",
+   "en": "Angles and lines",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-07",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "اختصار الكسور",
+   "en": "Reduce fractions",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-08",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "الكسور العشرية",
+   "en": "Decimal fractions",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-09",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "تعيين نقطة في المستوي",
+   "en": "Locating a point in the plane",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-10",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "العبارات الجبرية",
+   "en": "Algebraic Expressions",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-11",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "المنصّفات العمودية",
+   "en": "Perpendicular bisectors",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-12",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "المحل الهندسي",
+   "en": "Locus",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-13",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "التناسب",
+   "en": "Proportion",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-14",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "الإحصاء",
+   "en": "Statistics",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-15",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "المعادلات",
+   "en": "Equations",
+   "source": "discover"
+  },
+  {
+   "id": "g07-math-en-ch04",
+   "grade": 7,
+   "subject": "math",
+   "track": "",
+   "ar": "المثلثات: حالات تساوي المثلثات",
+   "en": "Triangles: Case of Equality",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-01",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "القوى",
+   "en": "Powers",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-02",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "الدائرة",
+   "en": "The circle",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-03",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "المربع",
+   "en": "The square",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-04",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "قوى العدد 10",
+   "en": "Powers of 10",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-05",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "المستطيل",
+   "en": "The rectangle",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-06",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "الكسور الحرفية",
+   "en": "Literal fractions",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-08",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "الجذور التربيعية",
+   "en": "Square Roots",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-09",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "متوازي الأضلاع",
+   "en": "The parallelogram",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-10",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "المتطابقات الشهيرة",
+   "en": "Remarkable identities",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-11",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "مبرهنة المنتصفين",
+   "en": "Midpoint theorem",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-12",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "الأقواس والزوايا",
+   "en": "Arcs and angles",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-13",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "نظرية فيثاغورس",
+   "en": "Pythagoras theorem",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-14",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "المعادلات",
+   "en": "Equations",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-15",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "الكسور الجبرية",
+   "en": "Rational fractions",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-16",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "المثلث القائم",
+   "en": "Right triangle",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-17",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "المتراجحات",
+   "en": "Inequalities",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-18",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "التمثيل في معلم",
+   "en": "Plotting in a system",
+   "source": "discover"
+  },
+  {
+   "id": "g08-math-en-19",
+   "grade": 8,
+   "subject": "math",
+   "track": "",
+   "ar": "الإحصاء",
+   "en": "Statistics",
+   "source": "discover"
+  },
+  {
+   "id": "g09-math-en-01",
+   "grade": 9,
+   "subject": "math",
+   "track": "",
+   "ar": "الأعداد الحقيقية",
+   "en": "Real numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g09-math-en-02",
+   "grade": 9,
+   "subject": "math",
+   "track": "",
+   "ar": "العبارات الجبرية",
+   "en": "Algebraic Expressions",
+   "source": "discover"
+  },
+  {
+   "id": "g09-math-en-03",
+   "grade": 9,
+   "subject": "math",
+   "track": "",
+   "ar": "المستقيمات والدوائر",
+   "en": "Lines and circles",
+   "source": "discover"
+  },
+  {
+   "id": "g09-math-en-04",
+   "grade": 9,
+   "subject": "math",
+   "track": "",
+   "ar": "التناسب",
+   "en": "Proportion",
+   "source": "discover"
+  },
+  {
+   "id": "g09-math-en-05",
+   "grade": 9,
+   "subject": "math",
+   "track": "",
+   "ar": "المستقيمات والمستوي الإحداثي",
+   "en": "Lines and the Coordinate System",
+   "source": "discover"
+  },
+  {
+   "id": "g09-math-en-06",
+   "grade": 9,
+   "subject": "math",
+   "track": "",
+   "ar": "نظرية طالس",
+   "en": "Thales theorem",
+   "source": "discover"
+  },
+  {
+   "id": "g09-math-en-07",
+   "grade": 9,
+   "subject": "math",
+   "track": "",
+   "ar": "الهندسة التحليلية",
+   "en": "Analytic geometry",
+   "source": "discover"
+  },
+  {
+   "id": "g09-math-en-08",
+   "grade": 9,
+   "subject": "math",
+   "track": "",
+   "ar": "حساب المثلثات",
+   "en": "Trigonometry",
+   "source": "discover"
+  },
+  {
+   "id": "g09-math-en-09",
+   "grade": 9,
+   "subject": "math",
+   "track": "",
+   "ar": "جمل المعادلات",
+   "en": "System of equations",
+   "source": "discover"
+  },
+  {
+   "id": "g09-math-en-10",
+   "grade": 9,
+   "subject": "math",
+   "track": "",
+   "ar": "المتجهات",
+   "en": "Vectors",
+   "source": "discover"
+  },
+  {
+   "id": "g09-math-en-11",
+   "grade": 9,
+   "subject": "math",
+   "track": "",
+   "ar": "الإحصاء",
+   "en": "Statistics",
+   "source": "discover"
+  },
+  {
+   "id": "g09-math-en-12",
+   "grade": 9,
+   "subject": "math",
+   "track": "",
+   "ar": "المثلثات المتشابهة",
+   "en": "Similar triangles",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-001",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "مفردات الإحصاء والتوزيع الإحصائي",
+   "en": "Statistical vocabulary and distribution",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-002",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "المؤشرات الإحصائية",
+   "en": "Statistical indicators",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-003",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "المجموعات",
+   "en": "Sets",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-004",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "قوى عدد حقيقي",
+   "en": "Powers of a real number",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-005",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "ترتيب الأعداد الحقيقية",
+   "en": "Order of real numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-006",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "القيمة المطلقة والتقريب",
+   "en": "Absolute value – Approximation",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-007",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "الدوال المثلثية",
+   "en": "Trigonometric functions",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-008",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "المتجهات",
+   "en": "Vectors",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-009",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "تطبيقات العمليات على المتجهات",
+   "en": "Applications of vector operations",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-010",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "الموضع في المستوي",
+   "en": "Position in the plane",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-011",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "الجداء الديكارتي والتطبيقات",
+   "en": "Cartesian product – Mappings",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-012",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "الجمل الإحداثية",
+   "en": "Coordinate systems",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-013",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "المستقيمات في المستوي الإحداثي",
+   "en": "Lines in the coordinate plane",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-014",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "الجداء السلمي",
+   "en": "Scalar product (Dot product)",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-015",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "الصيغة التحليلية للجداء السلمي",
+   "en": "Analytic form of the scalar product",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-016",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "المعادلات من الدرجة الأولى",
+   "en": "Linear equations",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-017",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "المتراجحات من الدرجة الأولى بمجهول واحد",
+   "en": "Linear inequalities in one unknown",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-018",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "جمل المعادلات الخطية",
+   "en": "Linear systems",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-019",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "الدوال",
+   "en": "Functions",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-020",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "الدوال المرجعية",
+   "en": "Basic functions",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-021",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "الحل البياني للمعادلات والمتراجحات",
+   "en": "Graphical solutions of equations and inequalities",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-022",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "كثيرات الحدود",
+   "en": "Polynomials",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-023",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "التمثيل المستوي للمجسمات",
+   "en": "Plane representation of solids",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-024",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "مقاطع المجسمات المألوفة بمستوٍ",
+   "en": "Plane sections of common solids",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-025",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "المستقيمات والمستويات",
+   "en": "Lines and planes",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-026",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "المستويات المتوازية",
+   "en": "Parallel planes",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-027",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "التقييم الذاتي",
+   "en": "Self evaluation — answers and hints",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-028",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "مراجعة شاملة: الجبر والدوال",
+   "en": "Cumulative review: Algebra and functions",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-029",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "مراجعة شاملة: الهندسة الإحداثية والمتجهات",
+   "en": "Cumulative review: Coordinate geometry and vectors",
+   "source": "discover"
+  },
+  {
+   "id": "g10-math-en-030",
+   "grade": 10,
+   "subject": "math",
+   "track": "",
+   "ar": "مراجعة شاملة: الهندسة الفضائية",
+   "en": "Cumulative review: Solid geometry",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-01",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "المعادلات من الدرجة الثانية",
+   "en": "Quadratic equations",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-02",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "الدوال من الدرجة الثانية",
+   "en": "Quadratic functions",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-03",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "مفهوم النهاية",
+   "en": "Limit concept",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-04",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "العمليات على النهايات",
+   "en": "Operations on limits",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-05",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "الاتصال",
+   "en": "Continuity",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-06",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "المشتقات",
+   "en": "Derivatives",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-07",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "تطبيقات المشتقة",
+   "en": "Applications of the derivatives",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-08",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "تغيّر الدوال",
+   "en": "Variation of functions",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-09",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "التبديلات",
+   "en": "Permutations",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-10",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "الأحداث",
+   "en": "Events",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-11",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "مفهوم الاحتمال",
+   "en": "Notion on probability",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-12",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "قواعد الاحتمال",
+   "en": "Rules of probability",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-13",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "المتتاليات الحسابية",
+   "en": "Arithmetic sequences",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-14",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "المتتاليات الهندسية",
+   "en": "Geometric sequences",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-15",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "الدالة الأصلية",
+   "en": "Anti derivative",
+   "source": "discover"
+  },
+  {
+   "id": "g11-lh-math-en-16",
+   "grade": 11,
+   "subject": "math",
+   "track": "LH",
+   "ar": "الإحصاء",
+   "en": "Statistics",
+   "source": "discover"
+  },
+  {
+   "id": "g11-math-en-001",
+   "grade": 11,
+   "subject": "math",
+   "track": "",
+   "ar": "جمل المعادلات الخطية",
+   "en": "Systems of linear equations",
+   "source": "discover"
+  },
+  {
+   "id": "g11-math-en-030",
+   "grade": 11,
+   "subject": "math",
+   "track": "",
+   "ar": "التقييم الذاتي",
+   "en": "Self evaluation — answers and hints",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-01",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "المعادلات من الدرجة الثانية",
+   "en": "Quadratic equations",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-02",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "إشارة الدوال من الدرجة الثانية",
+   "en": "Signs of quadratic functions",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-03",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "نهاية الدوال عند ما لا نهاية",
+   "en": "Limit of functions at infinity",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-04",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "نهاية دالة عند نقطة",
+   "en": "Limit of a function at a point",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-05",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "المشتقات",
+   "en": "Derivatives",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-06",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "الدوال: مجموعة التعريف، التمثيل البياني، الزوجية، التغيّرات والتركيب",
+   "en": "Functions: domain, graph, parity, variations and composition",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-07",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "التبديلات والترتيبات والتوفيقات",
+   "en": "Permutations, arrangements and combinations",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-08",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "الاحتمال 1: فضاء العينة والحوادث وتساوي الاحتمال",
+   "en": "Probability I: sample space, events and equiprobability",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-09",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "الاحتمال 2: الاحتمال الشرطي، الاستقلال والتجارب المتكررة",
+   "en": "Probability II: conditional probability, independence and repeated trials",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-10",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "التعامد في الفراغ",
+   "en": "Orthogonality in space",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-11",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "المتجهات والمعلم الإحداثي في المستوي",
+   "en": "Vectors and coordinate system in the plane",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-12",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "المتتاليات: المتتاليات الحسابية والهندسية وتطبيقاتها على الفوائد",
+   "en": "Sequences: arithmetic, geometric and applications to interest",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-13",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "المعادلات المثلثية",
+   "en": "Trigonometric equations",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-14",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "الصيغ المثلثية",
+   "en": "Trigonometric formulas",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-15",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "الدائرة",
+   "en": "Circle",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-16",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "الجداء السُّلَّمي",
+   "en": "Scalar product",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-17",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "الدوال الأصلية",
+   "en": "Antiderivatives",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-18",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "الأعداد العقدية",
+   "en": "Complex numbers",
+   "source": "discover"
+  },
+  {
+   "id": "g11-se-math-en-19",
+   "grade": 11,
+   "subject": "math",
+   "track": "SE",
+   "ar": "الإحصاء",
+   "en": "Statistics",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ec-math-en-01",
+   "grade": 12,
+   "subject": "math",
+   "track": "EC",
+   "ar": "توزيع متغيرين",
+   "en": "Distribution of two variables",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ec-math-en-02",
+   "grade": 12,
+   "subject": "math",
+   "track": "EC",
+   "ar": "الدوال الكسرية",
+   "en": "Rational Functions",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ec-math-en-03",
+   "grade": 12,
+   "subject": "math",
+   "track": "EC",
+   "ar": "المشتقات",
+   "en": "Derivatives",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ec-math-en-04",
+   "grade": 12,
+   "subject": "math",
+   "track": "EC",
+   "ar": "دوال الاقتصاد",
+   "en": "Functions of economics",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ec-math-en-05",
+   "grade": 12,
+   "subject": "math",
+   "track": "EC",
+   "ar": "اللوغاريتم",
+   "en": "Logarithm",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ec-math-en-06",
+   "grade": 12,
+   "subject": "math",
+   "track": "EC",
+   "ar": "الدوال الأسّية",
+   "en": "Exponential functions",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ec-math-en-07",
+   "grade": 12,
+   "subject": "math",
+   "track": "EC",
+   "ar": "التوافيق",
+   "en": "Combinations",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ec-math-en-08",
+   "grade": 12,
+   "subject": "math",
+   "track": "EC",
+   "ar": "الاحتمال الشرطي والاحتمال الكلي",
+   "en": "Conditional probability and total probability",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ec-math-en-09",
+   "grade": 12,
+   "subject": "math",
+   "track": "EC",
+   "ar": "المتتالية",
+   "en": "Sequence",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ec-math-en-10",
+   "grade": 12,
+   "subject": "math",
+   "track": "EC",
+   "ar": "الفائدة",
+   "en": "Interest",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ec-math-en-11",
+   "grade": 12,
+   "subject": "math",
+   "track": "EC",
+   "ar": "الفائدة المركّبة",
+   "en": "Compound interest",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ec-math-en-12",
+   "grade": 12,
+   "subject": "math",
+   "track": "EC",
+   "ar": "الدفعات الدورية",
+   "en": "Annuity",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ec-math-en-13",
+   "grade": 12,
+   "subject": "math",
+   "track": "EC",
+   "ar": "المتغيّرات العشوائية",
+   "en": "Random variables",
+   "source": "discover"
+  },
+  {
+   "id": "g12-lh-math-en-01",
+   "grade": 12,
+   "subject": "math",
+   "track": "LH",
+   "ar": "مقاييس الموقع للبيانات الإحصائية",
+   "en": "Position measures of statistical data",
+   "source": "discover"
+  },
+  {
+   "id": "g12-lh-math-en-02",
+   "grade": 12,
+   "subject": "math",
+   "track": "LH",
+   "ar": "الدوال الكسرية",
+   "en": "Rational functions",
+   "source": "discover"
+  },
+  {
+   "id": "g12-lh-math-en-03",
+   "grade": 12,
+   "subject": "math",
+   "track": "LH",
+   "ar": "الاحتمال الشرطي",
+   "en": "Conditional probability",
+   "source": "discover"
+  },
+  {
+   "id": "g12-lh-math-en-04",
+   "grade": 12,
+   "subject": "math",
+   "track": "LH",
+   "ar": "التشتت",
+   "en": "Dispersion",
+   "source": "discover"
+  },
+  {
+   "id": "g12-lh-math-en-05",
+   "grade": 12,
+   "subject": "math",
+   "track": "LH",
+   "ar": "القراءة البيانية",
+   "en": "Graphical interpretation",
+   "source": "discover"
+  },
+  {
+   "id": "g12-lh-math-en-06",
+   "grade": 12,
+   "subject": "math",
+   "track": "LH",
+   "ar": "المعادلات والمتراجحات",
+   "en": "Equations and inequalities",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ls-math-en-01",
+   "grade": 12,
+   "subject": "math",
+   "track": "LS",
+   "ar": "الدوال المتصلة على مجال",
+   "en": "Continuous functions on an interval",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ls-math-en-02",
+   "grade": 12,
+   "subject": "math",
+   "track": "LS",
+   "ar": "الدالة العكسية",
+   "en": "Inverse function",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ls-math-en-03",
+   "grade": 12,
+   "subject": "math",
+   "track": "LS",
+   "ar": "المشتقة الثانية والمشتقات ذات الرتب العليا",
+   "en": "Second and higher order derivatives",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ls-math-en-04",
+   "grade": 12,
+   "subject": "math",
+   "track": "LS",
+   "ar": "اللوغاريتم",
+   "en": "Logarithm",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ls-math-en-06",
+   "grade": 12,
+   "subject": "math",
+   "track": "LS",
+   "ar": "التوافيق (العدّ)",
+   "en": "Combinations (counting)",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ls-math-en-07",
+   "grade": 12,
+   "subject": "math",
+   "track": "LS",
+   "ar": "الاحتمال الشرطي",
+   "en": "Conditional probability",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ls-math-en-08",
+   "grade": 12,
+   "subject": "math",
+   "track": "LS",
+   "ar": "المتغيّر العشوائي",
+   "en": "Random variable",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ls-math-en-10",
+   "grade": 12,
+   "subject": "math",
+   "track": "LS",
+   "ar": "طرائق التكامل",
+   "en": "Methods of integration",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ls-math-en-11",
+   "grade": 12,
+   "subject": "math",
+   "track": "LS",
+   "ar": "تطبيقات التكامل",
+   "en": "Applications of the integral calculus",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ls-math-en-12",
+   "grade": 12,
+   "subject": "math",
+   "track": "LS",
+   "ar": "مركّبات الجداء الشعاعي",
+   "en": "Components of the vector product",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ls-math-en-13",
+   "grade": 12,
+   "subject": "math",
+   "track": "LS",
+   "ar": "المستويات والمستقيمات",
+   "en": "Planes and lines",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ls-math-en-14",
+   "grade": 12,
+   "subject": "math",
+   "track": "LS",
+   "ar": "التوازي والتعامد",
+   "en": "Parallelism and orthogonality",
+   "source": "discover"
+  },
+  {
+   "id": "g12-ls-math-en-15",
+   "grade": 12,
+   "subject": "math",
+   "track": "LS",
+   "ar": "المعادلات التفاضلية",
+   "en": "Differential equations",
+   "source": "discover"
+  },
+  {
+   "id": "g12-math-gs-001",
+   "grade": 12,
+   "subject": "math",
+   "track": "",
+   "ar": "الدوال اللاجذرية",
+   "en": "Irrational functions",
+   "source": "discover"
+  },
+  {
+   "id": "g12-math-gs-003",
+   "grade": 12,
+   "subject": "math",
+   "track": "",
+   "ar": "الدوال المثلثية العكسية",
+   "en": "Inverse trigonometric functions",
+   "source": "discover"
+  },
+  {
+   "id": "g12-math-gs-004",
+   "grade": 12,
+   "subject": "math",
+   "track": "",
+   "ar": "التفاضل",
+   "en": "Differential calculus",
+   "source": "discover"
+  },
+  {
+   "id": "g12-math-gs-021",
+   "grade": 12,
+   "subject": "math",
+   "track": "",
+   "ar": "الاحتمال الشرطي",
+   "en": "Conditional probability",
+   "source": "discover"
+  },
+  {
+   "id": "g12-math-ls-001",
+   "grade": 12,
+   "subject": "math",
+   "track": "",
+   "ar": "جمل المعادلات الخطية",
+   "en": "Systems of linear equations",
+   "source": "discover"
+  },
+  {
+   "id": "g12-math-ls-006",
+   "grade": 12,
+   "subject": "math",
+   "track": "",
+   "ar": "الدوال المثلثية العكسية",
+   "en": "Inverse trigonometric functions",
+   "source": "discover"
+  },
+  {
+   "id": "g12-math-ls-009",
+   "grade": 12,
+   "subject": "math",
+   "track": "",
+   "ar": "الدوال الأسية",
+   "en": "Exponential functions",
+   "source": "discover"
+  },
+  {
+   "id": "g12-math-ls-010",
+   "grade": 12,
+   "subject": "math",
+   "track": "",
+   "ar": "الدوال القوى",
+   "en": "Power functions",
+   "source": "discover"
+  },
+  {
+   "id": "g12-math-ls-011",
+   "grade": 12,
+   "subject": "math",
+   "track": "",
+   "ar": "التكامل",
+   "en": "Integrals",
+   "source": "discover"
+  },
+  {
+   "id": "G09-PHY-001",
+   "grade": 9,
+   "subject": "physics",
+   "track": "",
+   "ar": "القوى وتأثيراتها",
+   "en": "Forces",
+   "source": "cache"
+  },
+  {
+   "id": "G09-PHY-002",
+   "grade": 9,
+   "subject": "physics",
+   "track": "",
+   "ar": "الحركة والسرعة",
+   "en": "Motion and speed",
+   "source": "cache"
+  },
+  {
+   "id": "G09-PHY-003",
+   "grade": 9,
+   "subject": "physics",
+   "track": "",
+   "ar": "الضغط في السوائل والغازات",
+   "en": "Pressure",
+   "source": "cache"
+  },
+  {
+   "id": "G09-PHY-004",
+   "grade": 9,
+   "subject": "physics",
+   "track": "",
+   "ar": "التيار الكهربائي والتوتر وقانون أوم",
+   "en": "Ohm law",
+   "source": "cache"
+  },
+  {
+   "id": "G09-PHY-005",
+   "grade": 9,
+   "subject": "physics",
+   "track": "",
+   "ar": "المقاومات والدارات الكهربائية",
+   "en": "Circuits",
+   "source": "cache"
+  },
+  {
+   "id": "G09-PHY-006",
+   "grade": 9,
+   "subject": "physics",
+   "track": "",
+   "ar": "الانعكاس والانكسار",
+   "en": "Reflection and refraction",
+   "source": "cache"
+  },
+  {
+   "id": "G09-PHY-007",
+   "grade": 9,
+   "subject": "physics",
+   "track": "",
+   "ar": "الطاقة وتحولاتها",
+   "en": "Energy",
+   "source": "cache"
+  },
+  {
+   "id": "G09-PHY-008",
+   "grade": 9,
+   "subject": "physics",
+   "track": "",
+   "ar": "الوزن والكتلة",
+   "en": "Weight and mass",
+   "source": "cache"
+  },
+  {
+   "id": "G09-CHE-001",
+   "grade": 9,
+   "subject": "chemistry",
+   "track": "",
+   "ar": "بنية الذرة",
+   "en": "Atomic structure",
+   "source": "cache"
+  },
+  {
+   "id": "G09-CHE-002",
+   "grade": 9,
+   "subject": "chemistry",
+   "track": "",
+   "ar": "الجدول الدوري",
+   "en": "Periodic table",
+   "source": "cache"
+  },
+  {
+   "id": "G09-CHE-003",
+   "grade": 9,
+   "subject": "chemistry",
+   "track": "",
+   "ar": "الروابط الكيميائية",
+   "en": "Chemical bonds",
+   "source": "cache"
+  },
+  {
+   "id": "G09-CHE-004",
+   "grade": 9,
+   "subject": "chemistry",
+   "track": "",
+   "ar": "المحاليل المائية والتركيز",
+   "en": "Solutions",
+   "source": "cache"
+  },
+  {
+   "id": "G09-CHE-005",
+   "grade": 9,
+   "subject": "chemistry",
+   "track": "",
+   "ar": "الحموض والقواعد وpH",
+   "en": "Acids and bases",
+   "source": "cache"
+  },
+  {
+   "id": "G09-CHE-006",
+   "grade": 9,
+   "subject": "chemistry",
+   "track": "",
+   "ar": "التفاعلات الكيميائية وموازنتها",
+   "en": "Chemical reactions",
+   "source": "cache"
+  },
+  {
+   "id": "G09-BIO-001",
+   "grade": 9,
+   "subject": "biology",
+   "track": "",
+   "ar": "الخلية",
+   "en": "The cell",
+   "source": "cache"
+  },
+  {
+   "id": "G09-BIO-002",
+   "grade": 9,
+   "subject": "biology",
+   "track": "",
+   "ar": "الهضم والتغذية",
+   "en": "Digestion",
+   "source": "cache"
+  },
+  {
+   "id": "G09-BIO-003",
+   "grade": 9,
+   "subject": "biology",
+   "track": "",
+   "ar": "التنفس",
+   "en": "Respiration",
+   "source": "cache"
+  },
+  {
+   "id": "G09-BIO-004",
+   "grade": 9,
+   "subject": "biology",
+   "track": "",
+   "ar": "القلب والدورة الدموية",
+   "en": "Heart and circulation",
+   "source": "cache"
+  },
+  {
+   "id": "G09-BIO-005",
+   "grade": 9,
+   "subject": "biology",
+   "track": "",
+   "ar": "الإخراج والكلية",
+   "en": "Excretion",
+   "source": "cache"
+  },
+  {
+   "id": "G09-BIO-006",
+   "grade": 9,
+   "subject": "biology",
+   "track": "",
+   "ar": "الجهاز العصبي",
+   "en": "Nervous system",
+   "source": "cache"
+  },
+  {
+   "id": "G09-BIO-007",
+   "grade": 9,
+   "subject": "biology",
+   "track": "",
+   "ar": "التكاثر عند الإنسان",
+   "en": "Human reproduction",
+   "source": "cache"
+  },
+  {
+   "id": "G09-BIO-008",
+   "grade": 9,
+   "subject": "biology",
+   "track": "",
+   "ar": "الوراثة والصبغيات",
+   "en": "Heredity",
+   "source": "cache"
+  },
+  {
+   "id": "G09-BIO-009",
+   "grade": 9,
+   "subject": "biology",
+   "track": "",
+   "ar": "المناعة",
+   "en": "Immunity",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-GS-001",
+   "grade": 12,
+   "subject": "physics",
+   "track": "GS",
+   "ar": "قوانين نيوتن والحركة المستقيمة",
+   "en": "Newton laws",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-GS-002",
+   "grade": 12,
+   "subject": "physics",
+   "track": "GS",
+   "ar": "حركة المقذوف",
+   "en": "Projectile motion",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-GS-003",
+   "grade": 12,
+   "subject": "physics",
+   "track": "GS",
+   "ar": "المتذبذب الميكانيكي (النابض والنواس)",
+   "en": "Mechanical oscillator",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-GS-004",
+   "grade": 12,
+   "subject": "physics",
+   "track": "GS",
+   "ar": "الطاقة الميكانيكية وانحفاظها",
+   "en": "Mechanical energy",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-GS-005",
+   "grade": 12,
+   "subject": "physics",
+   "track": "GS",
+   "ar": "المكثف والدارة RC",
+   "en": "RC circuit",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-GS-006",
+   "grade": 12,
+   "subject": "physics",
+   "track": "GS",
+   "ar": "الوشيعة والدارة RL",
+   "en": "RL circuit",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-GS-007",
+   "grade": 12,
+   "subject": "physics",
+   "track": "GS",
+   "ar": "التذبذبات الكهربائية RLC",
+   "en": "RLC oscillations",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-GS-008",
+   "grade": 12,
+   "subject": "physics",
+   "track": "GS",
+   "ar": "الانتشار والتداخل والحيود",
+   "en": "Waves interference diffraction",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-GS-009",
+   "grade": 12,
+   "subject": "physics",
+   "track": "GS",
+   "ar": "التفكك النووي والنشاط الإشعاعي",
+   "en": "Radioactivity",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-GS-010",
+   "grade": 12,
+   "subject": "physics",
+   "track": "GS",
+   "ar": "الطاقة النووية: الانشطار والاندماج",
+   "en": "Nuclear energy",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-GS-011",
+   "grade": 12,
+   "subject": "physics",
+   "track": "GS",
+   "ar": "التأثير الكهروضوئي",
+   "en": "Photoelectric effect",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-GS-001",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "GS",
+   "ar": "سرعة التفاعل الكيميائي",
+   "en": "Reaction rate",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-GS-002",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "GS",
+   "ar": "التوازن الكيميائي",
+   "en": "Chemical equilibrium",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-GS-003",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "GS",
+   "ar": "الحموض والقواعد وثابت الحموضة",
+   "en": "Acid-base constants",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-GS-004",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "GS",
+   "ar": "المعايرة حمض-أساس",
+   "en": "Titration",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-GS-005",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "GS",
+   "ar": "المحاليل المنظمة",
+   "en": "Buffer solutions",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-GS-006",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "GS",
+   "ar": "الخلايا الغلفانية (البطاريات)",
+   "en": "Galvanic cells",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-GS-007",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "GS",
+   "ar": "التحليل الكهربائي",
+   "en": "Electrolysis",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-GS-008",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "GS",
+   "ar": "الأسترة والتحلل المائي",
+   "en": "Esterification",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-GS-009",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "GS",
+   "ar": "الكيمياء العضوية: الكحولات والأحماض",
+   "en": "Organic chemistry",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-GS-001",
+   "grade": 12,
+   "subject": "biology",
+   "track": "GS",
+   "ar": "الانقسام المنصف والوراثة",
+   "en": "Meiosis",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-GS-002",
+   "grade": 12,
+   "subject": "biology",
+   "track": "GS",
+   "ar": "قوانين مندل: وراثة صفة وصفتين",
+   "en": "Mendel laws",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-GS-003",
+   "grade": 12,
+   "subject": "biology",
+   "track": "GS",
+   "ar": "الوراثة المرتبطة بالجنس",
+   "en": "Sex-linked inheritance",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-GS-004",
+   "grade": 12,
+   "subject": "biology",
+   "track": "GS",
+   "ar": "الجهاز المناعي والمناعة",
+   "en": "Immune system",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-GS-005",
+   "grade": 12,
+   "subject": "biology",
+   "track": "GS",
+   "ar": "التواصل العصبي والمشبك",
+   "en": "Nervous communication",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-GS-006",
+   "grade": 12,
+   "subject": "biology",
+   "track": "GS",
+   "ar": "التنظيم الهرموني",
+   "en": "Hormonal regulation",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-GS-007",
+   "grade": 12,
+   "subject": "biology",
+   "track": "GS",
+   "ar": "تركيب البروتين والمورثات",
+   "en": "Protein synthesis",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-LS-001",
+   "grade": 12,
+   "subject": "physics",
+   "track": "LS",
+   "ar": "قوانين نيوتن والحركة المستقيمة",
+   "en": "Newton laws",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-LS-002",
+   "grade": 12,
+   "subject": "physics",
+   "track": "LS",
+   "ar": "المتذبذب الميكانيكي",
+   "en": "Mechanical oscillator",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-LS-003",
+   "grade": 12,
+   "subject": "physics",
+   "track": "LS",
+   "ar": "الدارة الكهربائية RC",
+   "en": "RC circuit",
+   "source": "cache"
+  },
+  {
+   "id": "G12-PHY-LS-004",
+   "grade": 12,
+   "subject": "physics",
+   "track": "LS",
+   "ar": "التفكك النووي",
+   "en": "Radioactivity",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-LS-001",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "LS",
+   "ar": "سرعة التفاعل الكيميائي",
+   "en": "Reaction rate",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-LS-002",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "LS",
+   "ar": "التوازن الكيميائي",
+   "en": "Chemical equilibrium",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-LS-003",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "LS",
+   "ar": "الحموض والقواعد والمعايرة",
+   "en": "Acids bases titration",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-LS-004",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "LS",
+   "ar": "الكيمياء العضوية",
+   "en": "Organic chemistry",
+   "source": "cache"
+  },
+  {
+   "id": "G12-CHE-LS-008",
+   "grade": 12,
+   "subject": "chemistry",
+   "track": "LS",
+   "ar": "المجموعات الوظيفية (الفصل 8)",
+   "en": "Functional groups",
+   "source": "file"
+  },
+  {
+   "id": "G12-BIO-LS-001",
+   "grade": 12,
+   "subject": "biology",
+   "track": "LS",
+   "ar": "الانقسام المنصف وتنوع الأمشاج",
+   "en": "Meiosis",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-LS-002",
+   "grade": 12,
+   "subject": "biology",
+   "track": "LS",
+   "ar": "الوراثة: قوانين مندل",
+   "en": "Mendel laws",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-LS-003",
+   "grade": 12,
+   "subject": "biology",
+   "track": "LS",
+   "ar": "الوراثة البشرية وشجرة النسب",
+   "en": "Human genetics pedigree",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-LS-004",
+   "grade": 12,
+   "subject": "biology",
+   "track": "LS",
+   "ar": "الطفرات والأمراض الوراثية",
+   "en": "Mutations",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-LS-005",
+   "grade": 12,
+   "subject": "biology",
+   "track": "LS",
+   "ar": "المناعة النوعية",
+   "en": "Specific immunity",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-LS-006",
+   "grade": 12,
+   "subject": "biology",
+   "track": "LS",
+   "ar": "التواصل العصبي",
+   "en": "Nervous communication",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-LS-007",
+   "grade": 12,
+   "subject": "biology",
+   "track": "LS",
+   "ar": "التنظيم الهرموني للجهاز التناسلي",
+   "en": "Reproductive hormones",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-LS-008",
+   "grade": 12,
+   "subject": "biology",
+   "track": "LS",
+   "ar": "التنظيم الهرموني لسكر الدم",
+   "en": "Blood glucose regulation",
+   "source": "cache"
+  },
+  {
+   "id": "G12-BIO-LS-009",
+   "grade": 12,
+   "subject": "biology",
+   "track": "LS",
+   "ar": "التركيب الضوئي والتنفس الخلوي",
+   "en": "Photosynthesis and respiration",
+   "source": "cache"
+  }
+ ]
 }

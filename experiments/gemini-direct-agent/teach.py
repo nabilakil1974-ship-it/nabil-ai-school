@@ -237,7 +237,7 @@ class Teacher:
                 raise ScriptError("the lesson script could not be built: " + str(last)[:200])
             est = self._charge(total_in, total_out)
             script.update({"lesson_id": lesson_id, "board_lang": board_lang, "source_kind": src["kind"], "notes": notes,
-                           "from_library": src["kind"] in ("discover", "cache", "book"), "grade": item["grade"], "subject": item["subject"],
+                           "from_library": src["kind"] in ("discover", "cache", "book", "file"), "grade": item["grade"], "subject": item["subject"],
                            "lesson_title": {"ar": item["ar"], "en": item["en"]}})
             with self.store.engine.begin() as c:
                 c.execute(insert(teach_scripts).values(lesson_id=lesson_id, board_lang=board_lang, version=SCRIPT_VERSION, source_kind=src["kind"],
