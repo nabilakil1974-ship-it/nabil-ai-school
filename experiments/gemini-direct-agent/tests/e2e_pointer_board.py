@@ -25,7 +25,7 @@ with sync_playwright() as p:
     ctx.route("**/api/vision/solve-document-stream", stream)
     pg = ctx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto("http://localhost:5063/assistant.html", wait_until="domcontentloaded"); pg.wait_for_timeout(2500)
-    pg.fill("#q", "ارسم المماسين من نقطة خارج دائرة مع البرهان"); pg.click("#send")
+    pg.fill("#q", "ارسم المماسين من نقطة P تبعد 10 عن مركز دائرة نصف قطرها 6 مع البرهان"); pg.click("#send")
     ok = True
     def check(c, w):
         global ok; print(("PASS " if c else "FAIL ") + w); ok = ok and c
@@ -43,6 +43,19 @@ with sync_playwright() as p:
     st = pg.evaluate("[document.getElementById('hbt').scrollTop, document.getElementById('hbt').scrollHeight, document.getElementById('hbt').clientHeight]")
     check(st[0] > 0 and st[0] + st[2] >= st[1] - 30, f"the board followed the writing to the last line {st}")
     check(pg.locator("#hpin svg").is_visible(), "and the drawing is still in view at the end")
+    # a classic construction asked in general: Nabil draws it himself (ruler and compass, with proof), no server call
+    calls = []; pg.on("request", lambda r: calls.append(r.url) if "/api/vision" in r.url else None)
+    pg.fill("#q", "ارسم المماسين من نقطة خارج دائرة"); pg.click("#send")
+    hits2 = set()
+    for _ in range(220):
+        pg.wait_for_timeout(100)
+        near = pg.evaluate("""(()=>{const r=document.getElementById('nptr');if(!r||document.getElementById('npt').style.display==='none')return null;
+          const x=+r.getAttribute('cx'),y=+r.getAttribute('cy');let best=null;
+          document.querySelectorAll('#hsvg text').forEach(t=>{const b=t.getBoundingClientRect(),d=Math.hypot(b.left+b.width/2-x,b.top+b.height/2-y);if(d<16)best=t.textContent.trim()});return best})()""")
+        if near: hits2.add(near)
+    print("   construction: pointer rested on", sorted(hits2), "server calls", len(calls))
+    check(len(calls) == 0 and pg.locator("#hsvg circle").count() >= 2, "a classic construction is drawn by Nabil himself step by step (no server, free)")
+    check(len(hits2) >= 3, "and the pointer follows the points he names there too")
     check(not errs, "no page errors " + str(errs[:2]))
     print("ALL PASS" if ok else "SOME FAILED"); b.close()
 
