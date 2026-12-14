@@ -41,7 +41,9 @@ ans = "**الكحول**\nمجموعة الهيدروكسيل على كربون �
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(); ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
-        ctx.add_init_script("window.NABIL_VOICE_URL='http://127.0.0.1:8768';window.__ss=[];speechSynthesis.speak=function(u){window.__ss.push(u.text);setTimeout(()=>u.onend&&u.onend(),80)};")
+        ctx.add_init_script("window.NABIL_VOICE_URL='http://127.0.0.1:8768';window.__ss=[];speechSynthesis.speak=function(u){window.__ss.push(u.text);setTimeout(()=>u.onend&&u.onend(),80)};"
+                           "window.__srStarts=0;window.SpeechRecognition=window.webkitSpeechRecognition=class{start(){window.__srStarts++;setTimeout(()=>{this.onstart&&this.onstart();"
+                           "this.onresult&&this.onresult({resultIndex:0,results:[Object.assign([{transcript:'ليش هون OH؟'}],{isFinal:true})]});this.onend&&this.onend()},200)}abort(){}stop(){}};")
         ctx.route("**/api/voice/screen*", on_screen)
         ctx.route("**/api/lesson-cache*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "hit": True, "answer": ans, "summary": ""})))
         tts_calls = []
@@ -71,7 +73,9 @@ try:
         check(any("ethanol" in m for m in seen), "the board text reached the AI with the question")
         check(any("2×12 + 6×1 + 16" in m for m in seen), "and so did the hidden note on how 46 was found")
         pg.wait_for_timeout(2500)
-        check(len(tts_calls) > 0, "Arabic goes to Rami's natural voice first")
+        check(len(tts_calls) > 0 and "v=gemini" in tts_calls[0], "the whole answer goes to Gemini's voice first (one call)")
+        check(any("v=rami" in u for u in tts_calls[1:]), "when Gemini's free share is used up, Rami reads it")
+        check(pg.frame_locator("#nl-panel iframe").locator("#start").inner_text().strip() == "🎙 اسأل", "the panel has a press-and-ask button")
         frame = [f for f in pg.frames if "8768" in f.url][0]
         check(frame.evaluate("window.__ss.length") > 0, "and the phone's voice takes over when it fails")
         from urllib.parse import unquote
@@ -80,6 +84,14 @@ try:
               "no stars, slashes or LaTeX are read; cm is said سنتيمتر and 3/4 «3 على 4»: " + spoken[-120:])
         frame.evaluate("parent.postMessage({nabil:'talk',on:false},'*')"); pg.wait_for_timeout(600)
         check(pg.evaluate("nabilLessonPaused()") is False, "when the questions are over the lesson goes on")
+        n0 = len(seen); fr.locator("#start").click()
+        pg.wait_for_function("nabilLessonPaused() === true", timeout=5000)
+        check(True, "🎙 اسأل: pressing it holds the lesson and listens once")
+        pg.wait_for_function("nabilLessonPaused() === false", timeout=20000)
+        check(len(seen) == n0 + 1 and "ليش هون OH" in seen[-1], "the spoken question is answered, then the lesson goes on by itself")
+        check(frame.evaluate("window.__srStarts") == 1 and fr.locator("#start").inner_text().strip() == "🎙 اسأل",
+              "the microphone is not left open: it listens again only when pressed")
+        pg.evaluate("window.nabilLessonHold(true)")
         frame.evaluate("parent.postMessage({nabil:'talk',on:true},'*')"); pg.wait_for_timeout(600)
         check(pg.evaluate("nabilLessonPaused()") is True, "and is held again when the pupil asks")
         pg.screenshot(path="/tmp/live_panel.png")
