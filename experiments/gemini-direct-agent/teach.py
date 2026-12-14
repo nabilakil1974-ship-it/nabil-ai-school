@@ -23,7 +23,7 @@ import accounts
 import figures
 import library
 
-SCRIPT_VERSION = 3          # 3: a hidden «why» note per step (answers «ليش؟» without asking Gemini again)
+SCRIPT_VERSION = 4          # 3: a hidden «why» note per step; 4: a figure in the hook and in every section that can be drawn
 teach_scripts = Table(
     "teach_scripts", accounts.metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
@@ -74,8 +74,11 @@ ITEM is one of:
        | {"kind":"plot","expr":"python-like expression in x, e.g. x**2-4 or 1/(1+exp(-x))","xmin":num,"xmax":num,"xlabel":str,"ylabel":str,"title":str,"marks":[{"x":num,"label":str}]}
        | {"kind":"geometry","points":{"A":[x,y],...},"segments":[["A","B"]],"circles":[{"c":"O","r":num}],"right_angles":[["A","B","C"]],"labels":[{"x":num,"y":num,"text":str}]}
        | {"kind":"lesson_fig","ref":str}   # one of the lesson's own figure ids listed below
-Use figures where they truly help (structures and reactions in chemistry, curves and graphs, geometry). Never put a
-figure you are not sure is scientifically correct. Board text and formulas: correct and readable; one idea per line."""
+FIGURES MAKE THE LESSON: students learn from pictures. The HOOK section must show a figure, and every section whose idea
+can be drawn must have at least one figure: the graph of the function being studied (with its key points marked), the
+geometric figure with its points named exactly as in the text (so Nabil's pointer can show them), the molecule or the
+reaction in chemistry. Name points in figures with capital letters (A, B, O, T1…) and use the same names in "board" and "say".
+Never put a figure you are not sure is scientifically correct. Board text and formulas: correct and readable; one idea per line."""
 
 MAX_SECTIONS, MAX_STEPS, MAX_ITEMS = 8, 6, 4
 _locks: Dict[Tuple[str, str], asyncio.Lock] = {}

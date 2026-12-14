@@ -845,6 +845,17 @@ async def lesson_audio_make(lesson_id: str, background: BackgroundTasks, lang: s
 # The lessons are voiced by themselves, every day, without anyone opening them: whenever the service is awake, every half
 # hour, the list (default: grade 9 and grade 12 maths) goes on from where it stopped — after Google's daily free share is
 # used up it waits for the next reset (midnight Pacific ≈ 10:00 Beirut). NABIL_AUTO_VOICE="" turns it off.
+def _interleaved(grades: str, subject: str, chunk: int = 5) -> list:
+    """The first 5 lessons of each grade, then the next 5 of each grade…: all grades move on together."""
+    lists = [library.lessons(int(g), subject) for g in grades.split(",") if g.strip().isdigit()]
+    out, i = [], 0
+    while any(i < len(l) for l in lists):
+        for l in lists:
+            out += l[i:i + chunk]
+        i += chunk
+    return out
+
+
 def _next_reset(after: float) -> float:
     import datetime as _dt
     t = _dt.datetime.fromtimestamp(after, _dt.timezone.utc)
@@ -866,7 +877,7 @@ async def _auto_voice_loop() -> None:
             paid_blocked = accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LESSON_AUDIO_PAID", "") != "1"
             waiting = q.get("limit_at") and _t.time() < _next_reset(q["limit_at"])
             if API_KEY and not paid_blocked and not q.get("running") and not q.get("complete") and not waiting:
-                items = [x for g in grades.split(",") if g.strip().isdigit() for x in library.lessons(int(g), subject)]
+                items = _interleaved(grades, subject)
                 await laudio().generate_many(items, "en", lambda i, l: teacher().script(i, l))
         except Exception as exc:
             logger.warning("auto voice: %s", type(exc).__name__)
@@ -885,7 +896,7 @@ async def lesson_audio_all(background: BackgroundTasks, grades: str = "9,12", su
         raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
     if accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LESSON_AUDIO_PAID", "") != "1":
         raise HTTPException(status_code=403, detail="مفتاح Gemini مدفوع: توليد الصوت متوقف إلا بموافقة صريحة (NABIL_LESSON_AUDIO_PAID=1).")
-    items = [x for g in grades.split(",") if g.strip().isdigit() for x in library.lessons(int(g), subject)]
+    items = _interleaved(grades, subject)
     background.add_task(laudio().generate_many, items, lang, lambda i, l: teacher().script(i, l))
     return {"ok": True, "lessons": len(items)}
 
