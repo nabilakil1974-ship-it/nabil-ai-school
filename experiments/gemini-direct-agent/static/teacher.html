@@ -70,7 +70,8 @@ td input{width:62px;min-height:34px;padding:2px 4px;text-align:center}.rv{backgr
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SUBJ = {math:'رياضيات', mathematics:'رياضيات', physics:'فيزياء', chemistry:'كيمياء', biology:'علوم حياة', science:'علوم', arabic:'لغة عربية', french:'لغة فرنسية', english:'لغة إنكليزية', history:'تاريخ', geography:'جغرافيا', civics:'تربية وطنية', economics:'اقتصاد', sociology:'اجتماع', philosophy:'فلسفة', it:'معلوماتية'};
-let tok = ''; try { tok = sessionStorage.getItem('nabil.admin') || ''; } catch (e) {}
+let tok = ''; try { sessionStorage.removeItem('nabil.admin'); } catch (e) {}
+const am = location.hash.match(/admin=([^&]+)/); if (am) tok = decodeURIComponent(am[1]);
 // no code: this device's own key; it sees only the exams made on it
 let dev = ''; try { dev = localStorage.getItem('nabil.teacher') || ''; } catch (e) {}
 if (!/^[a-f0-9]{32}$/.test(dev)) { dev = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('nabil.teacher', dev); } catch (e) {} }
