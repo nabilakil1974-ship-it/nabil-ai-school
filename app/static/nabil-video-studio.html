@@ -16,11 +16,10 @@ video{width:100%;margin-top:12px;background:#05080d;border-radius:10px}.full{gri
  {"concept":"Alcohols","explanation":"Alcohols are organic compounds that contain the hydroxyl functional group attached to a carbon atom.","board_action":"R–OH","example":"Ethanol: CH3CH2OH"},
  {"concept":"Aldehydes","explanation":"Aldehydes contain a terminal carbonyl group bonded to at least one hydrogen atom.","board_action":"R–CHO","example":"Ethanal: CH3CHO","bridge_from_previous":"After alcohols, we compare the oxidation products and identify the aldehyde group."}
 ]</textarea>
-<p class="muted">اللوح والشرح المرئي يتبعان ترتيب المفاهيم. أرفق صوتاً حقيقياً كاملاً؛ لا نستخدم صوتاً وهمياً.</p><div class="timeline" id="timeline"></div></section>
-<section class="panel"><h2>٢. الصوت والتصدير</h2><label>ملف الصوت الكامل</label><input type="file" id="audio" accept="audio/*">
-<p class="muted">WAV / MP3 / M4A / AAC / OGG / FLAC. يوزّع المحرك مدة الصوت على المقاطع، ويبقي مسار الصوت متصلاً.</p>
+<p class="muted">اللوح والشرح المرئي يتبعان ترتيب المفاهيم. نبيل يولّد صوت الشرح تلقائياً من نص الدرس ثم يدمجه في الفيديو؛ لا حاجة لرفع ملف صوت.</p><div class="timeline" id="timeline"></div></section>
+<section class="panel"><h2>٢. الصوت والتصدير</h2><p class="muted">الصوت التلقائي: Gemini 3.8 Flash TTS · نبرة أستاذ دافئة وواضحة. يُنشأ الصوت من الشرح المكتوب ويُدمج تلقائياً.</p>
 <label>الأبعاد</label><div class="muted">16:9 — Full HD (1920×1080)</div>
-<button id="render">إنشاء فيديو MP4</button><div class="status" id="status">جاهز. أضف الدرس والصوت ثم ابدأ التصيير.</div>
+<button id="render">إنشاء فيديو MP4</button><div class="status" id="status">جاهز. أضف الدرس واضغط إنشاء؛ سيولّد نبيل الصوت تلقائياً.</div>
 <video id="preview" controls hidden></video><a id="download" hidden download="nabil-lesson.mp4">تنزيل الفيديو النهائي</a></section>
 <section class="panel full"><h2>٣. حالة المحرك</h2><div class="muted">NABIL Chromium Frame Renderer + FFmpeg · أفتار الأستاذ نبيل الرسمي · فحص مساري الصوت والصورة بعد التصدير.</div><div class="muted">مزامنة حركة الفم غير منفذة في هذا الإصدار، ولن ندّعي وجودها.</div></section></main>
 <script>
@@ -28,9 +27,8 @@ const el=id=>document.getElementById(id);
 function timeline(){try{let b=JSON.parse(el("beats").value);el("timeline").innerHTML=b.map((x,i)=>'<div class="beat">'+(i+1)+'. '+String(x.concept||"فكرة").replace(/[<>]/g,"")+'</div>').join("")}catch(e){el("timeline").textContent="تحقق من JSON"}}
 el("beats").addEventListener("input",timeline);timeline();
 el("render").onclick=async()=>{let beats;try{beats=JSON.parse(el("beats").value);if(!Array.isArray(beats)||beats.length<2)throw Error("أدخل فكرتين على الأقل")}catch(e){el("status").textContent="خطأ: "+e.message;return}
-let audio=el("audio").files[0];if(!audio){el("status").textContent="أرفق ملف الصوت الحقيقي أولاً.";return}
-let plan={title:el("title").value,language:el("language").value,beats};let form=new FormData();form.append("lesson",JSON.stringify(plan));form.append("audio",audio);
-el("render").disabled=true;el("status").textContent="إرسال مهمة التصيير...";
+let plan={title:el("title").value,language:el("language").value,beats};let form=new FormData();form.append("lesson",JSON.stringify(plan));
+el("render").disabled=true;el("status").textContent="توليد صوت الأستاذ نبيل ثم تجهيز الفيديو...";
 try{let response=await fetch("/api/video-studio/render",{method:"POST",body:form}),data=await response.json();if(!response.ok)throw Error(data.detail||"تعذر بدء التصيير");let job=data.job_id;
 async function poll(){let s=await fetch("/api/video-studio/jobs/"+job).then(r=>r.json());el("status").textContent="الحالة: "+s.status+"\nالتقدم: "+(s.progress||0)+"%\n"+(s.message||s.error||"");
 if(s.status==="completed"){el("preview").src="/api/video-studio/jobs/"+job+"/download";el("preview").hidden=false;el("download").href=el("preview").src;el("download").hidden=false;el("render").disabled=false;return}

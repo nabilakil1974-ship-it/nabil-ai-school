@@ -6,7 +6,12 @@ content-driven: there is no fixed total lesson-length cap. Rendering is separate
 from __future__ import annotations
 
 import math
+import os
 import re
+import urllib.error
+import urllib.request
+import json as _json
+import base64
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -155,14 +160,15 @@ def video_studio_health():
         "renderer": "nabil-chromium-ffmpeg" if renderer_ready else "dependencies-not-ready",
         "mp4_rendering": renderer_ready,
         "render_mode": "standalone-local-engine",
-        "audio_source": "real-upload-required",
+        "audio_source": "automatic-gemini-tts",
+        "tts_model": os.getenv("NABIL_TTS_MODEL", "gemini-3.8-flash-tts"),
+        "tts_ready": bool(os.getenv("GEMINI_API_KEY")),
         "lip_sync": "not-implemented",
         "duration_policy": "content-driven-no-fixed-lesson-length",
     }
 
 
 # First-party NABIL Video Studio rendering API.
-import json as _json
 from pathlib import Path as _Path
 from fastapi import File as _File, Form as _Form, UploadFile as _UploadFile
 from fastapi.responses import FileResponse as _FileResponse
@@ -172,12 +178,82 @@ from app.services.nabil_video_engine import create_render_job, get_job, get_outp
 def nabil_video_studio_page():
     return _FileResponse(_Path("app/static/nabil-video-studio.html"))
 
+def _generate_narration_wav(plan: dict[str, Any]) -> bytes:
+    """Generate one continuous teacher narration directly from the lesson plan."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY_MISSING: configure the existing Gemini API key to enable automatic narration.")
+    scenes = plan.get("scenes") or []
+    if len(scenes) < 2:
+        raise ValueError("LESSON_NEEDS_AT_LEAST_TWO_TEACHING_BEATS")
+    scenes[0]["narration"] = " ".join(x for x in (plan.get("opening", ""), scenes[0].get("narration", "")) if x).strip()
+    scenes[-1]["narration"] = " ".join(x for x in (scenes[-1].get("narration", ""), plan.get("closing", "")) if x).strip()
+    content = []
+    for scene in scenes:
+        spoken = " ".join(x for x in (
+            scene.get("narration", ""),
+            scene.get("transition", "") if scene.get("sequence", 0) > 1 else "",
+            scene.get("student_prompt", ""),
+        ) if x).strip()
+        if spoken:
+            content.append({
+                "type": "text", "text": spoken,
+                "annotations": [{
+                    "type": "speech_metadata",
+                    "style": "A warm, clear, natural classroom teacher. Explain patiently and expressively, with a Lebanese Arabic accent when the text is Arabic. Speak at a measured teaching pace and pronounce scientific terms and formulas clearly."
+                }]
+            })
+    if not content:
+        raise ValueError("LESSON_HAS_NO_NARRATION")
+    model = os.getenv("NABIL_TTS_MODEL", "gemini-3.8-flash-tts").strip()
+    voice = os.getenv("NABIL_TTS_VOICE", "Sulafat").strip()
+    body = {
+        "model": model,
+        "input": [{"type": "user_input", "content": content}],
+        "response_format": {"type": "audio"},
+        "generation_config": {"speech_config": [{"voice": voice}]},
+    }
+    request = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
+        data=_json.dumps(body, ensure_ascii=False).encode("utf-8"),
+        headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=240) as response:
+            result = _json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(1200).decode("utf-8", "replace")
+        raise RuntimeError(f"GEMINI_TTS_HTTP_{exc.code}: {detail}") from exc
+    audio_data = None
+    for step in result.get("steps", []):
+        if step.get("type") == "model_output":
+            for part in step.get("content", []):
+                if part.get("type") == "audio" and part.get("data"):
+                    audio_data = part["data"]
+    if not audio_data:
+        raise RuntimeError("GEMINI_TTS_RETURNED_NO_AUDIO")
+    wav = base64.b64decode(audio_data)
+    if not wav.startswith(b"RIFF") or b"WAVE" not in wav[:16]:
+        raise RuntimeError("GEMINI_TTS_AUDIO_NOT_WAV")
+    return wav
+
+
 @router.post("/render")
-async def render_nabil_lesson_video(lesson: str = _Form(...), audio: _UploadFile = _File(...)):
+async def render_nabil_lesson_video(lesson: str = _Form(...), audio: _UploadFile | None = _File(None)):
     try:
         payload = LessonRequest.model_validate(_json.loads(lesson))
-        job_id = create_render_job(_build(payload), await audio.read(), audio.filename or "narration.wav")
-        return {"ok": True, "job_id": job_id, "status": "queued"}
+        plan = _build(payload)
+        if audio is not None:
+            audio_bytes = await audio.read()
+            audio_name = audio.filename or "narration.wav"
+            audio_source = "uploaded"
+        else:
+            audio_bytes = _generate_narration_wav(plan)
+            audio_name = "nabil-ai-generated.wav"
+            audio_source = "gemini-tts"
+        job_id = create_render_job(plan, audio_bytes, audio_name)
+        return {"ok": True, "job_id": job_id, "status": "queued", "audio_source": audio_source}
     except Exception as exc:
         raise HTTPException(422, str(exc)) from exc
 
