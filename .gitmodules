@@ -1,9 +1,0 @@
-[submodule "vendor/hyperframes"]
-	path = vendor/hyperframes
-	url = https://github.com/heygen-com/hyperframes.git
-[submodule "vendor/givemotion"]
-	path = vendor/givemotion
-	url = https://github.com/givemotion/givemotion.git
-[submodule "vendor/html-video"]
-	path = vendor/html-video
-	url = https://github.com/nexu-io/html-video.git

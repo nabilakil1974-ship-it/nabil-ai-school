@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NABIL Video Studio</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,"Noto Sans Arabic",Arial}*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#edf4ff}
+header{padding:18px 24px;border-bottom:1px solid #26354b;background:#111c2e}.brand{font-size:22px;font-weight:800;color:#7bd5ff}
+.wrap{max-width:1100px;margin:24px auto;padding:0 16px;display:grid;grid-template-columns:1fr 1fr;gap:18px}.panel{background:#121f32;border:1px solid #2a3c54;border-radius:16px;padding:18px;min-width:0}
+h2{font-size:18px;margin:0 0 14px}label{display:block;margin:12px 0 6px;color:#b8cbe0}input,textarea,select{width:100%;padding:12px;border:1px solid #3a506b;border-radius:9px;background:#0b1728;color:#fff;font:inherit}
+textarea{min-height:250px;direction:rtl;line-height:1.7}button{border:0;border-radius:10px;background:#087db5;color:white;padding:13px 20px;font:inherit;font-weight:800;cursor:pointer;width:100%;margin-top:14px}button:disabled{opacity:.5}
+.muted{color:#9bb0c8;font-size:13px;line-height:1.6}.status{padding:12px;background:#0b1728;border-radius:9px;margin-top:12px;white-space:pre-wrap}
+.timeline{display:flex;gap:5px;margin-top:16px;min-height:48px}.beat{flex:1;background:#24516c;border-radius:7px;padding:8px 5px;font-size:12px;text-align:center;overflow:hidden}
+video{width:100%;margin-top:12px;background:#05080d;border-radius:10px}.full{grid-column:1/-1}@media(max-width:760px){.wrap{grid-template-columns:1fr}.full{grid-column:auto}}
+</style></head><body><header><div class="brand">NABIL VIDEO STUDIO</div><div class="muted">محرّر الفيديو التعليمي الخاص بمنصة النبيل</div></header>
+<main class="wrap"><section class="panel"><h2>١. إعداد الدرس</h2><label>عنوان الدرس</label><input id="title" value="Functional Groups — Chapter 8">
+<label>لغة الدرس</label><select id="language"><option value="en">English</option><option value="ar-LB">العربية</option><option value="fr">Français</option></select>
+<label>مقاطع الشرح المرتبة (JSON)</label><textarea id="beats">[
+ {"concept":"Alcohols","explanation":"Alcohols are organic compounds that contain the hydroxyl functional group attached to a carbon atom.","board_action":"R–OH","example":"Ethanol: CH3CH2OH"},
+ {"concept":"Aldehydes","explanation":"Aldehydes contain a terminal carbonyl group bonded to at least one hydrogen atom.","board_action":"R–CHO","example":"Ethanal: CH3CHO","bridge_from_previous":"After alcohols, we compare the oxidation products and identify the aldehyde group."}
+]</textarea>
+<p class="muted">اللوح والشرح المرئي يتبعان ترتيب المفاهيم. أرفق صوتاً حقيقياً كاملاً؛ لا نستخدم صوتاً وهمياً.</p><div class="timeline" id="timeline"></div></section>
+<section class="panel"><h2>٢. الصوت والتصدير</h2><label>ملف الصوت الكامل</label><input type="file" id="audio" accept="audio/*">
+<p class="muted">WAV / MP3 / M4A / AAC / OGG / FLAC. يوزّع المحرك مدة الصوت على المقاطع، ويبقي مسار الصوت متصلاً.</p>
+<label>الأبعاد</label><select id="format"><option value="16:9">16:9 — Full HD</option><option value="9:16">9:16 — عمودي</option><option value="1:1">1:1 — مربع</option></select>
+<button id="render">إنشاء فيديو MP4</button><div class="status" id="status">جاهز. أضف الدرس والصوت ثم ابدأ التصيير.</div>
+<video id="preview" controls hidden></video><a id="download" hidden download="nabil-lesson.mp4">تنزيل الفيديو النهائي</a></section>
+<section class="panel full"><h2>٣. حالة المحرك</h2><div class="muted">NABIL Chromium Frame Renderer + FFmpeg · أفتار الأستاذ نبيل الرسمي · فحص مساري الصوت والصورة بعد التصدير.</div><div class="muted">مزامنة حركة الفم غير منفذة في هذا الإصدار، ولن ندّعي وجودها.</div></section></main>
+<script>
+const el=id=>document.getElementById(id);
+function timeline(){try{let b=JSON.parse(el("beats").value);el("timeline").innerHTML=b.map((x,i)=>'<div class="beat">'+(i+1)+'. '+String(x.concept||"فكرة").replace(/[<>]/g,"")+'</div>').join("")}catch(e){el("timeline").textContent="تحقق من JSON"}}
+el("beats").addEventListener("input",timeline);timeline();
+el("render").onclick=async()=>{let beats;try{beats=JSON.parse(el("beats").value);if(!Array.isArray(beats)||beats.length<2)throw Error("أدخل فكرتين على الأقل")}catch(e){el("status").textContent="خطأ: "+e.message;return}
+let audio=el("audio").files[0];if(!audio){el("status").textContent="أرفق ملف الصوت الحقيقي أولاً.";return}
+let plan={title:el("title").value,language:el("language").value,format:el("format").value,beats};let form=new FormData();form.append("lesson",JSON.stringify(plan));form.append("audio",audio);
+el("render").disabled=true;el("status").textContent="إرسال مهمة التصيير...";
+try{let response=await fetch("/api/video-studio/render",{method:"POST",body:form}),data=await response.json();if(!response.ok)throw Error(data.detail||"تعذر بدء التصيير");let job=data.job_id;
+async function poll(){let s=await fetch("/api/video-studio/jobs/"+job).then(r=>r.json());el("status").textContent="الحالة: "+s.status+"\nالتقدم: "+(s.progress||0)+"%\n"+(s.message||s.error||"");
+if(s.status==="completed"){el("preview").src="/api/video-studio/jobs/"+job+"/download";el("preview").hidden=false;el("download").href=el("preview").src;el("download").hidden=false;el("render").disabled=false;return}
+if(s.status==="failed"){el("render").disabled=false;return}setTimeout(poll,2500)}poll()
+}catch(e){el("status").textContent="فشل: "+e.message;el("render").disabled=false}};
+</script></body></html>

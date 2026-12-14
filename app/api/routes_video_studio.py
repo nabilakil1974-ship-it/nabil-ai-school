@@ -153,3 +153,36 @@ def video_studio_health():
         "mp4_rendering": False,
         "duration_policy": "content-driven-no-fixed-lesson-length",
     }
+
+
+# First-party NABIL Video Studio rendering API.
+import json as _json
+from pathlib import Path as _Path
+from fastapi import File as _File, Form as _Form, UploadFile as _UploadFile
+from fastapi.responses import FileResponse as _FileResponse
+from app.services.nabil_video_engine import create_render_job, get_job, get_output_path
+
+@router.get("/studio")
+def nabil_video_studio_page():
+    return _FileResponse(_Path("app/static/nabil-video-studio.html"))
+
+@router.post("/render")
+async def render_nabil_lesson_video(lesson: str = _Form(...), audio: _UploadFile = _File(...)):
+    try:
+        payload = LessonRequest.model_validate(_json.loads(lesson))
+        job_id = create_render_job(_build(payload), await audio.read(), audio.filename or "narration.wav")
+        return {"ok": True, "job_id": job_id, "status": "queued"}
+    except Exception as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+@router.get("/jobs/{job_id}")
+def nabil_video_job_status(job_id: str):
+    result = get_job(job_id)
+    if result is None: raise HTTPException(404, "VIDEO_JOB_NOT_FOUND")
+    return result
+
+@router.get("/jobs/{job_id}/download")
+def download_nabil_video(job_id: str):
+    path = get_output_path(job_id)
+    if path is None: raise HTTPException(404, "VIDEO_NOT_READY")
+    return _FileResponse(path, media_type="video/mp4", filename="nabil-lesson.mp4")

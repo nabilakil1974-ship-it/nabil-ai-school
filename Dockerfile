@@ -21,6 +21,7 @@ RUN apt-get update \
         libstdc++6 \
         poppler-utils \
         ffmpeg \
+        fonts-noto-core \
         tesseract-ocr \
         tesseract-ocr-eng \
         tesseract-ocr-fra \
