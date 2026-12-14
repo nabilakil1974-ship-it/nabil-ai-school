@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NABIL AI — التقاط صوت المتصفح إلى WAV</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#101827;color:#f4f7fb;font:18px system-ui,sans-serif;padding:24px;line-height:1.7}
+main{max-width:760px;margin:auto}h1{color:#72d7ff}button{border:0;border-radius:12px;padding:14px 20px;font-size:18px;font-weight:700;margin:8px 4px;cursor:pointer;background:#19a9df;color:#061522}
+button:disabled{opacity:.4}#stop{background:#f4a340}#status{padding:14px;background:#1d2b40;border-radius:12px;margin:18px 0}
+small{color:#b8c7d8}.note{border-right:4px solid #19a9df;padding:8px 14px;background:#17263a}
+</style></head>
+<body><main>
+<h1>تحويل صوت الأستاذ رامي إلى WAV</h1>
+<p>هذه الأداة تلتقط الصوت الخارج من تبويب المتصفح نفسه، ثم تحوّله محلياً إلى ملف WAV. لا ترسل التسجيل إلى أي خادم.</p>
+<div class="note"><b>طريقة الاستخدام:</b><ol>
+<li>افتح صفحة NABIL AI في تبويب آخر وشغّل قراءة الشرح بصوت رامي.</li>
+<li>ارجع إلى هذه الصفحة واضغط «ابدأ الالتقاط».</li>
+<li>في نافذة المشاركة اختر تبويب NABIL AI وفعّل «مشاركة صوت التبويب» إن ظهر الخيار.</li>
+<li>ارجع إلى تبويب NABIL AI واترك رامي يقرأ الدرس كاملاً.</li>
+<li>ارجع إلى هذه الصفحة واضغط «إيقاف وحفظ WAV».</li></ol></div>
+<button id="start">ابدأ الالتقاط</button><button id="stop" disabled>إيقاف وحفظ WAV</button>
+<div id="status" role="status">بانتظار بدء الالتقاط.</div>
+<audio id="preview" controls hidden></audio>
+<p><small>ملاحظة: يتطلب متصفحاً يدعم التقاط صوت التبويب عبر مشاركة الشاشة. بعض متصفحات الهواتف لا تتيح هذا الخيار؛ عندها لن يظهر صوت التبويب في التسجيل.</small></p>
+</main>
+<script>
+const start=document.getElementById('start'), stop=document.getElementById('stop'), status=document.getElementById('status'), preview=document.getElementById('preview');
+let stream=null, recorder=null, chunks=[];
+function setStatus(s){status.textContent=s}
+start.onclick=async()=>{
+ try{
+  stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});
+  const audioTracks=stream.getAudioTracks();
+  if(!audioTracks.length){stream.getTracks().forEach(t=>t.stop());stream=null;throw new Error('لم يصل صوت من التبويب. أعد المحاولة واختر مشاركة صوت التبويب.')}
+  const audioOnly=new MediaStream(audioTracks);
+  chunks=[];recorder=new MediaRecorder(audioOnly);
+  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  recorder.onstop=async()=>{
+   try{
+    const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});
+    const ctx=new AudioContext();
+    const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
+    const wav=encodeWav(decoded);
+    const url=URL.createObjectURL(wav);
+    preview.src=url;preview.hidden=false;
+    const a=document.createElement('a');a.href=url;a.download='nabil-rami-narration.wav';a.click();
+    setStatus('تم تجهيز ملف WAV محلياً. استمع إليه من المشغل أو استخدم الملف المحفوظ.');
+    await ctx.close();
+   }catch(e){setStatus('تعذّر تحويل التسجيل إلى WAV: '+e.message)}
+   if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
+   start.disabled=false;stop.disabled=true;
+  };
+  recorder.start(500);start.disabled=true;stop.disabled=false;
+  setStatus('التقاط الصوت جارٍ. انتقل إلى تبويب NABIL AI وشغّل صوت رامي.');
+ }catch(e){setStatus('لم يبدأ الالتقاط: '+e.message)}
+};
+stop.onclick=()=>{if(recorder&&recorder.state!=='inactive')recorder.stop()};
+function encodeWav(buffer){
+ const channels=buffer.numberOfChannels, rate=buffer.sampleRate, frames=buffer.length;
+ const bytes=44+frames*channels*2, out=new ArrayBuffer(bytes), view=new DataView(out);
+ const write=(s,o)=>{for(let i=0;i<s.length;i++)view.setUint8(o+i,s.charCodeAt(i))};
+ write('RIFF',0);view.setUint32(4,36+frames*channels*2,true);write('WAVE',8);
+ write('fmt ',12);view.setUint32(16,16,true);view.setUint16(20,1,true);
+ view.setUint16(22,channels,true);view.setUint32(24,rate,true);
+ view.setUint32(28,rate*channels*2,true);view.setUint16(32,channels*2,true);
+ view.setUint16(34,16,true);write('data',36);view.setUint32(40,frames*channels*2,true);
+ const data=Array.from({length:channels},(_,c)=>buffer.getChannelData(c));let p=44;
+ for(let i=0;i<frames;i++)for(let c=0;c<channels;c++){
+  const x=Math.max(-1,Math.min(1,data[c][i]));
+  view.setInt16(p,x<0?x*32768:x*32767,true);p+=2;
+ }
+ return new Blob([out],{type:'audio/wav'});
+}
+</script></body></html>
