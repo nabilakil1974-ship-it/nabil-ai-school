@@ -18,8 +18,7 @@ button:disabled{opacity:.5}.row{display:flex;gap:8px;flex-wrap:wrap}.msg{color:v
 </head>
 <body>
 <h1>🔊 صوت الدروس — Gemini يقرأ الدرس مرة وحدة ومنحفظو</h1>
-<form class="box" id="tf"><label for="tok">رمز الإدارة</label><input id="tok" type="password" autocomplete="current-password"><div style="margin-top:8px"><button>دخول</button></div></form>
-<div id="app" hidden>
+<div id="app">
  <div class="box">
   <div class="row">
    <div style="flex:1"><label for="grade">الصف</label><select id="grade"><option value="9">التاسع</option><option value="12">الثالث ثانوي</option></select></div>
@@ -36,7 +35,9 @@ button:disabled{opacity:.5}.row{display:flex;gap:8px;flex-wrap:wrap}.msg{color:v
 (() => {
 const $ = id => document.getElementById(id);
 let tok = ''; try { tok = sessionStorage.getItem('nabil.admin') || ''; } catch (e) {}
-const H = () => ({'X-Nabil-Admin': tok});
+let dev = ''; try { dev = localStorage.getItem('nabil.teacher') || ''; } catch (e) {}
+if (!/^[a-f0-9]{32}$/.test(dev)) { dev = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('nabil.teacher', dev); } catch (e) {} }
+const H = () => (tok ? {'X-Nabil-Admin': tok} : {'X-Nabil-Teacher': dev});
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const player = new Audio(); let timer = null;
 async function play(url) {
@@ -52,7 +53,6 @@ async function status() {
   clearTimeout(timer);
   const id = $('lesson').value; if (!id) return;
   const r = await fetch('/api/admin/lesson-audio/' + encodeURIComponent(id) + '?lang=' + $('blang').value, {headers: H()});
-  if (r.status === 403) { $('app').hidden = true; $('tf').hidden = false; $('msg').textContent = ''; alert('الرمز غلط.'); return; }
   const s = await r.json();
   $('bar').style.width = s.total ? (100 * s.done / s.total) + '%' : '0';
   $('msg').textContent = s.message || (!s.script ? 'هالدرس لسّا ما انحضّر نصّو. كبوس «ولّد» وبيتحضّر أول.' : `${s.done} من ${s.total} خطوة إلها صوت محفوظ.`);
@@ -71,9 +71,7 @@ $('make').onclick = async () => {
   setTimeout(status, 1500);
 };
 $('grade').onchange = lessons; $('lesson').onchange = status; $('blang').onchange = status;
-function start() { $('tf').hidden = true; $('app').hidden = false; lessons(); }
-$('tf').onsubmit = e => { e.preventDefault(); tok = $('tok').value.trim(); try { sessionStorage.setItem('nabil.admin', tok); } catch (e2) {} start(); };
-if (tok) start();
+lessons();
 })();
 </script>
 </body>

@@ -6,6 +6,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import uuid
 from pathlib import Path
 from typing import AsyncIterator, List
@@ -183,8 +184,36 @@ def exam_store() -> "exams_mod.Exams":
     return _exams
 
 
-def _exam_admin(request: Request) -> None:
-    auth_routes.require_admin(request)
+_EXAM_DAY: dict = {}
+
+
+def _exam_admin(request: Request):
+    """Teachers come in with no code: each teacher's device has its own key (kept in the browser) and sees only its own exams.
+    The admin token (if sent) sees all of them. Returns the owner key, or None for the admin."""
+    if request.headers.get("x-nabil-admin"):
+        auth_routes.require_admin(request)
+        return None
+    key = request.headers.get("x-nabil-teacher", "")
+    if not re.fullmatch(r"[a-f0-9]{32}", key):
+        raise HTTPException(status_code=401, detail="افتح صفحة المسابقات من جديد.")
+    return key
+
+
+def _exam_quota(request: Request, kind: str, per_day: int) -> None:
+    """No code means anyone can open the page: a few exams/gradings a day per connection keep Gemini's free limit safe."""
+    ip = (request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "?"))
+    k = (kind, ip, accounts.now().date().isoformat())
+    if _EXAM_DAY.get(k, 0) >= per_day:
+        raise HTTPException(status_code=429, detail="وصلت للحدّ اليومي من هالجهاز. جرّب بكرا.")
+    _EXAM_DAY[k] = _EXAM_DAY.get(k, 0) + 1
+    if len(_EXAM_DAY) > 5000:
+        _EXAM_DAY.clear()
+
+
+def _own(ex: dict, owner) -> dict:
+    if owner is not None and (ex.get("meta") or {}).get("owner") != owner:
+        raise HTTPException(status_code=404, detail="ما في مسابقة بهالرقم.")
+    return ex
 
 
 def _link_ok(eid: int, k: str) -> None:
@@ -228,7 +257,9 @@ def _exam_view(ex: dict) -> dict:
 
 @app.post("/api/exams")
 async def exam_make(payload: ExamRequest, request: Request):
-    _exam_admin(request)
+    owner = _exam_admin(request)
+    if owner is not None:
+        _exam_quota(request, "make", int(os.getenv("NABIL_EXAMS_PER_DAY", "15")))
     if not API_KEY:
         raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
     items = [library.lesson(i) for i in payload.lesson_ids]
@@ -251,7 +282,7 @@ async def exam_make(payload: ExamRequest, request: Request):
     diff = {"easy": "easy", "medium": "medium", "hard": "hard (official-exam level)"}[payload.difficulty]
     subj = SUBJECTS_AR.get(payload.subject, payload.subject)
     try:
-        ex = await exam_store().make(payload.grade, subj, items, sources, payload.duration, diff, 20, payload.language, payload.klass)
+        ex = await exam_store().make(payload.grade, subj, items, sources, payload.duration, diff, 20, payload.language, payload.klass, owner=owner or "")
     except (exams_mod.ExamError, accounts.QuotaError) as exc:
         raise HTTPException(status_code=503, detail=str(getattr(exc, "message", exc)))
     if payload.students.strip():
@@ -262,22 +293,27 @@ async def exam_make(payload: ExamRequest, request: Request):
 
 @app.get("/api/exams")
 async def exam_list(request: Request):
-    _exam_admin(request)
-    return {"exams": await run_in_threadpool(exam_store().list)}
+    owner = _exam_admin(request)
+    items = await run_in_threadpool(exam_store().list)
+    return {"exams": [e for e in items if owner is None or (e.get("meta") or {}).get("owner") == owner]}
 
 
 @app.get("/api/exams/{eid}")
 async def exam_get(eid: int, request: Request):
-    _exam_admin(request)
+    owner = _exam_admin(request)
     try:
-        return _exam_view(await run_in_threadpool(exam_store().get, eid))
+        return _exam_view(_own(await run_in_threadpool(exam_store().get, eid), owner))
     except exams_mod.ExamError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
 
 @app.post("/api/exams/{eid}/students")
 async def exam_students(eid: int, payload: StudentsRequest, request: Request):
-    _exam_admin(request)
+    owner = _exam_admin(request)
+    try:
+        _own(await run_in_threadpool(exam_store().get, eid), owner)
+    except exams_mod.ExamError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
     try:
         return {"students": await run_in_threadpool(exam_store().set_students, eid, payload.text, payload.klass)}
     except exams_mod.ExamError as exc:
@@ -307,7 +343,13 @@ async def exam_answer_sheets(eid: int, k: str = "", blanks: int = 0):
 @app.post("/api/exams/{eid}/grade")
 async def exam_grade(eid: int, request: Request):
     """The scanned sheets (PDF or photo) as the request body; grading runs in the background."""
-    _exam_admin(request)
+    owner = _exam_admin(request)
+    try:
+        _own(await run_in_threadpool(exam_store().get, eid), owner)
+    except exams_mod.ExamError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    if owner is not None:
+        _exam_quota(request, "grade", int(os.getenv("NABIL_GRADINGS_PER_DAY", "10")))
     data = await request.body()
     if not data or len(data) > 60 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="ابعت ملف PDF (حتى 60 MB).")
@@ -322,10 +364,19 @@ async def exam_grade(eid: int, request: Request):
     return {"batch": bid}
 
 
+async def _own_batch(bid: int, owner) -> dict:
+    try:
+        b = await run_in_threadpool(exam_store().batch, bid)
+        _own(await run_in_threadpool(exam_store().get, b["exam_id"]), owner)
+    except exams_mod.ExamError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return b
+
+
 @app.get("/api/batches/{bid}")
 async def exam_batch(bid: int, request: Request):
-    _exam_admin(request)
-    b = await run_in_threadpool(exam_store().batch, bid)
+    owner = _exam_admin(request)
+    b = await _own_batch(bid, owner)
     k = exams_mod.link_key(auth_routes.ADMIN_TOKEN, b["exam_id"])
     b["links"] = {"pdf": f"/exam/batch/{bid}.pdf?k={k}", "csv": f"/exam/batch/{bid}.csv?k={k}"}
     return b
@@ -333,7 +384,8 @@ async def exam_batch(bid: int, request: Request):
 
 @app.post("/api/batches/{bid}/mark")
 async def exam_mark(bid: int, payload: MarkRequest, request: Request):
-    _exam_admin(request)
+    owner = _exam_admin(request)
+    await _own_batch(bid, owner)
     try:
         return await run_in_threadpool(exam_store().set_mark, bid, payload.key, payload.qid, payload.mark)
     except exams_mod.ExamError as exc:
@@ -603,10 +655,12 @@ def image_quota() -> "images.ImageQuota":
 
 
 async def _student_or_admin(request: Request):
-    """The admin's comparison page may listen too (admin header), without a student account."""
+    """The teachers' pages (exams, lesson voices) may listen too, with no student account: admin header or a teacher's device key."""
     if request is not None and request.headers.get("x-nabil-admin"):
         auth_routes.require_admin(request)
         return {"student_id": "admin", "daily_quota": None, "must_change_password": False, "username": "admin"}
+    if request is not None and re.fullmatch(r"[a-f0-9]{32}", request.headers.get("x-nabil-teacher", "")):
+        return {"student_id": "teacher", "daily_quota": None, "must_change_password": False, "username": "teacher"}
     return await _student(request)
 
 
@@ -715,7 +769,6 @@ async def lesson_audio_get(lesson_id: str, sec: int, step: int, lang: str = "en"
 
 @app.get("/api/admin/lesson-audio/{lesson_id}")
 async def lesson_audio_status(lesson_id: str, lang: str = "en", request: Request = None):
-    auth_routes.require_admin(request)
     script = await run_in_threadpool(teacher().cached, lesson_id, lang)
     if not script:
         return {"ok": True, "script": False, "total": 0, "done": 0, "running": False, "message": "", "steps": []}
@@ -724,7 +777,9 @@ async def lesson_audio_status(lesson_id: str, lang: str = "en", request: Request
 
 @app.post("/api/admin/lesson-audio/{lesson_id}")
 async def lesson_audio_make(lesson_id: str, background: BackgroundTasks, lang: str = "en", request: Request = None):
-    auth_routes.require_admin(request)
+    # open with no code; a few lessons a day per connection (Gemini's free limit is shared by the whole platform)
+    if not request.headers.get("x-nabil-admin"):
+        _exam_quota(request, "voice", int(os.getenv("NABIL_VOICE_LESSONS_PER_DAY", "6")))
     if not API_KEY:
         raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
     # free first: on a paid Gemini key the voice would cost money, so it needs the admin's explicit switch

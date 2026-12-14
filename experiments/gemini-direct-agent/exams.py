@@ -138,7 +138,7 @@ class Exams:
             raise accounts.QuotaError(503, "budget", "وصلنا لحدّ الاستعمال الشهري للمنصة.")
 
     async def make(self, grade: int, subject: str, lessons: List[Dict[str, Any]], sources: List[str], duration: int,
-                   difficulty: str, total: float = 20, language: str = "ar", klass: str = "") -> Dict[str, Any]:
+                   difficulty: str, total: float = 20, language: str = "ar", klass: str = "", owner: str = "") -> Dict[str, Any]:
         self._guard()
         lang = {"ar": "Arabic", "en": "English", "fr": "French"}.get(language, "Arabic")
         prompt = (f"Grade {grade}, subject {subject}. Duration {duration} minutes. Difficulty: {difficulty}. Total marks: {total}. "
@@ -158,7 +158,7 @@ class Exams:
             raise ExamError("ما قدرت حضّر المسابقة هلّق: " + str(last)[:160])
         self._charge(tin, tout)
         meta = {"grade": grade, "subject": subject, "lessons": [l.get("ar") or l.get("en") for l in lessons], "lesson_ids": [l.get("id") for l in lessons],
-                "duration": duration, "difficulty": difficulty, "total": total, "language": language, "klass": klass}
+                "duration": duration, "difficulty": difficulty, "total": total, "language": language, "klass": klass, "owner": owner}
         now = accounts.now()
         with self.store.engine.begin() as c:
             eid = c.execute(insert(exams_t).values(title="…", meta=json.dumps(meta, ensure_ascii=False), exam="{}", layout="{}", students="[]", created_at=now)).inserted_primary_key[0]
