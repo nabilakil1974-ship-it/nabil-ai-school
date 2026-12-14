@@ -70,6 +70,22 @@ class T(unittest.TestCase):
         self.assertEqual(v[0]["youtube_id"], "OLD1"); self.assertEqual(v[0]["status"], "imported")
         self.assertEqual(y.import_channel(library.catalog())["linked"], 0, "importing again adds nothing")
 
+    def test_all_boxes_must_be_ticked(self):
+        f, y = self.yt()
+        orig = f.handler
+        def partial(req):
+            r = orig(req)
+            if req.url.host == "oauth2.googleapis.com" and b"authorization_code" in req.content:
+                import httpx
+                return httpx.Response(200, json={"access_token": "AT1", "refresh_token": "RT1", "expires_in": 3599,
+                                                 "scope": "https://www.googleapis.com/auth/youtube.upload"})
+            return r
+        import httpx
+        y.transport = httpx.MockTransport(partial)
+        with self.assertRaises(Y.YouTubeError) as e:
+            y.connect("CODE", "https://x")
+        self.assertIn("المربّعين", str(e.exception)); self.assertIsNone(y.connected())
+
 
 if __name__ == "__main__":
     unittest.main()

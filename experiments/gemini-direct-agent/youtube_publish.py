@@ -151,6 +151,11 @@ class YouTube:
             tok = r.json()
             if r.status_code != 200 or not tok.get("access_token"):
                 raise YouTubeError("ما قدرت كمّل الربط: " + str(tok.get("error_description") or tok.get("error") or r.status_code))
+            granted = set((tok.get("scope") or SCOPES).split())
+            missing = [x for x in SCOPES.split() if x not in granted]
+            if missing:
+                raise YouTubeError("ما علّمت على كل المربّعات بصفحة Google. ارجع للربط وعلّم على المربّعين "
+                                   "(إدارة حساب YouTube + رفع الفيديوهات)، أو «تحديد الكل»، بعدين «متابعة».")
             if not tok.get("refresh_token"):
                 raise YouTubeError("Google ما أعطت صلاحية دائمة. جرّب الربط مرة تانية.")
             me = h.get(API + "/channels", params={"part": "snippet", "mine": "true"}, headers={"Authorization": "Bearer " + tok["access_token"]}).json()
