@@ -16,6 +16,7 @@ RUN apt-get update \
         gcc \
         g++ \
         libgomp1 \
+        libatomic1 \
         libcairo2 \
         libffi8 \
         libstdc++6 \
