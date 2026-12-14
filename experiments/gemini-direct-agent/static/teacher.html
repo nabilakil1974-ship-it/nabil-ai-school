@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>الأستاذ نبيل — مسابقات الأستاذ</title>
+<style>
+:root{--bg:#0d1b2a;--ink:#eef3f8;--mute:#9fb2c6;--card:#14273b;--line:#284a6b;--yel:#ffd966;--ok:#6fdc8f;--red:#ff6b6b;--blue:#5ea8ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Tahoma,Arial,sans-serif;padding:12px;max-width:860px;margin-inline:auto}
+h1{font-size:21px;margin:4px 0 12px}h2{font-size:18px;margin:6px 0 10px;color:var(--yel)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+input,select,textarea,button{font:inherit;color:inherit;border-radius:10px;border:1px solid var(--line);background:#0b1726;padding:8px 10px;font-size:16px;min-height:44px}
+textarea{width:100%;min-height:120px}
+button{background:var(--card);cursor:pointer}button.main{background:var(--yel);color:#1b1b1b;border-color:var(--yel);font-weight:700}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:10px}.big button{min-height:86px;font-size:20px;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+label{display:block;font-size:14px;color:var(--mute);margin-top:6px}
+.lessons{max-height:260px;overflow:auto;background:#0b1726;border:1px solid var(--line);border-radius:10px;padding:6px}
+.lessons label{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px;margin:2px 0;min-height:36px}
+.msg{min-height:22px;color:var(--mute)}.no{color:var(--red)}.ok{color:var(--ok)}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.links a{background:var(--yel);color:#1b1b1b;text-decoration:none;font-weight:700;padding:10px 14px;border-radius:10px}
+.ex{border-top:1px solid var(--line);padding:10px 0}.ex:first-child{border-top:0}.ex b{color:var(--yel)}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid var(--line);padding:5px;text-align:center}th{background:#0b1726}
+td input{width:62px;min-height:34px;padding:2px 4px;text-align:center}.rv{background:#4a2b12}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<h1>🎓 الأستاذ نبيل — مسابقات الأستاذ</h1>
+<div class="box" id="login">
+ <div>الصق «رمز الإدارة» (NABIL_ADMIN_TOKEN من Render). بيبقى على هالجهاز لحد ما تسكّر الصفحة.</div>
+ <form id="tf" style="display:flex;gap:8px;margin-top:8px"><input id="tok" type="password" autocomplete="off" aria-label="رمز الإدارة" style="flex:1"><button class="main">دخول</button></form>
+ <div class="msg" id="tm" aria-live="polite"></div>
+</div>
+<div id="app" hidden>
+ <div class="big"><button class="main" id="goMake">📝 اعمل لي مسابقة</button><button class="main" id="goGrade">✅ صلّح مسابقة</button></div>
+
+ <div class="box" id="make" hidden>
+  <h2>📝 مسابقة جديدة</h2>
+  <div class="grid">
+   <div><label for="grade">الصف</label><select id="grade"></select></div>
+   <div><label for="subject">المادة</label><select id="subject"></select></div>
+   <div><label for="dur">المدّة (دقيقة)</label><input id="dur" type="number" min="10" max="240" value="60"></div>
+   <div><label for="diff">الصعوبة</label><select id="diff"><option value="easy">سهلة</option><option value="medium" selected>وسط</option><option value="hard">صعبة</option></select></div>
+   <div><label for="lng">لغة المسابقة</label><select id="lng"><option value="ar">عربي</option><option value="en">English</option><option value="fr">Français</option></select></div>
+   <div><label for="klass">الشعبة</label><input id="klass" placeholder="مثلاً: التاسع أ"></div>
+  </div>
+  <label>الدروس (اختار واحد أو أكتر)</label><div class="lessons" id="lessons"></div>
+  <label for="custom">درس مش بالقائمة؟ اكتب اسمو أو موضوعو (سطر لكل درس)</label>
+  <textarea id="custom" style="min-height:64px" placeholder="مثلاً: قانون نيوتن الثاني&#10;الطاقة الحركية"></textarea>
+  <label for="studs">الطلاب — كل سطر: الرقم والاسم (مثلاً: 15 محمد عمر). فيك تتركها فاضية وتزيدها بعدين.</label>
+  <textarea id="studs" placeholder="1 أحمد علي&#10;2 سارة حسن&#10;15 محمد عمر"></textarea>
+  <div style="margin-top:10px"><button class="main" id="doMake">جهّز المسابقة</button></div>
+  <div class="msg" id="mm" aria-live="polite"></div>
+ </div>
+
+ <div class="box" id="gradeBox" hidden>
+  <h2>✅ صلّح مسابقة</h2>
+  <label for="gex">أي مسابقة؟</label><select id="gex"></select>
+  <label for="file">الأوراق بعد السكانر (ملف PDF واحد لكل الصف، أو صورة)</label>
+  <input id="file" type="file" accept="application/pdf,image/*">
+  <div style="margin-top:10px"><button class="main" id="doGrade">ابدأ التصحيح</button></div>
+  <div class="msg" id="gm" aria-live="polite"></div>
+  <div id="res"></div>
+ </div>
+
+ <div class="box"><h2>📚 مسابقاتي</h2><div id="list" class="msg">…</div></div>
+</div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SUBJ = {math:'رياضيات', mathematics:'رياضيات', physics:'فيزياء', chemistry:'كيمياء', biology:'علوم حياة', science:'علوم', arabic:'لغة عربية', french:'لغة فرنسية', english:'لغة إنكليزية', history:'تاريخ', geography:'جغرافيا', civics:'تربية وطنية', economics:'اقتصاد', sociology:'اجتماع', philosophy:'فلسفة', it:'معلوماتية'};
+let tok = ''; try { tok = sessionStorage.getItem('nabil.admin') || ''; } catch (e) {}
+let LIB = [];
+async function call(path, body, raw) {
+  const o = {method: (body || raw) ? 'POST' : 'GET', headers: {'X-Nabil-Admin': tok}};
+  if (raw) { o.body = raw.data; o.headers['Content-Type'] = raw.type || 'application/octet-stream'; o.headers['X-File-Name'] = encodeURIComponent(raw.name || 'scan.pdf'); }
+  else if (body) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
+  const r = await fetch(path, o); let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) { const d = j && j.detail; throw new Error(r.status === 403 && path.startsWith('/api/exams') && !body ? 'الرمز غلط.' : (typeof d === 'string' ? d : (d && d.message) || 'صار خطأ.')); }
+  return j;
+}
+const links = ex => `<div class="links"><a href="${ex.links.paper}" target="_blank" rel="noopener">🖨 الأسئلة</a><a href="${ex.links.scheme}" target="_blank" rel="noopener">🖨 أسس التصحيح</a><a href="${ex.links.sheets}" target="_blank" rel="noopener">🖨 أوراق الإجابة${ex.students && ex.students.length ? ' (' + ex.students.length + ')' : ''}</a></div>`;
+async function loadList() {
+  const r = await call('/api/exams');
+  $('list').innerHTML = r.exams.length ? r.exams.map(e => `<div class="ex"><b>مسابقة رقم ${e.id}</b> — ${esc(e.meta.subject)} — الصف ${esc(e.meta.grade)} ${esc(e.meta.klass || '')} · ${esc((e.meta.lessons || []).join('، '))}<br><small>${e.students} طالب · ${e.graded ? 'مصحّحة' : 'لسّا ما تصحّحت'}</small> <button data-id="${e.id}" class="open">فتح</button><div class="more"></div></div>`).join('') : 'ما في مسابقات بعد.';
+  $('gex').innerHTML = r.exams.map(e => `<option value="${e.id}">رقم ${e.id} — ${esc(e.meta.subject)} — الصف ${esc(e.meta.grade)} ${esc(e.meta.klass || '')}</option>`).join('');
+}
+$('list').onclick = async e => {
+  const b = e.target.closest('button.open'); if (!b) return;
+  const box = b.parentElement.querySelector('.more');
+  const ex = await call('/api/exams/' + b.dataset.id);
+  box.innerHTML = links(ex) + `<label>الطلاب (كل سطر رقم واسم)</label><textarea>${esc(ex.students.map(s => s.number + ' ' + s.name).join('\n'))}</textarea><button class="save">حفظ الطلاب</button><span class="msg"></span>`;
+  box.querySelector('.save').onclick = async () => { const m = box.querySelector('.msg'); try { await call('/api/exams/' + ex.id + '/students', {text: box.querySelector('textarea').value, klass: ex.meta.klass || ''}); m.textContent = '✅ انحفظ'; loadList(); } catch (err) { m.textContent = err.message; } };
+};
+async function start() {
+  try { await loadList(); } catch (e) { $('tm').textContent = e.message; $('tm').className = 'msg no'; $('login').hidden = false; $('app').hidden = true; return; }
+  $('login').hidden = true; $('app').hidden = false;
+  try { LIB = (await (await fetch('/api/library')).json()).lessons || []; } catch (e) { LIB = []; }
+  const grades = [...new Set(LIB.map(x => x.grade))].sort((a, b) => a - b);
+  $('grade').innerHTML = grades.map(g => `<option value="${g}">الصف ${g}</option>`).join('');
+  fillSubjects();
+}
+function fillSubjects() {
+  const subs = [...new Set(LIB.filter(x => x.grade == $('grade').value).map(x => x.subject).concat(Object.keys(SUBJ).filter(k => k !== 'mathematics')))];
+  $('subject').innerHTML = subs.map(s => `<option value="${s}">${SUBJ[s] || s}</option>`).join('');
+  fillLessons();
+}
+function fillLessons() {
+  const ls = LIB.filter(x => x.grade == $('grade').value && x.subject === $('subject').value);
+  $('lessons').innerHTML = ls.map(x => `<label><input type="checkbox" value="${esc(x.id)}"> ${esc(x.ar)}${x.en && x.en !== x.ar ? ' — ' + esc(x.en) : ''}${x.track ? ' (' + esc(x.track) + ')' : ''}</label>`).join('') || '<div class="msg">ما في دروس لهالمادة بالمكتبة — اكتب اسم الدرس تحت.</div>';
+}
+$('grade').onchange = fillSubjects; $('subject').onchange = fillLessons;
+$('goMake').onclick = () => { $('make').hidden = false; $('gradeBox').hidden = true; $('make').scrollIntoView({behavior: 'smooth'}); };
+$('goGrade').onclick = () => { $('gradeBox').hidden = false; $('make').hidden = true; $('gradeBox').scrollIntoView({behavior: 'smooth'}); };
+$('doMake').onclick = async () => {
+  const ids = [...$('lessons').querySelectorAll('input:checked')].map(i => i.value), m = $('mm');
+  if (!ids.length && !$('custom').value.trim()) { m.textContent = 'اختار درس من القائمة أو اكتب اسم الدرس.'; m.className = 'msg no'; return; }
+  m.className = 'msg'; m.textContent = 'عم حضّر المسابقة وأسس التصحيح… (دقيقة تقريباً)'; $('doMake').disabled = true;
+  try {
+    const ex = await call('/api/exams', {grade: +$('grade').value, subject: $('subject').value, lesson_ids: ids, custom_lessons: $('custom').value, duration: +$('dur').value || 60, difficulty: $('diff').value, language: $('lng').value, klass: $('klass').value, students: $('studs').value});
+    m.className = 'msg ok'; m.innerHTML = `✅ جاهزة: <b>مسابقة رقم ${ex.id}</b> — ${ex.exam.questions.length} سؤال، المجموع 20.` + links(ex);
+    loadList();
+  } catch (e) { m.className = 'msg no'; m.textContent = e.message; }
+  $('doMake').disabled = false;
+};
+$('doGrade').onclick = async () => {
+  const f = $('file').files[0], m = $('gm'); if (!f) { m.textContent = 'اختار ملف السكانر.'; m.className = 'msg no'; return; }
+  m.className = 'msg'; m.textContent = 'عم إرفع الأوراق…'; $('res').innerHTML = '';
+  try {
+    const r = await call('/api/exams/' + $('gex').value + '/grade', null, {data: f, type: f.type, name: f.name});
+    poll(r.batch);
+  } catch (e) { m.className = 'msg no'; m.textContent = e.message; }
+};
+async function poll(bid) {
+  const m = $('gm');
+  const b = await call('/api/batches/' + bid);
+  m.textContent = b.progress;
+  if (b.status === 'running') return setTimeout(() => poll(bid), 2500);
+  if (b.status === 'failed') { m.className = 'msg no'; return; }
+  m.className = 'msg ok'; showResults(b);
+}
+function showResults(b) {
+  const ex = b.results;
+  if (!ex.length) { $('res').innerHTML = '<div class="msg no">ما قدرت إقرا ولا ورقة.</div>'; return; }
+  const qids = [...Object.keys(ex[0].mcq), ...Object.keys(ex[0].written)];
+  $('res').innerHTML = `<div class="links"><a href="${b.links.pdf}" target="_blank" rel="noopener">🖨 الأوراق المصحّحة بالأحمر</a><a href="${b.links.csv}">⬇ لائحة العلامات</a></div>
+   <p class="msg">الخانات البنّية بحاجة لمراجعتك. فيك تعدّل أي علامة (بالربع: 2.75).</p>
+   <div class="scroll"><table><tr><th>الرقم</th><th>الاسم</th>${qids.map(q => `<th>${q}</th>`).join('')}<th>المجموع</th></tr>
+   ${ex.map(r => `<tr><td>${r.number ?? ''}</td><td>${esc(r.name)}</td>${qids.map(q => { const v = r.mcq[q] || r.written[q] || {}; return `<td class="${v.review || v.status === 'multiple' ? 'rv' : ''}" title="${esc(v.note || v.status || '')}"><input data-k="${esc(r.key)}" data-q="${q}" value="${v.mark ?? ''}" inputmode="decimal" aria-label="${q}"></td>`; }).join('')}<td><b>${r.total}</b>/${r.out_of}</td></tr>`).join('')}</table></div>`;
+  $('res').querySelectorAll('input[data-q]').forEach(i => i.onchange = async () => {
+    try { const nb = await call('/api/batches/' + b.id + '/mark', {key: i.dataset.k, qid: i.dataset.q, mark: parseFloat(String(i.value).replace(',', '.')) || 0}); nb.links = b.links; showResults(nb); } catch (e) { $('gm').textContent = e.message; }
+  });
+}
+$('tf').onsubmit = e => { e.preventDefault(); tok = $('tok').value.trim(); try { sessionStorage.setItem('nabil.admin', tok); } catch (e2) {} start(); };
+if (tok) start();
+}
+</script>
+</body>
+</html>

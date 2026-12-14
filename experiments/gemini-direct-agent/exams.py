@@ -1,0 +1,374 @@
+"""Ustaz Nabil's exams for teachers: make an exam (official-exam style, CRDP lessons, marking scheme), print the paper,
+the marking scheme and one answer sheet per student, then grade the scanned sheets with a red pen.
+
+Each exam has a number (1, 2, 3, ...) that the teacher finds again in «مسابقاتي». Marks are in quarters (0.25).
+Multiple-choice bubbles and the student's number are read by code (free, exact). Handwritten answers are read and
+marked by Gemini against the marking scheme; when the writing cannot be read with confidence the answer is flagged
+«بحاجة لمراجعة الأستاذ» instead of guessed, and the teacher can change any mark.
+"""
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import hashlib
+import hmac
+import io
+import json
+import os
+import re
+import threading
+from typing import Any, Dict, List, Optional, Tuple
+
+from sqlalchemy import Column, DateTime, Float, Integer, LargeBinary, String, Table, Text, insert, select, update
+
+import accounts
+import exam_omr as O
+import exam_sheets as S
+
+exams_t = Table(
+    "exams", accounts.metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),      # the exam number the teacher sees
+    Column("title", String(200), nullable=False),
+    Column("meta", Text, nullable=False),
+    Column("exam", Text, nullable=False),
+    Column("layout", Text, nullable=False),
+    Column("students", Text, nullable=False, default="[]"),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+exam_batches = Table(
+    "exam_batches", accounts.metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("exam_id", Integer, nullable=False),
+    Column("status", String(16), nullable=False),
+    Column("progress", String(200), nullable=False, default=""),
+    Column("results", Text, nullable=False, default="[]"),
+    Column("graded_pdf", LargeBinary, nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+
+DIFFICULTY = {"easy": "سهلة", "medium": "متوسطة", "hard": "صعبة"}
+
+
+class ExamError(ValueError):
+    pass
+
+
+def q4(x: Any) -> float:
+    return round(float(x) * 4) / 4
+
+
+# ---------------- making the exam ----------------
+EXAM_SYSTEM = """You are الأستاذ نبيل عقيل, an experienced Lebanese teacher writing a school exam (مسابقة) in the style of the
+Lebanese official exams (CRDP). Use ONLY the content of the lessons given. Output ONLY JSON:
+{"title": str, "instructions": [str],
+ "questions": [
+   {"id": "q1", "label": "1", "type": "mcq", "stem": str, "options": [str, str, str, str], "key": "A"|"B"|"C"|"D", "marks": number},
+   ...,
+   {"id": "w1", "label": "تمرين 1", "type": "written", "stem": str,
+    "parts": [{"label": "a", "text": str}],               # optional sub-questions
+    "answer": str,                                        # the full model answer, step by step
+    "scheme": [{"point": str, "marks": number}]}           # أسس التصحيح: what earns each mark, marks in quarters, sum = the exercise marks
+ ]}
+Rules: the multiple-choice section comes first (one correct option, plausible distractors), then the written exercises
+like the official exams (given data, what is asked, sub-questions a, b, c...). Every mark is a multiple of 0.25. The total
+of all marks is exactly the requested total. Formulas in LaTeX inside \\( \\). The exam's language is the requested one.
+Fit the duration (a student must finish in time) and the difficulty."""
+
+
+def validate(raw: Dict[str, Any], total: float) -> Dict[str, Any]:
+    qs = raw.get("questions") if isinstance(raw, dict) else None
+    if not isinstance(qs, list) or not qs:
+        raise ExamError("no questions")
+    out, seen, nm, nw = [], set(), 0, 0
+    for q in qs:
+        t = "mcq" if q.get("type") == "mcq" else "written"
+        marks = q4(q.get("marks") or sum(float(p.get("marks") or 0) for p in q.get("scheme") or []))
+        if marks <= 0:
+            raise ExamError("a question without marks")
+        if t == "mcq":
+            nm += 1
+            opts = [str(o).strip() for o in (q.get("options") or [])][:4]
+            key = str(q.get("key") or "").strip().upper()[:1]
+            if len(opts) != 4 or key not in "ABCD" or not key:
+                raise ExamError("bad multiple-choice question")
+            item = {"id": f"q{nm}", "label": str(nm), "type": "mcq", "stem": str(q.get("stem") or "").strip(), "options": opts, "key": key, "marks": marks}
+        else:
+            nw += 1
+            scheme = [{"point": str(p.get("point") or "").strip(), "marks": q4(p.get("marks") or 0)} for p in (q.get("scheme") or []) if p]
+            scheme = [p for p in scheme if p["point"] and p["marks"] > 0]
+            if not scheme:
+                raise ExamError("an exercise without a marking scheme")
+            if abs(sum(p["marks"] for p in scheme) - marks) > 1e-6:      # the scheme must add up to the exercise
+                marks = q4(sum(p["marks"] for p in scheme))
+            item = {"id": f"w{nw}", "label": str(q.get("label") or f"تمرين {nw}"), "type": "written", "stem": str(q.get("stem") or "").strip(),
+                    "parts": [{"label": str(p.get("label") or ""), "text": str(p.get("text") or "")} for p in (q.get("parts") or []) if isinstance(p, dict)],
+                    "answer": str(q.get("answer") or ""), "scheme": scheme, "marks": marks}
+        out.append(item)
+    out.sort(key=lambda q: q["type"] != "mcq")                          # multiple choice first, like the official exams
+    got = sum(q["marks"] for q in out)
+    if abs(got - total) > 1e-6:
+        raise ExamError(f"marks add up to {got}, not {total}")
+    if len(out) > 40 or nm > 24:
+        raise ExamError("too many questions")
+    return {"title": str(raw.get("title") or "").strip()[:160], "instructions": [str(x)[:300] for x in (raw.get("instructions") or [])][:6], "questions": out}
+
+
+def _json(text: str) -> Dict[str, Any]:
+    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", str(text or "").strip())
+    return json.loads(t)
+
+
+class Exams:
+    def __init__(self, store: accounts.Store, generate, vision, model: str):
+        """generate(system, prompt) -> (text, tin, tout); vision(system, parts) -> (text, tin, tout), parts = [str | (mime, bytes)]."""
+        accounts.metadata.create_all(store.engine, tables=[exams_t, exam_batches])
+        self.store, self.generate, self.vision, self.model = store, generate, vision, model
+
+    def _charge(self, tin: int, tout: int) -> None:
+        est = accounts.cost_usd(self.model, tin, tout)
+        actual = est if accounts.BILLING_MODE == "paid" else 0.0
+        month = accounts.this_month()
+        self.store._ensure_month_row(month)
+        with self.store.engine.begin() as c:
+            c.execute(update(accounts.monthly_budget).where(accounts.monthly_budget.c.month == month).values(
+                actual_usd=accounts.monthly_budget.c.actual_usd + actual, estimated_usd=accounts.monthly_budget.c.estimated_usd + est))
+
+    def _guard(self) -> None:
+        if accounts.BILLING_MODE == "paid" and self.store.budget_status()["remaining_usd"] < accounts.cost_usd(self.model, 40000, 20000):
+            raise accounts.QuotaError(503, "budget", "وصلنا لحدّ الاستعمال الشهري للمنصة.")
+
+    async def make(self, grade: int, subject: str, lessons: List[Dict[str, Any]], sources: List[str], duration: int,
+                   difficulty: str, total: float = 20, language: str = "ar", klass: str = "") -> Dict[str, Any]:
+        self._guard()
+        lang = {"ar": "Arabic", "en": "English", "fr": "French"}.get(language, "Arabic")
+        prompt = (f"Grade {grade}, subject {subject}. Duration {duration} minutes. Difficulty: {difficulty}. Total marks: {total}. "
+                  f"Exam language: {lang}.\nLessons:\n" + "\n\n".join(f"### {l.get('en') or l.get('ar')} ({l.get('ar')})\n{(src or '')[:6000]}" for l, src in zip(lessons, sources)))
+        last: Exception = ExamError("no attempt")
+        tin = tout = 0
+        for attempt in range(3):
+            text, a, b = await self.generate(EXAM_SYSTEM, prompt if not attempt else prompt + "\n\nYour previous answer was not valid: " + str(last)[:200] + ". Fix it.")
+            tin, tout = tin + a, tout + b
+            try:
+                exam = validate(_json(text), float(total))
+                break
+            except (ValueError, KeyError, TypeError) as exc:
+                last = exc
+        else:
+            self._charge(tin, tout)
+            raise ExamError("ما قدرت حضّر المسابقة هلّق: " + str(last)[:160])
+        self._charge(tin, tout)
+        meta = {"grade": grade, "subject": subject, "lessons": [l.get("ar") or l.get("en") for l in lessons], "lesson_ids": [l.get("id") for l in lessons],
+                "duration": duration, "difficulty": difficulty, "total": total, "language": language, "klass": klass}
+        now = accounts.now()
+        with self.store.engine.begin() as c:
+            eid = c.execute(insert(exams_t).values(title="…", meta=json.dumps(meta, ensure_ascii=False), exam="{}", layout="{}", students="[]", created_at=now)).inserted_primary_key[0]
+            exam["id"] = str(eid)
+            exam["title"] = f"مسابقة رقم {eid} — الصف {grade} — {subject}" + (f" — {exam['title']}" if exam["title"] else "")
+            lay = S.layout(exam)
+            c.execute(update(exams_t).where(exams_t.c.id == eid).values(title=exam["title"][:200], exam=json.dumps(exam, ensure_ascii=False), layout=json.dumps(lay)))
+        return self.get(eid)
+
+    def get(self, eid: int) -> Dict[str, Any]:
+        with self.store.engine.connect() as c:
+            r = c.execute(select(exams_t).where(exams_t.c.id == int(eid))).mappings().first()
+        if not r:
+            raise ExamError("ما في مسابقة بهالرقم.")
+        return {"id": r["id"], "title": r["title"], "meta": json.loads(r["meta"]), "exam": json.loads(r["exam"]), "layout": json.loads(r["layout"]),
+                "students": json.loads(r["students"] or "[]"), "created_at": r["created_at"].isoformat() if r["created_at"] else ""}
+
+    def list(self) -> List[Dict[str, Any]]:
+        with self.store.engine.connect() as c:
+            rows = c.execute(select(exams_t.c.id, exams_t.c.title, exams_t.c.meta, exams_t.c.students, exams_t.c.created_at).order_by(exams_t.c.id.desc())).mappings().all()
+            graded = {r["exam_id"]: r["n"] for r in c.execute(select(exam_batches.c.exam_id, exam_batches.c.id.label("n")).where(exam_batches.c.status == "done")).mappings()}
+        return [{"id": r["id"], "title": r["title"], "meta": json.loads(r["meta"]), "students": len(json.loads(r["students"] or "[]")),
+                 "graded": r["id"] in graded, "created_at": r["created_at"].isoformat() if r["created_at"] else ""} for r in rows]
+
+    def set_students(self, eid: int, text: str, klass: str = "") -> List[Dict[str, Any]]:
+        """One line per student: «15 محمد عمر» or «محمد عمر 15» (number and name, any order)."""
+        out, used = [], set()
+        for line in str(text or "").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            m = re.search(r"\d+", line.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")))
+            num = int(m.group()) if m else None
+            name = re.sub(r"[\d٠-٩]+", "", line).strip(" -–—.:،,\t")
+            if not name:
+                continue
+            if num is None or num in used or num > 999:
+                num = max([s["number"] for s in out] + [0]) + 1
+            used.add(num)
+            out.append({"key": "s" + str(num), "number": num, "name": name[:80], "klass": klass[:40]})
+        if len(out) > 120:
+            raise ExamError("أكتر من 120 طالب.")
+        with self.store.engine.begin() as c:
+            c.execute(update(exams_t).where(exams_t.c.id == int(eid)).values(students=json.dumps(out, ensure_ascii=False)))
+        return out
+
+    # ---------------- grading the scanned sheets ----------------
+    def start_grading(self, eid: int, data: bytes, name: str) -> int:
+        self.get(eid)
+        with self.store.engine.begin() as c:
+            bid = c.execute(insert(exam_batches).values(exam_id=int(eid), status="running", progress="عم إقرا الأوراق…", results="[]", created_at=accounts.now())).inserted_primary_key[0]
+        return bid
+
+    def batch(self, bid: int, with_pdf: bool = False) -> Dict[str, Any]:
+        cols = [exam_batches.c.id, exam_batches.c.exam_id, exam_batches.c.status, exam_batches.c.progress, exam_batches.c.results] + ([exam_batches.c.graded_pdf] if with_pdf else [])
+        with self.store.engine.connect() as c:
+            r = c.execute(select(*cols).where(exam_batches.c.id == int(bid))).mappings().first()
+        if not r:
+            raise ExamError("ما في تصحيح بهالرقم.")
+        out = {"id": r["id"], "exam_id": r["exam_id"], "status": r["status"], "progress": r["progress"], "results": json.loads(r["results"] or "[]")}
+        if with_pdf:
+            out["pdf"] = r["graded_pdf"]
+        return out
+
+    def _progress(self, bid: int, **values) -> None:
+        with self.store.engine.begin() as c:
+            c.execute(update(exam_batches).where(exam_batches.c.id == int(bid)).values(**values))
+
+    async def grade(self, bid: int, eid: int, data: bytes, name: str) -> None:
+        """Read every scanned page, mark it, write the red pen. Runs in the background; batch() shows the progress."""
+        try:
+            ex = self.get(eid)
+            exam, lay, students = ex["exam"], ex["layout"], ex["students"]
+            by_key = {s["key"]: s for s in students}
+            by_num = {s["number"]: s for s in students}
+            pages = O.pages_from_upload(data, name)
+            if not pages:
+                raise ExamError("ما قدرت إفتح الملف. ابعت PDF أو صورة.")
+            sheets: Dict[str, Dict[str, Any]] = {}
+            problems = []
+            for i, g in enumerate(pages, 1):
+                self._progress(bid, progress=f"عم إقرا الصفحة {i} من {len(pages)}…")
+                flat = O.straighten(g)
+                if flat is None:
+                    problems.append(f"الصفحة {i}: ما لقيت المربعات السودا بالزوايا (صوّرها كاملة ومستقيمة).")
+                    continue
+                qr = O.read_qr(flat)
+                if not qr or qr["exam"] != str(eid):
+                    problems.append(f"الصفحة {i}: " + ("مش من هالمسابقة." if qr else "ما قدرت إقرا الرمز."))
+                    continue
+                page_no = qr["page"]
+                if not 1 <= page_no <= len(lay["pages"]):
+                    problems.append(f"الصفحة {i}: رقم صفحة غريب.")
+                    continue
+                read = O.read_page(flat, lay, page_no)
+                key = qr["student"]
+                if key == "blank":
+                    num = read.get("number") if page_no == 1 else None
+                    key = by_num[num]["key"] if num in by_num else (f"n{num}" if num is not None else f"unknown{i}")
+                sh = sheets.setdefault(key, {"pages": {}, "read": {"mcq": {}, "boxes": {}}})
+                sh["pages"][page_no] = flat
+                if page_no == 1:
+                    sh["read"]["mcq"] = read["mcq"]
+                    sh["number"] = read.get("number")
+                sh["read"]["boxes"].update(read["boxes"])
+            results, red_pages = [], []
+            qs = {q["id"]: q for q in exam["questions"]}
+            for n, (key, sh) in enumerate(sorted(sheets.items(), key=lambda kv: (by_key.get(kv[0], {}).get("number") or 9999, kv[0])), 1):
+                st = by_key.get(key) or {"key": key, "name": "طالب غير معروف" + (f" (رقم {sh.get('number')})" if sh.get("number") is not None else ""), "number": sh.get("number")}
+                self._progress(bid, progress=f"عم صحّح ورقة {st['name']} ({n} من {len(sheets)})…")
+                mcq = {}
+                for qid, r in sh["read"]["mcq"].items():
+                    q = qs[qid]
+                    ok = r["status"] == "ok" and r["choice"] == q["key"]
+                    mcq[qid] = {"choice": r["choice"], "status": r["status"], "key": q["key"], "correct": ok, "mark": q["marks"] if ok else 0.0}
+                written = await self._mark_written(exam, sh["read"]["boxes"])
+                total = q4(sum(v["mark"] for v in mcq.values()) + sum((v["mark"] or 0) for v in written.values()))
+                review = [qs[k]["label"] for k, v in written.items() if v.get("review")] + [qs[k]["label"] for k, v in mcq.items() if v["status"] == "multiple"]
+                missing = sorted(set(range(1, len(lay["pages"]) + 1)) - set(sh["pages"]))
+                res = {"key": key, "name": st["name"], "number": st.get("number"), "total": total, "out_of": exam_total(exam),
+                       "mcq": mcq, "written": {k: {kk: vv for kk, vv in v.items() if kk != "crop"} for k, v in written.items()},
+                       "review": review, "missing_pages": missing}
+                results.append(res)
+                for p in sorted(sh["pages"]):
+                    red_pages.append(O.red_pen(sh["pages"][p], lay, p, res, (total, exam_total(exam)) if p == 1 else None))
+            pdf = O.pdf_from_images(red_pages) if red_pages else None
+            self._progress(bid, status="done", progress=("خلص التصحيح." + (" ملاحظات: " + " ".join(problems) if problems else ""))[:200],
+                           results=json.dumps(results, ensure_ascii=False), graded_pdf=pdf)
+        except Exception as exc:
+            self._progress(bid, status="failed", progress=("تعذّر التصحيح: " + str(getattr(exc, "message", exc)))[:200])
+
+    async def _mark_written(self, exam: Dict[str, Any], boxes: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+        """Handwritten answers: Gemini reads each box against the marking scheme; empty boxes get 0 with no AI call."""
+        out, todo = {}, []
+        for q in exam["questions"]:
+            if q["type"] == "mcq":
+                continue
+            b = boxes.get(q["id"])
+            if b is None:
+                out[q["id"]] = {"mark": None, "review": True, "note": "الصفحة ناقصة"}
+            elif b["empty"]:
+                out[q["id"]] = {"mark": 0.0, "review": False, "note": "فارغ"}
+            else:
+                todo.append(q)
+        if not todo:
+            return out
+        self._guard()
+        parts: List[Any] = []
+        for q in todo:
+            parts.append(f"\n=== {q['id']} — {q['label']} ({q['marks']} marks)\nQUESTION: {q['stem']}\n" +
+                         "".join(f"{p['label']}) {p['text']}\n" for p in q.get("parts") or []) +
+                         f"MODEL ANSWER: {q.get('answer', '')}\nMARKING SCHEME (أسس التصحيح): " + json.dumps(q["scheme"], ensure_ascii=False) +
+                         "\nTHE STUDENT'S HANDWRITTEN ANSWER (image):")
+            parts.append(("image/jpeg", O.jpg(boxes[q["id"]]["crop"], 85)))
+        system = ("You mark a Lebanese school exam like a fair, careful teacher, following the marking scheme point by point. Read the student's "
+                  "handwriting in each image. Give marks in quarters (0.25) from 0 to the question's marks; partial credit only as the scheme "
+                  "allows. If you cannot read the writing with confidence, set readable=false and do not guess a mark. Output ONLY JSON: "
+                  '{"answers": [{"id": str, "readable": bool, "mark": number|null, "points": [number], "note": "very short reason in Arabic"}]}')
+        try:
+            text, tin, tout = await self.vision(system, parts)
+            self._charge(tin, tout)
+            got = {a.get("id"): a for a in (_json(text).get("answers") or []) if isinstance(a, dict)}
+        except Exception:
+            got = {}
+        for q in todo:
+            a = got.get(q["id"])
+            if not a or not a.get("readable", True) or a.get("mark") is None:
+                out[q["id"]] = {"mark": None, "review": True, "note": (a or {}).get("note") or "بحاجة لمراجعة الأستاذ"}
+                continue
+            out[q["id"]] = {"mark": max(0.0, min(float(q["marks"]), q4(a["mark"]))), "review": False, "note": str(a.get("note") or "")[:160]}
+        return out
+
+    def set_mark(self, bid: int, key: str, qid: str, mark: float) -> Dict[str, Any]:
+        """The teacher changes a mark (quarters); the total is recomputed. (The red-pen PDF shows the AI's marks.)"""
+        b = self.batch(bid)
+        ex = self.get(b["exam_id"])
+        q = {q["id"]: q for q in ex["exam"]["questions"]}.get(qid)
+        if not q:
+            raise ExamError("سؤال غير موجود.")
+        mark = max(0.0, min(float(q["marks"]), q4(mark)))
+        for r in b["results"]:
+            if r["key"] == key:
+                part = r["mcq"] if qid in r["mcq"] else r["written"]
+                part.setdefault(qid, {})["mark"] = mark
+                part[qid]["review"] = False
+                part[qid]["teacher"] = True
+                r["total"] = q4(sum(v.get("mark") or 0 for v in r["mcq"].values()) + sum(v.get("mark") or 0 for v in r["written"].values()))
+                r["review"] = [x for x in r["review"] if x != q["label"]]
+        self._progress(bid, results=json.dumps(b["results"], ensure_ascii=False))
+        return self.batch(bid)
+
+
+def exam_total(exam: Dict[str, Any]) -> float:
+    return q4(sum(q["marks"] for q in exam["questions"]))
+
+
+def link_key(secret: str, eid: int) -> str:
+    """A key in print links (they open in a new tab, where the teacher's code cannot be sent)."""
+    return hmac.new((secret or "nabil").encode(), f"exam:{eid}".encode(), hashlib.sha256).hexdigest()[:20]
+
+
+def csv_marks(exam: Dict[str, Any], results: List[Dict[str, Any]]) -> str:
+    qs = exam["questions"]
+    head = ["الرقم", "الاسم"] + [q["label"] for q in qs] + ["المجموع", "بحاجة لمراجعة"]
+    rows = [",".join(head)]
+    for r in results:
+        cells = [str(r.get("number") or ""), '"' + str(r["name"]).replace('"', "'") + '"']
+        for q in qs:
+            v = (r["mcq"] if q["type"] == "mcq" else r["written"]).get(q["id"], {})
+            cells.append("" if v.get("mark") is None else O.fmt(v["mark"]))
+        cells += [O.fmt(r["total"]), '"' + " ".join(r["review"]) + '"']
+        rows.append(",".join(cells))
+    return "﻿" + "\n".join(rows)
