@@ -135,12 +135,14 @@ class LessonAudio:
         return {"total": len(st), "done": len(done), "running": job.get("running", False), "message": job.get("message", ""),
                 "steps": [{**s, "spoken": spoken(s["say"]), "ready": s in done} for s in st]}
 
-    async def generate(self, script: Dict[str, Any], lesson_id: str, lang: str, minute_waits: int = 6) -> None:
+    async def generate(self, script: Dict[str, Any], lesson_id: str, lang: str, minute_waits: int = 6) -> str:
+        """Returns "done", "limit" (Google's free limit for today is used up) or "error"."""
         key = f"{lesson_id}|{lang}"
         job = self.jobs.setdefault(key, {})
         if job.get("running"):
-            return
+            return "busy"
         job.update(running=True, message="عم ولّد الصوت…")
+        result = "error"
         try:
             have = self.have(lesson_id, lang)
             todo = [s for s in self.steps(script) if have.get((s["sec"], s["step"])) != text_hash(s["say"])]
@@ -170,9 +172,43 @@ class LessonAudio:
                                                           seconds=len(pcm) // (2 * SAMPLE_RATE), created_at=accounts.now()))
                 job["message"] = f"عم ولّد الصوت… {n} من {len(todo)}"
             job["message"] = "✅ خلص: كل خطوات الدرس صار إلها صوت محفوظ."
+            result = "done"
         except LimitReached:
+            result = "limit"
             job["message"] = "وقفت: خلص حدّ Google المجاني لليوم. اللي انعمل محفوظ؛ كبوس «ولّد» بكرا ليكمّل من مطرح ما وقف."
         except Exception as exc:
             job["message"] = "صار خطأ بتوليد الصوت: " + type(exc).__name__ + " — " + str(exc)[:160]
         finally:
             job["running"] = False
+        return result
+
+    async def generate_many(self, lessons: List[Dict[str, Any]], lang: str, get_script) -> None:
+        """A whole list (e.g. grade 9 and grade 12 maths) lesson after lesson; stops for the day at Google's free limit and
+        goes on from the same place next time (finished lessons are skipped, nothing is made twice)."""
+        q = self.jobs.setdefault("queue", {})
+        if q.get("running"):
+            return
+        q.update(running=True, done=0, total=len(lessons), message="عم ولّد صوت الدروس…")
+        try:
+            for n, item in enumerate(lessons, 1):
+                q["message"] = f"الدرس {n} من {len(lessons)}: {item.get('ar', '')}"
+                try:
+                    script = await get_script(item["id"], lang)
+                except Exception as exc:
+                    if _is_limit(exc):
+                        q["message"] = f"وقفت عند الدرس {n}: خلص حدّ Google المجاني لليوم. كبوس الزر بكرا ليكمّل."
+                        return
+                    q["message"] = f"تخطّيت «{item.get('ar', '')}»: ما قدرت حضّر نصّو."
+                    continue
+                st = self.status(script, item["id"], lang)
+                if st["total"] and st["done"] == st["total"]:
+                    q["done"] = n
+                    continue
+                r = await self.generate(script, item["id"], lang)
+                if r == "limit":
+                    q["message"] = f"وقفت عند الدرس {n} من {len(lessons)}: خلص حدّ Google المجاني لليوم. اللي انعمل محفوظ؛ كبوس الزر بكرا ليكمّل."
+                    return
+                q["done"] = n
+            q["message"] = f"✅ خلص: {len(lessons)} درس صار إلهم صوت Gemini محفوظ."
+        finally:
+            q["running"] = False

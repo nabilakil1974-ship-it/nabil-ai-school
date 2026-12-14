@@ -68,6 +68,25 @@ class T(unittest.TestCase):
             LA.asyncio.sleep = orig
         self.assertEqual(a.status(SCRIPT, "L3", "en")["done"], 3)
 
+    def test_many_lessons_stop_at_daily_limit_and_resume(self):
+        n = {"c": 0, "limit": 5}
+        async def synth(text):
+            n["c"] += 1
+            if n["c"] == n["limit"]:
+                raise RuntimeError("429 RESOURCE_EXHAUSTED per day")
+            return pcm()
+        a = LA.LessonAudio(self.store, synth)
+        async def get_script(i, lang): return SCRIPT
+        items = [{"id": f"M{i}", "ar": f"درس {i}"} for i in range(3)]
+        asyncio.run(a.generate_many(items, "en", get_script))
+        self.assertIn("بكرا", a.jobs["queue"]["message"])
+        self.assertEqual(a.status(SCRIPT, "M0", "en")["done"], 3); self.assertEqual(a.status(SCRIPT, "M1", "en")["done"], 1)
+        n["limit"] = -1
+        asyncio.run(a.generate_many(items, "en", get_script))
+        self.assertIn("✅", a.jobs["queue"]["message"])
+        self.assertEqual([a.status(SCRIPT, f"M{i}", "en")["done"] for i in range(3)], [3, 3, 3])
+        self.assertEqual(n["c"], 5 + 5, "next day goes on from where it stopped; nothing is made twice")
+
 
 if __name__ == "__main__":
     unittest.main()

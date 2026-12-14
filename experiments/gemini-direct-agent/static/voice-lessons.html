@@ -26,6 +26,8 @@ button:disabled{opacity:.5}.row{display:flex;gap:8px;flex-wrap:wrap}.msg{color:v
   </div>
   <label for="lesson">درس الرياضيات</label><select id="lesson"></select>
   <div class="row" style="margin-top:10px"><button id="make">🎙 ولّد صوت الدرس بـ Gemini (مجاني)</button></div>
+  <div class="row" style="margin-top:8px"><button id="all" style="background:#8957e5">🎙 ولّد صوت كل دروس الرياضيات — التاسع والثالث ثانوي</button></div>
+  <div class="msg" id="allmsg" aria-live="polite"></div>
   <div class="bar"><i id="bar"></i></div>
   <div class="msg" id="msg" aria-live="polite"></div>
  </div>
@@ -71,6 +73,18 @@ $('make').onclick = async () => {
   if (!r.ok) { let d = ''; try { d = (await r.json()).detail; } catch (e) {} $('msg').textContent = typeof d === 'string' ? d : 'صار خطأ.'; $('make').disabled = false; return; }
   setTimeout(status, 1500);
 };
+async function allStatus() {
+  try { const q = await (await fetch('/api/admin/lesson-audio-all')).json();
+    $('allmsg').textContent = q.message || ''; $('all').disabled = q.running; if (q.running) setTimeout(allStatus, 5000); else status(); } catch (e) {}
+}
+$('all').onclick = async () => {
+  $('all').disabled = true;
+  const r = await fetch('/api/admin/lesson-audio-all?grades=9,12&subject=math&lang=' + $('blang').value, {method: 'POST', headers: H()});
+  const j = await r.json().catch(() => ({}));
+  $('allmsg').textContent = r.ok ? `بلّشنا: ${j.lessons} درس، واحد ورا التاني…` : (j.detail || 'صار خطأ.');
+  setTimeout(allStatus, 2000);
+};
+allStatus();
 $('grade').onchange = lessons; $('lesson').onchange = status; $('blang').onchange = status;
 lessons();
 })();
