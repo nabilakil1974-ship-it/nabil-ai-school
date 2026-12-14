@@ -29,7 +29,7 @@ ok = True
 def check(c, w):
     global ok; print(("PASS " if c else "FAIL ") + w); ok = ok and c
 U = "http://127.0.0.1:8771"; errs = []
-FAKE = "window.__said=[];speechSynthesis.speak=function(u){window.__said.push(u.text);setTimeout(()=>u.onend&&u.onend(),120)};" \
+FAKE = "try{sessionStorage.setItem('nabil.admin','wrong-old-code')}catch(e){};window.__said=[];speechSynthesis.speak=function(u){window.__said.push(u.text);setTimeout(()=>u.onend&&u.onend(),120)};" \
        "window.__played=[];HTMLMediaElement.prototype.play=function(){window.__played.push(this.src);setTimeout(()=>this.onended&&this.onended(),150);return Promise.resolve()};"
 with sync_playwright() as p:
     b = p.chromium.launch(); ctx = b.new_context(viewport={"width": 390, "height": 844}); ctx.add_init_script(FAKE)

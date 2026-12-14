@@ -34,7 +34,8 @@ button:disabled{opacity:.5}.row{display:flex;gap:8px;flex-wrap:wrap}.msg{color:v
 <script>
 (() => {
 const $ = id => document.getElementById(id);
-let tok = ''; try { tok = sessionStorage.getItem('nabil.admin') || ''; } catch (e) {}
+let tok = ''; try { sessionStorage.removeItem('nabil.admin'); } catch (e) {}
+const am = location.hash.match(/admin=([^&]+)/); if (am) tok = decodeURIComponent(am[1]);
 let dev = ''; try { dev = localStorage.getItem('nabil.teacher') || ''; } catch (e) {}
 if (!/^[a-f0-9]{32}$/.test(dev)) { dev = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('nabil.teacher', dev); } catch (e) {} }
 const H = () => (tok ? {'X-Nabil-Admin': tok} : {'X-Nabil-Teacher': dev});
