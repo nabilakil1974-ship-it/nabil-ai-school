@@ -11,6 +11,8 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import json
+
+import jsonfix
 import re
 import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
@@ -148,9 +150,7 @@ def validate(raw: Dict[str, Any], figs: Dict[str, Any]) -> Tuple[Dict[str, Any],
 
 
 def _json_of(text: str) -> Dict[str, Any]:
-    t = str(text or "").strip()
-    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t)
-    return json.loads(t)
+    return jsonfix.loads(text)
 
 
 def _norm(s: str) -> str:

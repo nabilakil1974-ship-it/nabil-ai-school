@@ -84,7 +84,7 @@ async function call(path, body, raw) {
   if (!r.ok) { const d = j && j.detail; throw new Error(r.status === 403 && path.startsWith('/api/exams') && !body ? 'الرمز غلط.' : (typeof d === 'string' ? d : (d && d.message) || 'صار خطأ.')); }
   return j;
 }
-const links = ex => `<div class="links"><a href="${ex.links.paper}" target="_blank" rel="noopener">🖨 الأسئلة</a><a href="${ex.links.scheme}" target="_blank" rel="noopener">🖨 أسس التصحيح</a><a href="${ex.links.sheets}" target="_blank" rel="noopener">🖨 أوراق الإجابة${ex.students && ex.students.length ? ' (' + ex.students.length + ')' : ''}</a></div>`;
+const links = ex => `<div class="links"><a href="${ex.links.paper}" target="_blank" rel="noopener">🖨 الأسئلة</a><a href="${ex.links.scheme}" target="_blank" rel="noopener">🖨 أسس التصحيح</a><a href="${ex.links.sheets}" target="_blank" rel="noopener">🖨 أوراق الإجابة${ex.students && ex.students.length ? ' (' + ex.students.length + ')' : ''}</a>${ex.links.word ? `<a href="${ex.links.word}">📄 الأسئلة Word (للتعديل)</a><a href="${ex.links.word_scheme}">📄 أسس التصحيح Word</a>` : ''}</div>`;
 async function loadList() {
   const r = await call('/api/exams');
   $('list').innerHTML = r.exams.length ? r.exams.map(e => `<div class="ex"><b>مسابقة رقم ${e.id}</b> — ${esc(e.meta.subject)} — الصف ${esc(e.meta.grade)} ${esc(e.meta.klass || '')} · ${esc((e.meta.lessons || []).join('، '))}<br><small>${e.students} طالب · ${e.graded ? 'مصحّحة' : 'لسّا ما تصحّحت'}</small> <button data-id="${e.id}" class="open">فتح</button><div class="more"></div></div>`).join('') : 'ما في مسابقات بعد.';
