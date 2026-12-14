@@ -320,6 +320,16 @@ async def exam_make(payload: ExamRequest, request: Request):
         ex = await exam_store().make(payload.grade, subj, items, sources, payload.duration, diff, 20, payload.language, payload.klass, owner=owner or "")
     except (exams_mod.ExamError, accounts.QuotaError) as exc:
         raise HTTPException(status_code=503, detail=str(getattr(exc, "message", exc)))
+    except Exception as exc:                                  # Gemini (and its backup) failed: say why, in Arabic
+        t = str(exc)
+        logger.error("exam make failed: %s %s", type(exc).__name__, t[:300])
+        if "429" in t or "RESOURCE_EXHAUSTED" in t or "quota" in t.lower():
+            msg = "خلصت حصة Gemini المجانية هلّق. جرّب بعد شوي (أو بكرا الصبح إذا خلصت حصة اليوم)."
+        elif "503" in t or "UNAVAILABLE" in t or "overloaded" in t.lower() or "timeout" in t.lower():
+            msg = "Gemini مشغول هلّق. جرّب بعد دقيقة."
+        else:
+            msg = f"ما قدرت حضّر المسابقة هلّق ({type(exc).__name__}). جرّب كمان مرة."
+        raise HTTPException(status_code=503, detail=msg)
     if payload.students.strip():
         await run_in_threadpool(exam_store().set_students, ex["id"], payload.students, payload.klass)
         ex = await run_in_threadpool(exam_store().get, ex["id"])

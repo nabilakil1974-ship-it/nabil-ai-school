@@ -80,8 +80,16 @@ async function call(path, body, raw) {
   const o = {method: (body || raw) ? 'POST' : 'GET', headers: tok ? {'X-Nabil-Admin': tok} : {'X-Nabil-Teacher': dev}};
   if (raw) { o.body = raw.data; o.headers['Content-Type'] = raw.type || 'application/octet-stream'; o.headers['X-File-Name'] = encodeURIComponent(raw.name || 'scan.pdf'); }
   else if (body) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
-  const r = await fetch(path, o); let j = null; try { j = await r.json(); } catch (e) {}
-  if (!r.ok) { const d = j && j.detail; throw new Error(r.status === 403 && path.startsWith('/api/exams') && !body ? 'الرمز غلط.' : (typeof d === 'string' ? d : (d && d.message) || 'صار خطأ.')); }
+  let r; try { r = await fetch(path, o); } catch (e) { throw new Error('ما في اتصال بالمنصة هلّق. تأكد من الإنترنت وجرّب كمان مرة.'); }
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    const d = j && j.detail;
+    if (typeof d === 'string') throw new Error(d);
+    if (d && d.message) throw new Error(d.message);
+    // no explanation from the platform: usually the service restarting after an update (Render), or busy
+    if ([502, 503, 504].includes(r.status)) throw new Error(`المنصة عم تتحدّث أو مشغولة هلّق (رمز ${r.status}). جرّب بعد دقيقة.`);
+    throw new Error(`صار خطأ بالمنصة (رمز ${r.status}). جرّب كمان مرة، وإذا تكرّر صوّرلي الشاشة.`);
+  }
   return j;
 }
 const links = ex => `<div class="links"><a href="${ex.links.paper}" target="_blank" rel="noopener">🖨 الأسئلة</a><a href="${ex.links.scheme}" target="_blank" rel="noopener">🖨 أسس التصحيح</a><a href="${ex.links.sheets}" target="_blank" rel="noopener">🖨 أوراق الإجابة${ex.students && ex.students.length ? ' (' + ex.students.length + ')' : ''}</a>${ex.links.word ? `<a href="${ex.links.word}">📄 الأسئلة Word (للتعديل)</a><a href="${ex.links.word_scheme}">📄 أسس التصحيح Word</a>` : ''}</div>`;
