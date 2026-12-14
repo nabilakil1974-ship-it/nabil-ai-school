@@ -192,7 +192,6 @@ def _generate_narration_wav(plan: dict[str, Any]) -> bytes:
     for scene in scenes:
         spoken = " ".join(x for x in (
             scene.get("narration", ""),
-            scene.get("transition", "") if scene.get("sequence", 0) > 1 else "",
             scene.get("student_prompt", ""),
         ) if x).strip()
         if spoken:
