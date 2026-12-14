@@ -11,3 +11,5 @@ lameenc
 opencv-python-headless
 pymupdf
 qrcode[pil]
+playwright
+imageio-ffmpeg

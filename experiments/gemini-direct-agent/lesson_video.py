@@ -201,8 +201,32 @@ window.renderAt(0);
 
 
 # ---------------- audio: the saved step voices, laid on one narration track ----------------
+def ffmpeg() -> str:
+    """The system FFmpeg, or the static one shipped by the imageio-ffmpeg wheel (works on a plain Render service)."""
+    exe = None if os.getenv("NABIL_PIP_FFMPEG") == "1" else shutil.which("ffmpeg")
+    if exe:
+        return exe
+    import imageio_ffmpeg
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def probe(path: Path) -> Dict[str, Any]:
+    """Streams and duration read by FFmpeg itself (no ffprobe needed)."""
+    err = subprocess.run([ffmpeg(), "-hide_banner", "-i", str(path)], capture_output=True, text=True, timeout=60).stderr
+    d = re.search(r"Duration:\s*(\d+):(\d+):([\d.]+)", err)
+    streams = []
+    for m in re.finditer(r"Stream #\S+.*?: (Video|Audio): (\w+)[^\n]*", err):
+        st = {"codec_type": m.group(1).lower(), "codec_name": m.group(2)}
+        wh = re.search(r", (\d{2,5})x(\d{2,5})", m.group(0))
+        if wh:
+            st.update(width=int(wh.group(1)), height=int(wh.group(2)))
+        streams.append(st)
+    dur = int(d.group(1)) * 3600 + int(d.group(2)) * 60 + float(d.group(3)) if d else 0.0
+    return {"duration": dur, "streams": streams}
+
+
 def _decode(mp3: bytes) -> bytes:
-    p = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-f", "s16le", "-ac", "1", "-ar", str(RATE), "pipe:1"],
+    p = subprocess.run([ffmpeg(), "-v", "error", "-i", "pipe:0", "-f", "s16le", "-ac", "1", "-ar", str(RATE), "pipe:1"],
                        input=mp3, capture_output=True, check=True, timeout=120)
     return p.stdout
 
@@ -222,7 +246,7 @@ def capture(page: Path, times: List[float], frames: Path, progress: Callable[[fl
     from playwright.sync_api import sync_playwright
     frames.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
-        b = p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        b = _browser(p)
         pg = b.new_page(viewport={"width": W, "height": H}, device_scale_factor=1)
         pg.goto(page.as_uri(), wait_until="load")
         pg.wait_for_function("window.ready && window.ready()", timeout=30000)
@@ -241,7 +265,7 @@ def encode(times: List[float], duration: float, frames: Path, audio: Path, out: 
             nxt = times[i + 1] if i + 1 < len(times) else duration
             f.write(f"file 'f{i:06d}.jpg'\nduration {max(1 / FPS, nxt - t):.4f}\n")
         f.write(f"file 'f{len(times) - 1:06d}.jpg'\n")
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(audio),
+    subprocess.run([ffmpeg(), "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(audio),
                     "-map", "0:v:0", "-map", "1:a:0", "-vf", f"fps={FPS},format=yuv420p", "-c:v", "libx264", "-preset", "veryfast",
                     "-crf", "22", "-tune", "stillimage", "-c:a", "aac", "-b:a", "128k", "-t", f"{duration:.3f}",
                     "-movflags", "+faststart", str(out)], check=True, capture_output=True, timeout=3600)
@@ -251,21 +275,32 @@ def verify(out: Path, expected: float) -> Dict[str, Any]:
     """The MP4 must exist, carry a video and an audio stream, last as long as the lesson, and the audio must be real sound."""
     if not out.is_file() or out.stat().st_size < 20000:
         raise VideoError("MP4_MISSING_OR_TOO_SMALL")
-    p = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height", "-show_entries",
-                        "format=duration,size", "-of", "json", str(out)], check=True, capture_output=True, text=True, timeout=30)
-    meta = json.loads(p.stdout)
-    kinds = [s.get("codec_type") for s in meta.get("streams", [])]
+    meta = probe(out)
+    kinds = [x.get("codec_type") for x in meta["streams"]]
     if "video" not in kinds or "audio" not in kinds:
         raise VideoError("MP4_MISSING_VIDEO_OR_AUDIO_STREAM")
-    dur = float(meta["format"]["duration"])
+    dur = meta["duration"]
     if abs(dur - expected) > 1.5:
         raise VideoError(f"MP4_DURATION_{dur:.1f}_EXPECTED_{expected:.1f}")
-    v = subprocess.run(["ffmpeg", "-v", "info", "-i", str(out), "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"],
+    v = subprocess.run([ffmpeg(), "-v", "info", "-i", str(out), "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"],
                        capture_output=True, text=True, timeout=300).stderr
     mean = float((re.search(r"mean_volume:\s*(-?[\d.]+) dB", v) or [0, "-99"])[1])
     if mean < -45:
         raise VideoError(f"MP4_AUDIO_SILENT_{mean}dB")
     return {"duration": dur, "size": out.stat().st_size, "streams": meta["streams"], "mean_volume_db": mean}
+
+
+def _browser(p):
+    """Chromium for drawing the frames; on a server where it is not installed yet, it is downloaded once (free)."""
+    args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
+    try:
+        return p.chromium.launch(headless=True, args=args)
+    except Exception as exc:
+        if "Executable doesn't exist" not in str(exc) and "playwright install" not in str(exc):
+            raise
+    import sys
+    subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=True, capture_output=True, timeout=900)
+    return p.chromium.launch(headless=True, args=args)
 
 
 # ---------------- the job ----------------

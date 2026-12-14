@@ -918,6 +918,11 @@ async def lesson_video_file(jid: str, download: int = 0):
     return FileResponse(p, media_type="video/mp4", filename=name if download else None)
 
 
+@app.get("/privacy")
+async def privacy_page():
+    return FileResponse(ROOT / "static" / "privacy.html")
+
+
 @app.get("/voice-lessons")
 async def voice_lessons_page():
     return FileResponse(ROOT / "static" / "voice-lessons.html")

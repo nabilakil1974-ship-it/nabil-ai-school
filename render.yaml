@@ -8,7 +8,7 @@ services:
     region: frankfurt
     branch: feat/nabil-one-assistant
     rootDir: experiments/gemini-direct-agent
-    buildCommand: pip install -r requirements-render.txt
+    buildCommand: pip install -r requirements-render.txt && python -m playwright install chromium
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
@@ -26,6 +26,8 @@ services:
         value: "60"         # places in the trial; students register themselves
       - key: NABIL_DEEPSEEK_CAP_USD
         value: "5"          # DeepSeek text-only backup: hard monthly cap (the code never allows more than 5)
+      - key: PLAYWRIGHT_BROWSERS_PATH
+        value: /opt/render/project/src/.pw-browsers   # Chromium for «إنتاج فيديو للدرس», kept from the build to the running service
       - key: NABIL_AR_VOICE
         value: natural
       - key: NABIL_ADMIN_TOKEN
