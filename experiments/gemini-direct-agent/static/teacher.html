@@ -30,12 +30,8 @@ td input{width:62px;min-height:34px;padding:2px 4px;text-align:center}.rv{backgr
 </head>
 <body>
 <h1>🎓 الأستاذ نبيل — مسابقات الأستاذ</h1>
-<div class="box" id="login">
- <div>الصق «رمز الإدارة» (NABIL_ADMIN_TOKEN من Render). بيبقى على هالجهاز لحد ما تسكّر الصفحة.</div>
- <form id="tf" style="display:flex;gap:8px;margin-top:8px"><input id="tok" type="password" autocomplete="off" aria-label="رمز الإدارة" style="flex:1"><button class="main">دخول</button></form>
- <div class="msg" id="tm" aria-live="polite"></div>
 </div>
-<div id="app" hidden>
+<div id="app">
  <div class="big"><button class="main" id="goMake">📝 اعمل لي مسابقة</button><button class="main" id="goGrade">✅ صلّح مسابقة</button></div>
 
  <div class="box" id="make" hidden>
@@ -75,9 +71,12 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SUBJ = {math:'رياضيات', mathematics:'رياضيات', physics:'فيزياء', chemistry:'كيمياء', biology:'علوم حياة', science:'علوم', arabic:'لغة عربية', french:'لغة فرنسية', english:'لغة إنكليزية', history:'تاريخ', geography:'جغرافيا', civics:'تربية وطنية', economics:'اقتصاد', sociology:'اجتماع', philosophy:'فلسفة', it:'معلوماتية'};
 let tok = ''; try { tok = sessionStorage.getItem('nabil.admin') || ''; } catch (e) {}
+// no code: this device's own key; it sees only the exams made on it
+let dev = ''; try { dev = localStorage.getItem('nabil.teacher') || ''; } catch (e) {}
+if (!/^[a-f0-9]{32}$/.test(dev)) { dev = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('nabil.teacher', dev); } catch (e) {} }
 let LIB = [];
 async function call(path, body, raw) {
-  const o = {method: (body || raw) ? 'POST' : 'GET', headers: {'X-Nabil-Admin': tok}};
+  const o = {method: (body || raw) ? 'POST' : 'GET', headers: tok ? {'X-Nabil-Admin': tok} : {'X-Nabil-Teacher': dev}};
   if (raw) { o.body = raw.data; o.headers['Content-Type'] = raw.type || 'application/octet-stream'; o.headers['X-File-Name'] = encodeURIComponent(raw.name || 'scan.pdf'); }
   else if (body) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
   const r = await fetch(path, o); let j = null; try { j = await r.json(); } catch (e) {}
@@ -98,8 +97,7 @@ $('list').onclick = async e => {
   box.querySelector('.save').onclick = async () => { const m = box.querySelector('.msg'); try { await call('/api/exams/' + ex.id + '/students', {text: box.querySelector('textarea').value, klass: ex.meta.klass || ''}); m.textContent = '✅ انحفظ'; loadList(); } catch (err) { m.textContent = err.message; } };
 };
 async function start() {
-  try { await loadList(); } catch (e) { $('tm').textContent = e.message; $('tm').className = 'msg no'; $('login').hidden = false; $('app').hidden = true; return; }
-  $('login').hidden = true; $('app').hidden = false;
+  try { await loadList(); } catch (e) { $('list').textContent = e.message; }
   try { LIB = (await (await fetch('/api/library')).json()).lessons || []; } catch (e) { LIB = []; }
   const grades = [...new Set(LIB.map(x => x.grade))].sort((a, b) => a - b);
   $('grade').innerHTML = grades.map(g => `<option value="${g}">الصف ${g}</option>`).join('');
@@ -156,8 +154,7 @@ function showResults(b) {
     try { const nb = await call('/api/batches/' + b.id + '/mark', {key: i.dataset.k, qid: i.dataset.q, mark: parseFloat(String(i.value).replace(',', '.')) || 0}); nb.links = b.links; showResults(nb); } catch (e) { $('gm').textContent = e.message; }
   });
 }
-$('tf').onsubmit = e => { e.preventDefault(); tok = $('tok').value.trim(); try { sessionStorage.setItem('nabil.admin', tok); } catch (e2) {} start(); };
-if (tok) start();
+start();
 }
 </script>
 </body>

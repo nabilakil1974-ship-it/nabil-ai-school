@@ -37,7 +37,7 @@ with sync_playwright() as p:
     ctx.on("response", lambda r: la.append((r.url, r.status)) if "/api/lesson-audio/" in r.url else None)
     ctx.route("**/api/tts*", lambda r: r.fulfill(status=200, content_type="audio/mpeg", body=b"\xff\xfb" + b"\0" * 2000))
     pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto(U + "/voice-lessons"); pg.fill("#tok", "admin-secret-123"); pg.click("#tf button")
+    pg.goto(U + "/voice-lessons"); check(pg.locator("#tok").count() == 0, "the voice page opens with no code")
     pg.wait_for_function("document.querySelector('#lesson').options.length > 3")
     first = pg.eval_on_selector("#lesson", "e=>e.options[0].value")
     check(first == "g09-math-en-01", "grade 9 maths lessons listed, the first one selected (" + first + ")")
