@@ -318,7 +318,8 @@ function context() {
   if (!S) return '';
   const st = steps(pos.sec)[pos.cur] || {};
   const bt = (st.board || []).map(i => i.text || i.latex || ('[' + (i.caption || 'figure') + ']')).join(' | ');
-  return `درس: ${S.title} — القسم: ${S.sections[pos.sec] ? S.sections[pos.sec].heading : ''} — على اللوح: ${bt} — قال نبيل: ${st.say || ''}`.slice(0, 1900);
+  return (`درس: ${S.title} — القسم: ${S.sections[pos.sec] ? S.sections[pos.sec].heading : ''} — على اللوح: ${bt} — قال نبيل: ${st.say || ''}`
+    + (st.why ? ` — [ملاحظة الأستاذ المخفية عن هالخطوة: ${st.why}]` : '')).slice(0, 1900);
 }
 async function ask(text) {
   text = String(text || '').trim(); if (!text) return;
@@ -329,7 +330,14 @@ async function ask(text) {
   board.appendChild(card); bottom();
   const out = card.querySelector('.ans'); let full = '';
   const my = run; let spoken = 0, queue = Promise.resolve();
-  try {
+  // «ليش؟ / من وين؟» about the current step: Nabil answers from the hidden note written with the lesson — instantly, no new
+  // question to Gemini (free, and it does not use the pupil's daily questions)
+  const stNow = S ? (steps(pos.sec)[pos.cur] || {}) : {};
+  if (stNow.why && text.length < 80 && /(^|\s)(ليش|ليه|لماذا|من وين|منين|كيف طلع|كيف جبت|why|how come|where does|pourquoi|d'où)/i.test(text)) {
+    full = stNow.why; out.textContent = full; bottom();
+    history.push({role: 'user', text}, {role: 'model', text: full});
+    await speak(full, my);
+  } else try {
     const r = await fetch('/api/chat/stream', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({message: text, history: history.slice(-8), lesson_context: context(), request_id: rid()})});
     if (!r.ok) { let d = null; try { d = (await r.json()).detail; } catch (e) {} throw new Error((d && (d.message || d)) || 'تعذّر الرد الآن.'); }

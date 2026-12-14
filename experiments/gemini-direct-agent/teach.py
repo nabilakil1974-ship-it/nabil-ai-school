@@ -23,7 +23,7 @@ import accounts
 import figures
 import library
 
-SCRIPT_VERSION = 2
+SCRIPT_VERSION = 3          # 3: a hidden «why» note per step (answers «ليش؟» without asking Gemini again)
 teach_scripts = Table(
     "teach_scripts", accounts.metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
@@ -59,7 +59,9 @@ Output ONLY JSON:
    {"heading": str,
     "steps": [                          # 1-3 steps; each step = what appears on the board now + what Nabil says while writing it
       {"board": [ITEM, ...],            # 1-4 items
-       "say": str}],                    # 1-3 spoken sentences, Lebanese-friendly Arabic, technical terms in the board language
+       "say": str,                      # 1-3 spoken sentences, Lebanese-friendly Arabic, technical terms in the board language
+       "why": str}],                    # HIDDEN teacher's note, never shown or spoken: why this step, where each number comes from,
+                                        # the rule used, the usual mistake here (1-3 sentences, Arabic) — used when the student asks «ليش؟»
     "check": {"question": str, "answers": [str], "explain": str} }],   # a short question on THIS idea; answers = accepted short answers
  "summary": [str]}                      # 3-6 lines for the final card
 
@@ -133,7 +135,7 @@ def validate(raw: Dict[str, Any], figs: Dict[str, Any]) -> Tuple[Dict[str, Any],
                         notes.append(f"section {si + 1}: figure dropped ({r.get('kind')}: {r.get('message') or r.get('error')})")
             say = _clip(st.get("say"), 600)
             if items or say:
-                steps.append({"board": items, "say": say})
+                steps.append({"board": items, "say": say, "why": _clip(st.get("why"), 500)})
         if not steps:
             continue
         chk = sec.get("check") if isinstance(sec.get("check"), dict) else None

@@ -537,7 +537,8 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
                     " إذا كان الطالب في حصة، فأنهِ جوابك بجملة قصيرة مثل «يلا نكمّل الدرس».]")
     message += ai_course.context_for(payload.message)
     if payload.lesson_context.strip():
-        message += "\n\n[الطالب في حصة على لوح الأستاذ نبيل، وسؤاله عن هذه الخطوة؛ أجب عنها ثم شجّعه على متابعة الحصة: " + payload.lesson_context.strip() + "]"
+        message += ("\n\n[الطالب في حصة على لوح الأستاذ نبيل، وسؤاله عن هذه الخطوة؛ أجب عنها ثم شجّعه على متابعة الحصة."
+                    " إذا فيه «ملاحظة الأستاذ المخفية» فاعتمد عليها في الجواب ولا تذكر أنها ملاحظة: " + payload.lesson_context.strip() + "]")
     contents.append(types.Content(role="user", parts=[types.Part(text=message)]))
     config = types.GenerateContentConfig(
         system_instruction=SYSTEM_INSTRUCTIONS,
@@ -839,6 +840,42 @@ async def lesson_audio_make(lesson_id: str, background: BackgroundTasks, lang: s
         raise HTTPException(status_code=503, detail="ما قدرت حضّر نص الدرس: " + str(getattr(exc, "message", exc))[:160])
     background.add_task(laudio().generate, script, lesson_id, lang)
     return {"ok": True, "started": True}
+
+
+# The lessons are voiced by themselves, every day, without anyone opening them: whenever the service is awake, every half
+# hour, the list (default: grade 9 and grade 12 maths) goes on from where it stopped — after Google's daily free share is
+# used up it waits for the next reset (midnight Pacific ≈ 10:00 Beirut). NABIL_AUTO_VOICE="" turns it off.
+def _next_reset(after: float) -> float:
+    import datetime as _dt
+    t = _dt.datetime.fromtimestamp(after, _dt.timezone.utc)
+    r = t.replace(hour=8, minute=5, second=0, microsecond=0)
+    return (r if r > t else r + _dt.timedelta(days=1)).timestamp()
+
+
+async def _auto_voice_loop() -> None:
+    import time as _t
+    # on by default on Render only (tests and local runs stay quiet unless NABIL_AUTO_VOICE is set)
+    spec = os.getenv("NABIL_AUTO_VOICE", "9,12:math" if os.getenv("RENDER") else "").strip()
+    if not spec or ":" not in spec:
+        return
+    grades, subject = spec.split(":", 1)
+    await asyncio.sleep(60)
+    while True:
+        try:
+            q = laudio().jobs.get("queue") or {}
+            paid_blocked = accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LESSON_AUDIO_PAID", "") != "1"
+            waiting = q.get("limit_at") and _t.time() < _next_reset(q["limit_at"])
+            if API_KEY and not paid_blocked and not q.get("running") and not q.get("complete") and not waiting:
+                items = [x for g in grades.split(",") if g.strip().isdigit() for x in library.lessons(int(g), subject)]
+                await laudio().generate_many(items, "en", lambda i, l: teacher().script(i, l))
+        except Exception as exc:
+            logger.warning("auto voice: %s", type(exc).__name__)
+        await asyncio.sleep(1800)
+
+
+@app.on_event("startup")
+async def _start_auto_voice() -> None:
+    asyncio.get_running_loop().create_task(_auto_voice_loop())
 
 
 @app.post("/api/admin/lesson-audio-all")

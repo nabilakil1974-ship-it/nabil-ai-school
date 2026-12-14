@@ -13,7 +13,7 @@ main.API_KEY = "fake"
 SCRIPT = {"title": "Functional groups", "goals": ["Recognise the main functional groups"], "sections": [
   {"heading": "What is a functional group?", "steps": [
      {"board": [{"k": "t", "text": "Functional group: the atom or group of atoms that gives a family its properties."}], "say": "المجموعة الوظيفية هي يلّي بتعطي العيلة خصائصها."},
-     {"board": [{"k": "f", "latex": "C_2H_6O"}, {"k": "fig", "fig": {"kind": "molecule", "smiles": "CCO", "name": "ethanol"}}], "say": "هيدا الإيثانول، وفيه مجموعة هيدروكسيل."},
+     {"board": [{"k": "f", "latex": "C_2H_6O"}, {"k": "fig", "fig": {"kind": "molecule", "smiles": "CCO", "name": "ethanol"}}], "say": "هيدا الإيثانول، وفيه مجموعة هيدروكسيل.", "why": "لأنو الـ OH مربوط بكربون مشبع، فهو كحول مش حمض؛ و C2H6O = 2 كربون + 6 هيدروجين + أوكسجين واحد."},
      {"board": [{"k": "t", "text": "Same formula, different arrangement → different family."}], "say": "نفس الصيغة، ترتيب مختلف، عيلة مختلفة."}],
    "check": {"question": "Which group is in CH3OH?", "answers": ["alcohol", "hydroxyl"], "explain": "OH on a saturated carbon"}},
   {"heading": "Esters", "steps": [{"board": [{"k": "f", "latex": "R-COO-R'"}], "say": "الإستر فيه كربونيل وأوكسجين."}],
@@ -63,6 +63,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.add_init_script(FAKE_SPEECH)
+    chat_calls = []; pg.on("request", lambda r: chat_calls.append(r.url) if "/api/chat/stream" in r.url else None)
     pg.goto("http://127.0.0.1:8765/board"); pg.wait_for_timeout(1500)
     pg.select_option("#grade", "12"); pg.select_option("#subject", "chemistry"); pg.wait_for_timeout(200)
     check(pg.eval_on_selector("#lesson", "e=>e.options.length") > 3, "library lists grade-12 chemistry lessons")
@@ -77,6 +78,11 @@ with sync_playwright() as p:
     pg.screenshot(path="/tmp/e2e_2.png")
     pg.wait_for_function("window.__said.slice(-1)[0] && window.__said.slice(-1)[0].includes('الإيثانول')", timeout=15000)
     check(True, "after the answer Nabil goes back and repeats the same step (ethanol)")
+    nq = len(chat_calls)
+    pg.fill("#q", "ليش هيك؟"); pg.click("#ask button[type=submit]")
+    pg.wait_for_selector(".card.qa .ans:has-text('مربوط بكربون مشبع')", timeout=8000)
+    check(len(chat_calls) == nq, "«ليش؟» is answered from the hidden note written with the lesson — no new question to Gemini")
+    pg.wait_for_function("window.__said.slice(-1)[0] && window.__said.slice(-1)[0].includes('الإيثانول')", timeout=15000)
     n_steps = pg.eval_on_selector_all("[data-at]", "e=>e.length")
     pg.click("#lost")
     pg.wait_for_selector("#board .it:has-text('Simpler')", timeout=10000)

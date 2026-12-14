@@ -11,6 +11,7 @@ import asyncio
 import hashlib
 import os
 import re
+import time
 from typing import Any, Callable, Dict, List, Optional
 
 from sqlalchemy import Column, DateTime, Integer, LargeBinary, String, Table, UniqueConstraint, select, delete, insert
@@ -196,7 +197,8 @@ class LessonAudio:
                     script = await get_script(item["id"], lang)
                 except Exception as exc:
                     if _is_limit(exc):
-                        q["message"] = f"وقفت عند الدرس {n}: خلص حدّ Google المجاني لليوم. كبوس الزر بكرا ليكمّل."
+                        q["message"] = f"وقفت عند الدرس {n}: خلص حدّ Google المجاني لليوم. بيكمّل لحالو بكرا."
+                        q["limit_at"] = time.time()
                         return
                     q["message"] = f"تخطّيت «{item.get('ar', '')}»: ما قدرت حضّر نصّو."
                     continue
@@ -206,9 +208,11 @@ class LessonAudio:
                     continue
                 r = await self.generate(script, item["id"], lang)
                 if r == "limit":
-                    q["message"] = f"وقفت عند الدرس {n} من {len(lessons)}: خلص حدّ Google المجاني لليوم. اللي انعمل محفوظ؛ كبوس الزر بكرا ليكمّل."
+                    q["message"] = f"وقفت عند الدرس {n} من {len(lessons)}: خلص حدّ Google المجاني لليوم. اللي انعمل محفوظ، وبيكمّل لحالو بكرا الصبح."
+                    q["limit_at"] = time.time()
                     return
                 q["done"] = n
             q["message"] = f"✅ خلص: {len(lessons)} درس صار إلهم صوت Gemini محفوظ."
+            q["complete"] = True
         finally:
             q["running"] = False
