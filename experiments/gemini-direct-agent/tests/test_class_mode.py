@@ -49,3 +49,9 @@ def test_class_voice_through_openrouter(monkeypatch):
     assert r.status_code == 200 and calls[-1] == ("or", "sk-or-test")   # class: the OpenRouter credit
     assert main.gkey() == "free-key"                          # the written answers stay on the free key
     main._CLASS["until"] = 0
+
+
+def test_pin_with_arabic_digits_and_spaces():
+    c = TestClient(main.app)
+    assert c.post("/api/class-mode", json={"pin": " ٤٣٢١ ", "on": True}).json()["on"]
+    c.post("/api/class-mode", json={"pin": "4321", "on": False})

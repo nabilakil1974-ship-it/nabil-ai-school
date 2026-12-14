@@ -1200,7 +1200,9 @@ async def class_mode(payload: ClassReq):
     import time as _t
     if not (CLASS_KEY or CLASS_OR_KEY):
         raise HTTPException(status_code=503, detail="مفتاح الحصة مش محطوط برندر بعد.")
-    if not CLASS_PIN or not hmac.compare_digest(payload.pin.strip(), CLASS_PIN):
+    def _pin(x: str) -> str:          # Arabic digits (٤٣٢١ / ۴۳۲۱) and stray spaces count as the same PIN
+        return re.sub(r"\s+", "", (x or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")))
+    if not CLASS_PIN or not hmac.compare_digest(_pin(payload.pin), _pin(CLASS_PIN)):
         raise HTTPException(status_code=403, detail="الرمز غلط.")
     _CLASS["until"] = _t.time() + max(5, min(120, payload.minutes)) * 60 if payload.on else 0.0
     return await class_status()
