@@ -956,6 +956,13 @@ async def youtube_connect(request: Request):
 
 @app.get("/api/youtube/callback")
 async def youtube_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    if error == "access_denied":
+        return _page("ربط يوتيوب", "<h2>Google رفضت الربط (access_denied)</h2><ol>"
+                     "<li>إذا التطبيق بعدو «Testing»: زيد إيميل القناة بـ <b>Test users</b>، أو كبوس <b>Publish app</b> — "
+                     "<a style='color:#7cc4ff' href='https://console.cloud.google.com/auth/audience'>صفحة Audience</a>.</li>"
+                     "<li>إذا طلعت «Google hasn't verified this app»: كبوس <b>Advanced</b> ثم <b>Go to NABIL AI</b> ثم <b>Continue</b> (مش «Back to safety»).</li>"
+                     "<li>اختار حساب قناة <b>Nabil Akil</b> نفسه من اللائحة (إذا القناة حساب علامة تجارية).</li></ol>"
+                     "<a class=b href=/api/youtube/connect>جرّب مرة تانية</a>")
     if error or not code:
         return _page("ربط يوتيوب", f"<h2>ما تمّ الربط</h2><p>{_esc_html(error or 'ما وصلت موافقة.')}</p><a class=b href=/api/youtube/connect>جرّب مرة تانية</a>")
     if not youtube_publish.check_state(state):
