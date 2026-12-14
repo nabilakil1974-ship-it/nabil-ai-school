@@ -62,7 +62,7 @@ jobs:
         run: bunx hyperframes browser ensure
 
       - name: Render and validate a real MP4 with audio
-        run: node tests/video-studio/smoke-render.mjs
+        run: bun tests/video-studio/smoke-render.mjs
 
       - name: Upload the generated MP4
         uses: actions/upload-artifact@v4
