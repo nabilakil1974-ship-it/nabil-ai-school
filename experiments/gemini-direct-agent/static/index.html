@@ -929,7 +929,7 @@ function speakChunkWithNabil(text,lang,epoch,whole=false){
     if(!response.ok){let data={};try{data=await response.json()}catch(_){};throw new Error(data.detail||'تعذّر توليد الصوت العربي المحلي')}
     const blob=await response.blob();
     if(!isEpochValid(epoch)){finish(false,'stale');return}
-    objectUrl=URL.createObjectURL(blob);audio=playerFor(objectUrl);
+    objectUrl=URL.createObjectURL(blob);audio=new Audio(objectUrl);
     audio.onended=()=>finish(true,'ended');
     audio.onerror=()=>finish(false,'audio-error');
     await audio.play();
@@ -962,7 +962,7 @@ function speakChunkWithNabil(text,lang,epoch,whole=false){
     const blob=await response.blob();
     if(!isEpochValid(epoch)){finish(false,'stale');return}
     clearTimeout(timer);timer=setTimeout(()=>finish(false,'timeout'),120000);
-    objectUrl=URL.createObjectURL(blob);audio=playerFor(objectUrl);
+    objectUrl=URL.createObjectURL(blob);audio=new Audio(objectUrl);
     audio.onended=()=>finish(true,'ended');
     audio.onerror=()=>{if(!done){NATURAL_FAILS++;audio=null;browserVoice()}};
     await audio.play();
@@ -990,7 +990,7 @@ function startListening(){
  clearTimeout(restartTimer);restartTimer=null;
  if(!conversationActive||busy||!SR||currentRecognition||recognitionActive)return;
  const mySession=++currentRecognitionSession;
- const inst=new SR();inst.lang='ar-LB';inst.continuous=true;inst.interimResults=true;
+ const inst=new SR();inst.lang='ar-LB';inst.continuous=false;inst.interimResults=true;
  currentRecognition=inst;recognitionAbortedMap.set(inst,false);
  inst.onstart=()=>{
   if(mySession!==currentRecognitionSession||currentRecognition!==inst)return;
@@ -1036,11 +1036,6 @@ function startListening(){
   }
  }
 }
-/* iPhone plays sound only from an audio player first started by a tap: one player is unlocked at the first tap and reused */
-const PLAYER=new Audio();let PLAYER_OK=false;
-function unlockPlayer(){if(PLAYER_OK)return;try{PLAYER.src='data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4LjI5LjEwMAAAAAAAAAAAAAAA//tQxAADB8AhSmxhIIEVCSiJrDCQBTcu3UrAIwUdkRgQbFAZC1CQEwTJ9mjRvBA4UOLD8nKVOWfh+UlK3z/177OXrfOdKl7pyn3Xf//WreyTRUoAWgBgkOAGbZHBgG1OF6zM82DWbZaUmMBptgQhGjsyYqc9ae9XFz280948NMBWInljyzsNRFLPWdnZGWrddDsjK1unuSrVN9jJsK8KuQtQCtMBjCEtImISdNKJOopIpBFpNSMbIHCSRpRR5iakjTiyzLhchUUBwCgyKiweBv/7UsQbg8isVNoMPMjAAAA0gAAABEVFGmgqK////9bP/6XCykxBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq';PLAYER.play().then(()=>{PLAYER.pause();PLAYER_OK=true}).catch(()=>{})}catch(_){}}
-['touchend','click','pointerup'].forEach(ev=>document.addEventListener(ev,unlockPlayer,{capture:true,passive:true}));
-function playerFor(url){if(!PLAYER_OK)return new Audio(url);PLAYER.onended=null;PLAYER.onerror=null;PLAYER.src=url;return PLAYER}
 const HEARD={text:'',base:'',interim:'',at:0,timer:null};
 function sendHeard(inst){
  clearTimeout(HEARD.timer);const t=(HEARD.text+' '+HEARD.interim).trim();HEARD.text='';HEARD.base='';HEARD.interim='';if(!t||busy||!conversationActive)return;
@@ -1048,6 +1043,7 @@ function sendHeard(inst){
  if(EMBED&&/^\s*(كم+ل|كم+ل الدرس|تابع|تابع الدرس|خلص|خلاص|بس|يلا كمل|رجاع ع الدرس|ارجع للدرس)\s*[.!؟]*\s*$/.test(t)){backToLesson();return}
  typed.value='';talk(true);beginTurn(t,{fromVoice:true})}
 function beginTurn(message,options={}){
+ if(currentRecognition){try{recognitionAbortedMap.set(currentRecognition,true);currentRecognition.abort()}catch(_){}}
  if(!message.trim())return false;
  const requestedLanguage=explicitLanguageIntent(message);
  if(requestedLanguage)forcedSpeechLanguage=requestedLanguage;
