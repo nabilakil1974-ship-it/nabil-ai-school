@@ -298,7 +298,7 @@ async def exam_make(payload: ExamRequest, request: Request):
     if owner is not None:
         _exam_quota(request, "make", int(os.getenv("NABIL_EXAMS_PER_DAY", "15")))
     if not API_KEY:
-        raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+        raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     items = [library.lesson(i) for i in payload.lesson_ids]
     items = [i for i in items if i]
     # lessons that are not in our library (e.g. a physics teacher's lesson): the teacher types the name or topic,
@@ -327,9 +327,9 @@ async def exam_make(payload: ExamRequest, request: Request):
         t = str(exc)
         logger.error("exam make failed: %s %s", type(exc).__name__, t[:300])
         if "429" in t or "RESOURCE_EXHAUSTED" in t or "quota" in t.lower():
-            msg = "خلصت حصة Gemini المجانية هلّق. جرّب بعد شوي (أو بكرا الصبح إذا خلصت حصة اليوم)."
+            msg = "نبيل خلّص حصّته المجانية هلّق. جرّب بعد شوي (أو بكرا الصبح)."
         elif "503" in t or "UNAVAILABLE" in t or "overloaded" in t.lower() or "timeout" in t.lower():
-            msg = "Gemini مشغول هلّق. جرّب بعد دقيقة."
+            msg = "نبيل عم يحضّر لغيرك هلّق. جرّب بعد دقيقة."
         else:
             msg = f"ما قدرت حضّر المسابقة هلّق ({type(exc).__name__}). جرّب كمان مرة."
         raise HTTPException(status_code=503, detail=msg)
@@ -415,7 +415,7 @@ async def exam_grade(eid: int, request: Request):
     if not data or len(data) > 60 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="ابعت ملف PDF (حتى 60 MB).")
     if not API_KEY:
-        raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+        raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     name = request.headers.get("x-file-name", "scan.pdf")
     try:
         bid = await run_in_threadpool(exam_store().start_grading, eid, data, name)
@@ -518,7 +518,7 @@ def _reserve_usd(message: str, history: list) -> float:
 @app.post("/api/chat/stream")
 async def chat_stream(payload: MessageRequest, request: Request = None):
     if not API_KEY:
-        raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+        raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     request_id = payload.request_id or uuid.uuid4().hex
     quota = None
     if REQUIRE_LOGIN:
@@ -615,7 +615,7 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
                 ]))
             if not received:
                 failed_note = "empty answer"
-                yield ndjson({"type": "error", "message": "وصل رد فارغ من Gemini. أعد السؤال."})
+                yield ndjson({"type": "error", "message": "ما وصل جواب. أعد السؤال."})
             else:
                 yield ndjson({"type": "done"})
         except Exception as exc:
@@ -688,10 +688,26 @@ async def _gemini_json(system: str, prompt: str):
                                        max_tokens=8000, json_mode=True)
 
 
+def _transient(exc: Exception) -> bool:
+    """Google busy for a moment (not the daily limit): worth trying again by ourselves."""
+    t = str(exc)
+    if re.search(r"per ?day|PerDay|daily", t, re.I):
+        return False
+    return bool(re.search(r"\b(429|500|502|503|504)\b|UNAVAILABLE|INTERNAL|overloaded|DEADLINE|timed? ?out|RESOURCE_EXHAUSTED", t, re.I))
+
+
 async def _gemini_json_only(system: str, prompt: str):
     client = genai.Client(api_key=API_KEY)
-    resp = await client.aio.models.generate_content(model=MODEL, contents=prompt, config=types.GenerateContentConfig(
-        system_instruction=system, temperature=0.35, max_output_tokens=16000, response_mime_type="application/json"))
+    for wait in (4, 10, 20, None):                       # a busy moment is retried quietly; the teacher hears of it only if it lasts
+        try:
+            resp = await client.aio.models.generate_content(model=MODEL, contents=prompt, config=types.GenerateContentConfig(
+                system_instruction=system, temperature=0.35, max_output_tokens=16000, response_mime_type="application/json"))
+            break
+        except Exception as exc:
+            if wait is None or not _transient(exc):
+                raise
+            logger.warning("Gemini busy (%s); retrying in %ss", type(exc).__name__, wait)
+            await asyncio.sleep(wait)
     meta = getattr(resp, "usage_metadata", None)
     tin = (getattr(meta, "prompt_token_count", 0) or 0) if meta else 0
     tout = ((getattr(meta, "candidates_token_count", 0) or 0) + (getattr(meta, "thoughts_token_count", 0) or 0)) if meta else 0
@@ -740,7 +756,7 @@ async def _student(request: Request):
 async def _metered(student, request_id: str, call):
     """One AI call taken from the student's daily questions: reserve, call, settle with the real tokens (refund on failure)."""
     if not API_KEY:
-        raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+        raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     rid = request_id or uuid.uuid4().hex
     if REQUIRE_LOGIN:
         try:
@@ -789,7 +805,7 @@ async def teach_start(payload: TeachStart, request: Request = None):
     if hit:
         return {"ok": True, "cached": True, "script": hit}
     if not API_KEY:
-        raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+        raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     # preparing a new lesson uses one of the student's questions; every later student gets it free
     rid = payload.request_id or uuid.uuid4().hex
     if REQUIRE_LOGIN:
@@ -843,10 +859,10 @@ async def lesson_audio_make(lesson_id: str, background: BackgroundTasks, lang: s
     if not request.headers.get("x-nabil-admin"):
         _exam_quota(request, "voice", int(os.getenv("NABIL_VOICE_LESSONS_PER_DAY", "6")))
     if not API_KEY:
-        raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+        raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     # free first: on a paid Gemini key the voice would cost money, so it needs the admin's explicit switch
     if accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LESSON_AUDIO_PAID", "") != "1":
-        raise HTTPException(status_code=403, detail="مفتاح Gemini مدفوع: توليد الصوت متوقف إلا بموافقة صريحة (NABIL_LESSON_AUDIO_PAID=1).")
+        raise HTTPException(status_code=403, detail="المفتاح صار مدفوع: توليد الصوت متوقف إلا بموافقة صريحة (NABIL_LESSON_AUDIO_PAID=1).")
     if not library.lesson(lesson_id):
         raise HTTPException(status_code=404, detail="الدرس مش بالمكتبة.")
     try:
@@ -908,9 +924,9 @@ async def _start_auto_voice() -> None:
 async def lesson_audio_all(background: BackgroundTasks, grades: str = "9,12", subject: str = "math", lang: str = "en", request: Request = None):
     """Every lesson of these grades (default: grade 9 and grade 12 maths), one after the other, within the free limit."""
     if not API_KEY:
-        raise HTTPException(status_code=503, detail="GEMINI_API_KEY غير مضبوط على الخدمة.")
+        raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     if accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LESSON_AUDIO_PAID", "") != "1":
-        raise HTTPException(status_code=403, detail="مفتاح Gemini مدفوع: توليد الصوت متوقف إلا بموافقة صريحة (NABIL_LESSON_AUDIO_PAID=1).")
+        raise HTTPException(status_code=403, detail="المفتاح صار مدفوع: توليد الصوت متوقف إلا بموافقة صريحة (NABIL_LESSON_AUDIO_PAID=1).")
     items = _interleaved(grades, subject)
     background.add_task(laudio().generate_many, items, lang, lambda i, l: teacher().script(i, l))
     return {"ok": True, "lessons": len(items)}
@@ -947,16 +963,16 @@ async def _video_job(jid: str, script: dict, lesson_id: str, lang: str, publish:
         st = la.status(script, lesson_id, lang)
         if st["done"] < st["total"]:                     # steps not voiced yet: voice them once (the same saved lesson audio)
             lesson_video._set(jid, status="voicing", progress=1,
-                              message=f"عم ولّد صوت Gemini للخطوات يلّي ما إلها صوت محفوظ… ({st['done']} من {st['total']})")
+                              message=f"عم حضّر صوت نبيل للخطوات يلّي ما إلها صوت محفوظ… ({st['done']} من {st['total']})")
             if not API_KEY:
-                return lesson_video.fail(jid, "GEMINI_API_KEY غير مضبوط على الخدمة.")
+                return lesson_video.fail(jid, "مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
             while True:
                 r = await la.generate(script, lesson_id, lang)
                 st = la.status(script, lesson_id, lang)
                 if r != "busy" or st["done"] >= st["total"]:
                     break
                 # the whole lesson is being voiced already (another video): wait for the steps this one needs
-                lesson_video._set(jid, message=f"عم ولّد صوت Gemini للخطوات… ({st['done']} من {st['total']})")
+                lesson_video._set(jid, message=f"عم حضّر صوت نبيل للخطوات… ({st['done']} من {st['total']})")
                 await asyncio.sleep(4)
         if (lesson_video.get(jid) or {}).get("status") == "failed":
             return
@@ -967,12 +983,12 @@ async def _video_job(jid: str, script: dict, lesson_id: str, lang: str, publish:
             mp3 = await run_in_threadpool(la.get, script, lesson_id, lang, s["sec"], s["step"])
             if not mp3 and lesson_audio.spoken(s["say"]):
                 if not rami:
-                    lesson_video._set(jid, message="حصة Gemini المجانية خلصت لليوم: الخطوات الباقية بصوت رامي…")
+                    lesson_video._set(jid, message="الحصة المجانية لصوت نبيل خلصت لليوم: الخطوات الباقية بصوت رامي…")
                 try:
                     mp3 = await tts.synth(lesson_audio.spoken(s["say"]), "rami")
                     rami += 1
                 except Exception:
-                    return lesson_video.fail(jid, "ما قدرت إعمل صوت لكل الخطوات (لا Gemini ولا رامي). جرّب بعد شوي.")
+                    return lesson_video.fail(jid, "ما قدرت إعمل صوت لكل الخطوات (ولا بصوت نبيل ولا بصوت رامي). جرّب بعد شوي.")
             audio.append(mp3 or b"")
         voice = "gemini" if not rami else ("rami" if rami == len(audio) else "mixed")
         lesson_video._set(jid, voice=voice, rami_steps=rami)

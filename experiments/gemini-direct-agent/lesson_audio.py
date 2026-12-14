@@ -157,7 +157,7 @@ class LessonAudio:
                         kind = _is_limit(exc)
                         if kind == "minute" and waits < minute_waits:
                             waits += 1
-                            job["message"] = "حدّ Google المجاني بالدقيقة — عم إنطر شوي وكمّل…"
+                            job["message"] = "الحصة المجانية بالدقيقة — عم إنطر شوي وكمّل…"
                             await asyncio.sleep(35)
                             continue
                         if kind:
@@ -176,7 +176,7 @@ class LessonAudio:
             result = "done"
         except LimitReached:
             result = "limit"
-            job["message"] = "وقفت: خلص حدّ Google المجاني لليوم. اللي انعمل محفوظ؛ كبوس «ولّد» بكرا ليكمّل من مطرح ما وقف."
+            job["message"] = "وقفت: خلصت الحصة المجانية لليوم. اللي انعمل محفوظ؛ كبوس «ولّد» بكرا ليكمّل من مطرح ما وقف."
         except Exception as exc:
             job["message"] = "صار خطأ بتوليد الصوت: " + type(exc).__name__ + " — " + str(exc)[:160]
         finally:
@@ -197,7 +197,7 @@ class LessonAudio:
                     script = await get_script(item["id"], lang)
                 except Exception as exc:
                     if _is_limit(exc):
-                        q["message"] = f"وقفت عند الدرس {n}: خلص حدّ Google المجاني لليوم. بيكمّل لحالو بكرا."
+                        q["message"] = f"وقفت عند الدرس {n}: خلصت الحصة المجانية لليوم. بيكمّل لحالو بكرا."
                         q["limit_at"] = time.time()
                         return
                     q["message"] = f"تخطّيت «{item.get('ar', '')}»: ما قدرت حضّر نصّو."
@@ -208,11 +208,11 @@ class LessonAudio:
                     continue
                 r = await self.generate(script, item["id"], lang)
                 if r == "limit":
-                    q["message"] = f"وقفت عند الدرس {n} من {len(lessons)}: خلص حدّ Google المجاني لليوم. اللي انعمل محفوظ، وبيكمّل لحالو بكرا الصبح."
+                    q["message"] = f"وقفت عند الدرس {n} من {len(lessons)}: خلصت الحصة المجانية لليوم. اللي انعمل محفوظ، وبيكمّل لحالو بكرا الصبح."
                     q["limit_at"] = time.time()
                     return
                 q["done"] = n
-            q["message"] = f"✅ خلص: {len(lessons)} درس صار إلهم صوت Gemini محفوظ."
+            q["message"] = f"✅ خلص: {len(lessons)} درس صار إلهم صوت نبيل محفوظ."
             q["complete"] = True
         finally:
             q["running"] = False

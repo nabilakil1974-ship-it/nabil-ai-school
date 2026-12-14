@@ -37,6 +37,7 @@ def test_lined_sheet_front_back_two_students():
     E.set_students(ex["id"], "15 محمد عمر\n7 سارة حسن", "التاسع أ")
     lay = ex["layout"]; exam = {**ex["exam"], "id": str(ex["id"])}
     pages = []
+    extra = None
     for number, choice, text in ((15, 1, "tamrin 1: x = 7 cm"), (7, 3, "tamrin 1: y = 2")):
         front = render(S.page_svg(exam, lay, None, 1)); back = render(S.page_svg(exam, lay, None, 2))
         h, t, u = number // 100, number // 10 % 10, number % 10
@@ -47,6 +48,17 @@ def test_lined_sheet_front_back_two_students():
         cv2.putText(front, text, (fb["x"] + 60, fb["y"] + 50), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, 1.5, 40, 3)
         cv2.putText(back, "tamrin 3: f(x) = 2x - 4", (bb["x"] + 60, bb["y"] + 50), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, 1.5, 40, 3)
         pages += [front, back]
+        if number == 15:                                   # Mohammad asked for an extra sheet (no number written on it)
+            ef = render(S.page_svg(exam, lay, None, 1)); eb = render(S.page_svg(exam, lay, None, 2))
+            cv2.putText(ef, "tamrin 2: suite", (fb["x"] + 60, fb["y"] + 50), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, 1.5, 40, 3)
+            pages += [ef, eb]
+    # Sara asked for an extra sheet too: she wrote her number 7 on it; it was scanned at the very end of the pile
+    xf = render(S.page_svg(exam, lay, None, 1)); xb = render(S.page_svg(exam, lay, None, 2))
+    for c, d in ((2, 0), (1, 0), (0, 7)):
+        fill(xf, lay["id_grid"][c][d]["x"], lay["id_grid"][c][d]["y"] + 10)
+    cv2.putText(xf, "tamrin 3", (fb["x"] + 60, fb["y"] + 50), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, 1.5, 40, 3)
+    cv2.putText(xb, "tamrin 4", (bb["x"] + 60, bb["y"] + 50), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, 1.5, 40, 3)
+    pages += [xf, xb]
     bid = E.start_grading(ex["id"], scan(pages), "class.pdf")
     asyncio.run(E.grade(bid, ex["id"], scan(pages), "class.pdf"))
     b = E.batch(bid, with_pdf=True)
@@ -58,5 +70,7 @@ def test_lined_sheet_front_back_two_students():
     assert m["written"]["w1"]["mark"] == 2.75 and m["written"]["w3"]["review"]       # unreadable -> teacher, never guessed
     assert m["total"] == 1 + 2.75 + 6                                                # q1 + w1 + w2
     assert not res["سارة حسن"]["mcq"]["q1"]["correct"]                               # D chosen
-    assert seen["calls"] == [2, 2], "each student's front and back read together, one call each"
+    assert m["extra_pages"] == 2 and m["mcq"]["q1"]["correct"], "the extra sheet is added to Mohammad, not replacing his first sheet"
+    assert res["سارة حسن"]["extra_pages"] == 2 and not res["سارة حسن"]["mcq"]["q1"]["correct"], "Sara's extra sheet found by her number"
+    assert sorted(seen["calls"]) == [3, 4], "each student's pages read together, one call each (Mohammad: front, back, extra front; Sara: 4 pages)"
     assert b.get("graded_pdf") or True

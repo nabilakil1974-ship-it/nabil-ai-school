@@ -261,11 +261,21 @@ class Exams:
                 if key == "blank":
                     if page_no == 1:
                         num = read.get("number")
-                        key = by_num[num]["key"] if num in by_num else (f"n{num}" if num is not None else f"unknown{i}")
+                        if num is not None:
+                            key = by_num[num]["key"] if num in by_num else f"n{num}"
+                        else:                                   # an extra sheet without the number: it follows its owner's pages
+                            key = last_front or f"unknown{i}"
                         last_front = key
                     else:                                       # the back of a sheet comes right after its front (duplex scan)
                         key = last_front or f"unknown{i}"
-                sh = sheets.setdefault(key, {"pages": {}, "read": {"mcq": {}, "boxes": {}}})
+                sh = sheets.setdefault(key, {"pages": {}, "read": {"mcq": {}, "boxes": {}}, "extra": 0})
+                if page_no == 1 and 1 in sh["pages"]:
+                    sh["extra"] += 1                            # an extra sheet asked during the exam: added, never replacing
+                if sh["extra"] and (page_no > 1 or 1 in sh["pages"]):
+                    slot = 100 * sh["extra"] + page_no
+                    sh["pages"][slot] = flat
+                    sh["read"]["boxes"].update({f"{k}_x{sh['extra']}": v for k, v in read["boxes"].items()})
+                    continue
                 sh["pages"][page_no] = flat
                 if page_no == 1:
                     sh["read"]["mcq"] = read["mcq"]
@@ -285,12 +295,14 @@ class Exams:
                 total = q4(sum(v["mark"] for v in mcq.values()) + sum((v["mark"] or 0) for v in written.values()))
                 review = [qs[k]["label"] for k, v in written.items() if v.get("review")] + [qs[k]["label"] for k, v in mcq.items() if v["status"] == "multiple"]
                 missing = sorted(set(range(1, len(lay["pages"]) + 1)) - set(sh["pages"]))
+                extra_pages = len([p for p in sh["pages"] if p > 100])
                 res = {"key": key, "name": st["name"], "number": st.get("number"), "total": total, "out_of": exam_total(exam),
                        "mcq": mcq, "written": {k: {kk: vv for kk, vv in v.items() if kk != "crop"} for k, v in written.items()},
-                       "review": review, "missing_pages": missing}
+                       "review": review, "missing_pages": missing, "extra_pages": extra_pages}
                 results.append(res)
                 for p in sorted(sh["pages"]):
-                    red_pages.append(O.red_pen(sh["pages"][p], lay, p, res, (total, exam_total(exam)) if p == 1 else None))
+                    red_pages.append(O.red_pen(sh["pages"][p], lay, p, res, (total, exam_total(exam)) if p == 1 else None) if p <= 100
+                                     else __import__("cv2").cvtColor(sh["pages"][p], __import__("cv2").COLOR_GRAY2BGR))
             pdf = O.pdf_from_images(red_pages) if red_pages else None
             self._progress(bid, status="done", progress=("خلص التصحيح." + (" ملاحظات: " + " ".join(problems) if problems else ""))[:200],
                            results=json.dumps(results, ensure_ascii=False), graded_pdf=pdf)
@@ -344,7 +356,10 @@ class Exams:
         """The free sheet: all its written pages read at once; Gemini finds each exercise by the student's own headings
         («تمرين 1»…) and marks it against the scheme. Not found or unreadable -> for the teacher to check, never guessed."""
         qs = [q for q in exam["questions"] if q["type"] != "mcq"]
-        pages = [boxes[k] for k in sorted(boxes) if k.startswith("__free") and not boxes[k]["empty"]]
+        def order(k):                                       # first sheet page by page, then each extra sheet page by page
+            base, _, x = k.partition("_x")
+            return (int(x or 0), int(base.replace("__free", "") or 0))
+        pages = [boxes[k] for k in sorted((k for k in boxes if k.startswith("__free")), key=order) if not boxes[k]["empty"]]
         if not pages:
             return {q["id"]: {"mark": 0.0, "review": False, "note": "فارغ", "out_of": q["marks"]} for q in qs}
         self._guard()

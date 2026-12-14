@@ -17,7 +17,7 @@ button:disabled{opacity:.5}.row{display:flex;gap:8px;flex-wrap:wrap}.msg{color:v
 </style>
 </head>
 <body>
-<h1>🔊 صوت الدروس — Gemini يقرأ الدرس مرة وحدة ومنحفظو</h1>
+<h1>🔊 صوت الدروس — نبيل يقرأ الدرس مرة وحدة ومنحفظو</h1>
 <div id="app">
  <div class="box">
   <div class="row">
@@ -25,13 +25,13 @@ button:disabled{opacity:.5}.row{display:flex;gap:8px;flex-wrap:wrap}.msg{color:v
    <div style="flex:1"><label for="blang">لغة اللوح</label><select id="blang"><option value="en">English</option><option value="fr">Français</option></select></div>
   </div>
   <label for="lesson">درس الرياضيات</label><select id="lesson"></select>
-  <div class="row" style="margin-top:10px"><button id="make">🎙 ولّد صوت الدرس بـ Gemini (مجاني)</button></div>
+  <div class="row" style="margin-top:10px"><button id="make">🎙 ولّد صوت الدرس (مجاني)</button></div>
   <div class="row" style="margin-top:8px"><button id="all" style="background:#8957e5">🎙 ولّد صوت كل دروس الرياضيات — التاسع والثالث ثانوي</button></div>
   <div class="msg" id="allmsg" aria-live="polite"></div>
   <div class="bar"><i id="bar"></i></div>
   <div class="msg" id="msg" aria-live="polite"></div>
  </div>
- <div class="box"><b>قارن خطوة بخطوة</b><div class="msg">🟣 Gemini المحفوظ · 🟢 رامي (المجاني الحالي)</div><div id="steps"></div></div>
+ <div class="box"><b>قارن خطوة بخطوة</b><div class="msg">🟣 صوت نبيل المحفوظ · 🟢 رامي (المجاني الحالي)</div><div id="steps"></div></div>
 </div>
 <script>
 (() => {
@@ -61,7 +61,7 @@ async function status() {
   $('msg').textContent = s.message || (!s.script ? 'هالدرس لسّا ما انحضّر نصّو. كبوس «ولّد» وبيتحضّر أول.' : `${s.done} من ${s.total} خطوة إلها صوت محفوظ.`);
   $('make').disabled = !!s.running;
   $('steps').innerHTML = (s.steps || []).map(x => `<div class="st"><p>${esc(x.spoken)}</p><div class="b">
-     ${x.ready ? `<button class="g" data-g="${x.sec}/${x.step}">🟣 Gemini</button>` : '<span class="wait">🟣 لسّا ما تولّد</span>'}
+     ${x.ready ? `<button class="g" data-g="${x.sec}/${x.step}">🟣 صوت نبيل</button>` : '<span class="wait">🟣 لسّا ما تولّد</span>'}
      <button class="r" data-t="${esc(x.spoken)}">🟢 رامي</button></div></div>`).join('');
   $('steps').querySelectorAll('[data-g]').forEach(b => b.onclick = () => play('/api/lesson-audio/' + encodeURIComponent(id) + '/' + b.dataset.g + '?lang=' + $('blang').value));
   $('steps').querySelectorAll('[data-t]').forEach(b => b.onclick = () => play('/api/tts?v=rami&t=' + encodeURIComponent(b.dataset.t)));
