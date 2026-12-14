@@ -19,9 +19,9 @@ import accounts
 
 MODEL = os.getenv("NABIL_GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
 VOICE = os.getenv("NABIL_GEMINI_TTS_VOICE", "Charon")
-STYLE = os.getenv("NABIL_GEMINI_TTS_STYLE",
-                  "اقرأ بصوت أستاذ رياضيات لبناني دافئ وواضح، بلهجة لبنانية طبيعية وسرعة هادئة، كأنك عم تشرح لطالب قدّامك؛"
-                  " اقرأ المصطلحات الإنكليزية أو الفرنسية بلفظها الصحيح:")
+# The text is sent alone: an instruction put before it («اقرأ بصوت…») was read aloud with the lesson.
+# AUDIO_VERSION is part of each step's key, so audio made with the old prompt is never played and is made again.
+AUDIO_VERSION = "v2-plain"
 SAMPLE_RATE = 24000
 
 lesson_audio = Table(
@@ -59,7 +59,7 @@ def spoken(text: str) -> str:
 
 
 def text_hash(text: str) -> str:
-    return hashlib.sha256(spoken(text).encode("utf-8")).hexdigest()[:20]
+    return hashlib.sha256((AUDIO_VERSION + "|" + spoken(text)).encode("utf-8")).hexdigest()[:20]
 
 
 def mp3_of(pcm: bytes, rate: int = SAMPLE_RATE) -> bytes:
@@ -78,7 +78,7 @@ async def gemini_pcm(api_key: str, text: str) -> bytes:
     from google.genai import types
     client = genai.Client(api_key=api_key)
     resp = await client.aio.models.generate_content(
-        model=MODEL, contents=f"{STYLE}\n{text}",
+        model=MODEL, contents=text,
         config=types.GenerateContentConfig(
             response_modalities=["AUDIO"],
             speech_config=types.SpeechConfig(voice_config=types.VoiceConfig(
