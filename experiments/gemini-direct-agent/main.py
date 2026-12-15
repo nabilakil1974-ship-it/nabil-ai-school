@@ -62,6 +62,11 @@ def gkey() -> str:
 logger = logging.getLogger("nabil.gemini")
 
 app = FastAPI(title="NABIL Gemini Direct Voice")
+
+from fastapi.middleware.cors import CORSMiddleware as _CORS
+# The tutor platform (another Render service) asks this one to check a student's activation code.
+app.add_middleware(_CORS, allow_origins=[o.strip() for o in os.getenv("NABIL_CODE_ORIGINS", "https://nabil-ai-tutor-preview.onrender.com").split(",") if o.strip()],
+                   allow_methods=["GET", "POST"], allow_headers=["content-type", "x-nabil-code-session"])
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 from voice_clone import router as local_voice_router

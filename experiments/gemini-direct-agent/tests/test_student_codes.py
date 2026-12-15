@@ -149,3 +149,10 @@ def test_pages_served(env):
     c, _, _ = env
     assert "فعّل اشتراكك" in c.get("/code").text and "70114995" in c.get("/code").text
     assert "إنشاء مفتاح وكود جديد" in c.get("/static/openrouter-admin.html").text
+
+
+def test_platform_may_check_codes_cross_site(env):
+    c, _, _ = env
+    r = c.options("/api/student/code/activate", headers={"Origin": "https://nabil-ai-tutor-preview.onrender.com",
+                                                         "Access-Control-Request-Method": "POST"})
+    assert r.headers.get("access-control-allow-origin") == "https://nabil-ai-tutor-preview.onrender.com"
