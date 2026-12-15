@@ -17,8 +17,9 @@ table{width:100%;border-collapse:collapse;font-size:.92em}td,th{border-bottom:1p
 <main>
 <h2>🔑 كود جديد لطالب</h2>
 <label for="admin">رمز الإدارة (بتكتبو مرّة وحدة، بينحفظ على هالجهاز)</label><input id="admin" type="password" autocomplete="off">
+<label for="sname">اسم الطالب (لتلاقي كودو إذا نسيه)</label><input id="sname" autocomplete="off" maxlength="120">
 <div class="row">
- <div><label for="pkg">الباقة (شو بيفتح عند الطالب)</label><select id="pkg"><option value="PLUS">NABIL PLUS — 10$: الدروس</option><option value="PRO" selected>NABIL PRO — 20$: الدروس + أسئلة نبيل + الصوت</option><option value="PREMIUM">NABIL PREMIUM — 30$: كل شي</option></select></div>
+ <div><label for="pkg">الباقة (شو بيفتح عند الطالب)</label><select id="pkg"><option value="PLUS">NABIL PLUS — 10$: الدروس</option><option value="PRO" selected>NABIL PRO — 20$: الدروس + أسئلة نبيل + الصوت</option><option value="PREMIUM">NABIL PREMIUM — 30$: كل شي</option><option value="TEACHER">NABIL TEACHER — للأستاذ: تحضير، مسابقات، تصحيح، جدول</option></select></div>
  <div><label for="amount">رصيد الطالب بالدولار (سقف المفتاح)</label><input id="amount" type="number" min="0.5" step="0.5" value="10" inputmode="decimal"></div>
 </div>
 <p class="note">بيعمل مفتاح OpenRouter جديد بهالسقف (بلا تجديد) وكود جديد مربوط فيه. اشحن OpenRouter عحسابك متل العادة.</p>
@@ -27,7 +28,8 @@ table{width:100%;border-collapse:collapse;font-size:.92em}td,th{border-bottom:1p
 </main>
 <main>
 <h2>📋 الأكواد <button class="small" id="reload">تحديث</button> <button class="small" id="csv">تنزيل Excel</button></h2>
-<table><thead><tr><th>#</th><th>الكود</th><th>الباقة</th><th>الرصيد</th><th>الباقي</th><th>الحالة</th><th></th></tr></thead><tbody id="list"></tbody></table>
+<input id="find" placeholder="🔎 دوّر باسم الطالب أو الكود" autocomplete="off">
+<table><thead><tr><th>#</th><th>الطالب</th><th>الكود</th><th>مفتاح OpenRouter</th><th>الباقة</th><th>الرصيد</th><th>الباقي</th><th>الحالة</th><th></th></tr></thead><tbody id="list"></tbody></table>
 </main>
 <p class="note">مفتاح Ali التجريبي محفوظ متل ما هو.</p>
 <script>
@@ -36,20 +38,28 @@ const ST={new:'جديد — ما تفعّل',active:'مفعّل',exhausted:'خل
 const tok=()=>{const t=$('admin').value.trim();if(t)localStorage.nabilAdmin=t;return t||localStorage.nabilAdmin||''};
 async function api(path,opt={}){const r=await fetch(path,{...opt,headers:{'Content-Type':'application/json','x-nabil-admin':tok()}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:('HTTP '+r.status));return d}
 let rows=[];
-async function load(){try{const d=await api('/api/admin/openrouter/codes');rows=d.codes;$('list').innerHTML=rows.map(c=>`<tr><td>${c.id}</td><td class="code">${c.code}</td><td>${c.package}</td><td>${c.amount}$</td><td>${c.percent_left==null?'—':c.percent_left+'%'}</td><td class="s-${c.status}">${ST[c.status]||c.status}</td><td><button class="small" data-copy="${c.code}">نسخ</button>${c.status==='active'?`<button class="small" data-unbind="${c.id}">فكّ الجهاز</button>`:''}${c.status!=='revoked'?`<button class="small" data-revoke="${c.id}">إلغاء</button>`:''}</td></tr>`).join('')}catch(e){$('list').innerHTML=`<tr><td colspan="7">${e.message}</td></tr>`}}
+async function load(){try{const d=await api('/api/admin/openrouter/codes');rows=d.codes;draw()}catch(e){$('list').innerHTML=`<tr><td colspan="9">${e.message}</td></tr>`}}
+function esc(x){return String(x??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]))}
+function draw(){const q=($('find').value||'').trim().toLowerCase();$('list').innerHTML=rows.filter(c=>!q||(c.student_name||'').toLowerCase().includes(q)||c.code.toLowerCase().includes(q)).map(c=>`<tr><td>${c.id}</td><td>${esc(c.student_name)||'—'} <button class="small" data-name="${c.id}">✎</button></td><td class="code">${c.code}</td><td dir="ltr">${esc(c.key_name)}</td><td>${c.package}</td><td>${c.amount}$</td><td>${c.percent_left==null?'—':c.percent_left+'%'}</td><td class="s-${c.status}">${ST[c.status]||c.status}</td><td><button class="small" data-copy="${c.code}">نسخ</button>${c.status==='active'?`<button class="small" data-unbind="${c.id}">تسجيل خروج كل الأجهزة (${c.devices||0})</button>`:''}${c.status!=='revoked'?`<button class="small" data-revoke="${c.id}">إلغاء</button>`:''}</td></tr>`).join('')}
 $('create').onclick=async()=>{
  const amount=+$('amount').value,pkg=$('pkg').value;if(!tok()){$('out').textContent='أدخل رمز الإدارة.';return}
  if(!(amount>0)){$('out').textContent='اكتب رصيد الطالب.';return}
  if(!confirm(`إنشاء كود ${pkg} برصيد ${amount}$؟`))return;
  $('create').disabled=true;$('out').textContent='عم يعمل المفتاح والكود…';
- try{const d=await api('/api/admin/openrouter/codes',{method:'POST',body:JSON.stringify({package:pkg,amount,request_id:crypto.randomUUID()})});
+ try{const d=await api('/api/admin/openrouter/codes',{method:'POST',body:JSON.stringify({package:pkg,amount,request_id:crypto.randomUUID(),student_name:$('sname').value})});
   $('out').innerHTML=`✅ الكود جاهز — ابعتو للطالب:<div class="code">${d.code}</div><button class="small" data-copy="${d.code}">نسخ الكود</button>`;load()}
  catch(e){$('out').textContent='❌ '+e.message}finally{$('create').disabled=false}};
 document.addEventListener('click',async e=>{const b=e.target;
  if(b.dataset.copy){try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='✓ انتسخ'}catch(_){prompt('انسخ الكود:',b.dataset.copy)}}
  if(b.dataset.revoke&&confirm('إلغاء هالكود؟ المفتاح بيتوقّف عند OpenRouter وما بيرجع.')){try{await api(`/api/admin/openrouter/codes/${b.dataset.revoke}/revoke`,{method:'POST'});load()}catch(x){alert(x.message)}}
- if(b.dataset.unbind&&confirm('فكّ ربط الجهاز؟ الطالب بيقدر يدخّل الكود مرّة تانية على تلفون جديد.')){try{await api(`/api/admin/openrouter/codes/${b.dataset.unbind}/unbind`,{method:'POST'});load()}catch(x){alert(x.message)}}});
-$('reload').onclick=load;
-$('csv').onclick=()=>{const h='id,code,package,amount_usd,percent_left,status,created_at,activated_at\n';const csv=h+rows.map(c=>[c.id,c.code,c.package,c.amount,c.percent_left??'',c.status,c.created_at||'',c.activated_at||''].join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='nabil-codes.csv';a.click()};
+ if(b.dataset.name){const v=prompt('اسم الطالب:',(rows.find(r=>r.id==b.dataset.name)||{}).student_name||'');if(v!==null){try{await api(`/api/admin/openrouter/codes/${b.dataset.name}/name`,{method:'POST',body:JSON.stringify({student_name:v})});load()}catch(x){alert(x.message)}}}
+ if(b.dataset.unbind&&confirm('تسجيل خروج كل الأجهزة يلّي فاتت بهالكود؟ الرصيد بيضل متل ما هو، والطالب بيرجع يكتب كودو عجهازو.')){try{await api(`/api/admin/openrouter/codes/${b.dataset.unbind}/unbind`,{method:'POST'});load()}catch(x){alert(x.message)}}});
+$('reload').onclick=load;$('find').oninput=draw;
+$('csv').onclick=()=>{const h='id,student,key_name,code,package,amount_usd,percent_left,status,created_at,activated_at\n';const csv=h+rows.map(c=>['"'+String(c.student_name||'').replace(/"/g,'""')+'"',c.key_name].reduce((a,x)=>a.concat([x]),[c.id]).concat([c.code,c.package,c.amount,c.percent_left??'',c.status,c.created_at||'',c.activated_at||'']).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='nabil-codes.csv';a.click()};
 $('admin').onchange=load;if(localStorage.nabilAdmin){$('admin').placeholder='محفوظ على هالجهاز ✓';load()}
+
+/* الأسعار: كل خدمة، كلفتها الحقيقية، سعرها، الهامش — قابلة للتعديل */
+async function loadPrices(){try{const d=await api('/api/admin/wallet/prices');const P=d.prices;$('prices').innerHTML=d.table.map(t=>{const p=P[t.service];const inp=p.kind==='fixed'?`<input data-price="${t.service}" value="${p.price}" size="5" dir="ltr">`:`حتى <input data-max="${t.service}" value="${p.max}" size="5" dir="ltr">`;return `<tr><td>${t.label}</td><td>${t.per}</td><td>${t.real_paid}$ <small>(مجاني: 0)</small></td><td>${inp}$</td><td>${t.margin_paid}$ (${t.margin_pct_paid}%)</td></tr>`}).join('');$('wstate').textContent=d.enabled?'المحفظة شغّالة':'المحفظة موقوفة (NABIL_WALLET=off)'}catch(e){$('prices').innerHTML=`<tr><td colspan="5">${e.message}</td></tr>`}}
+async function savePrices(){const prices={};document.querySelectorAll('[data-price]').forEach(i=>prices[i.dataset.price]={price:+i.value});document.querySelectorAll('[data-max]').forEach(i=>prices[i.dataset.max]={max:+i.value});try{await api('/api/admin/wallet/prices',{method:'PUT',body:JSON.stringify({prices})});loadPrices()}catch(e){alert(e.message)}}
+document.addEventListener('DOMContentLoaded',()=>{const sec=document.createElement('section');sec.innerHTML='<h2>أسعار الخدمات</h2><p id="wstate"></p><table><thead><tr><th>الخدمة</th><th>الوحدة</th><th>الكلفة الحقيقية (مدفوع)</th><th>السعر</th><th>الهامش</th></tr></thead><tbody id="prices"></tbody></table><button id="saveprices">حفظ الأسعار</button>';document.body.appendChild(sec);$('saveprices').onclick=savePrices;loadPrices()});
 </script></body></html>

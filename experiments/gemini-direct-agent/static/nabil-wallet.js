@@ -1,0 +1,98 @@
+/* NABIL wallet (browser side) — the same file on the platform and on the teacher/board pages.
+   Every request to the platform carries the activation code's session. The server answers:
+     409 need_approval → the price is shown; nothing runs until «موافق» (then the SAME operation is sent again)
+     402 wallet empty / none / revoked → «اطلب كود جديد — 70114995», with a box to type the new code.
+   A short-price service (question, voice) asks once a day per service, then shows its price in a small note each time.
+   Config (optional, before this script): window.NABIL_WALLET = {api: 'https://nabil-openrouter-ali.onrender.com'} */
+(function () {
+  if (window.__nabilWallet) return; window.__nabilWallet = 1;
+  var CFG = window.NABIL_WALLET || {};
+  var API = (CFG.api || location.origin).replace(/\/$/, '');
+  var WA = 'https://wa.me/96170114995?text=' + encodeURIComponent('مرحبا أستاذ نبيل، بدي كود جديد لمنصة NABIL AI');
+  var KEY = 'nabilCodeSession';
+  var rawFetch = window.fetch.bind(window);
+  function ls(k, v) { try { if (v === undefined) return localStorage[k]; if (v === null) delete localStorage[k]; else localStorage[k] = v; } catch (e) { return undefined; } }
+  function opId() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); }
+  function today() { return new Date().toISOString().slice(0, 10); }
+  function ours(url) { try { var u = new URL(url, location.href); return u.origin === location.origin || u.origin === new URL(API).origin; } catch (e) { return false; } }
+  function box(html) {
+    var g = document.createElement('div');
+    g.setAttribute('style', 'position:fixed;inset:0;z-index:2147483647;background:rgba(10,30,22,.86);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,sans-serif;direction:rtl');
+    g.innerHTML = '<div style="background:#fff;color:#171717;border-radius:18px;max-width:420px;width:100%;padding:22px;text-align:center;box-shadow:0 10px 40px #0008">' + html + '</div>';
+    document.body.appendChild(g); return g;
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
+  function note(t) {
+    var n = document.createElement('div'); n.textContent = t;
+    n.setAttribute('style', 'position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:2147483646;background:#1a7f37;color:#fff;padding:8px 14px;border-radius:999px;font:14px system-ui;direction:rtl');
+    document.body.appendChild(n); setTimeout(function () { n.remove(); }, 2600);
+  }
+  function approve(d) {
+    var q = d.quote || {};
+    var auto = q.kind === 'metered' && ls('nabilOk_' + q.service) === today();
+    if (auto) { note(q.text || ''); return Promise.resolve(true); }
+    return new Promise(function (res) {
+      var g = box('<h3 style="margin:0 0 8px">قبل ما نبلّش</h3><p style="font-size:1.1em;line-height:1.7;margin:0 0 6px">' + esc(q.text) + '</p>' +
+        '<p style="color:#555;margin:0 0 14px">باقي برصيدك: ' + esc(d.percent_left) + '% (' + Number(d.left_usd || 0).toFixed(2) + '$). بينخصم بس إذا نجحت الخدمة.</p>' +
+        '<button data-a="1" style="width:100%;font:inherit;padding:12px;border:0;border-radius:10px;background:#1a7f37;color:#fff;cursor:pointer">موافق</button>' +
+        '<button data-a="0" style="margin-top:8px;width:100%;font:inherit;padding:10px;border:1px solid #aaa;border-radius:10px;background:#fff;cursor:pointer">إلغاء</button>');
+      g.addEventListener('click', function (e) {
+        var a = e.target.getAttribute && e.target.getAttribute('data-a'); if (a == null) return;
+        g.remove(); if (a === '1' && q.kind === 'metered') ls('nabilOk_' + q.service, today()); res(a === '1');
+      });
+    });
+  }
+  function empty(d) {
+    if (document.getElementById('nabil-wallet-empty')) return;
+    var g = box('<img src="/assets/nabil-robot.webp" onerror="this.remove()" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:50%;border:4px solid #1a7f37">' +
+      '<h3 style="margin:8px 0">اطلب كود جديد — 70114995</h3><p style="line-height:1.7;margin:0 0 10px">' + esc(d.message || 'خلص رصيدك.') + '</p>' +
+      '<input placeholder="NBL-XXXX-XXXX" dir="ltr" autocomplete="off" style="width:100%;box-sizing:border-box;font:inherit;padding:12px;border:1px solid #aaa;border-radius:10px;text-align:center">' +
+      '<button data-go style="width:100%;margin-top:8px;font:inherit;padding:12px;border:0;border-radius:10px;background:#1a7f37;color:#fff;cursor:pointer">تفعيل الكود الجديد</button>' +
+      '<div data-msg style="color:#cf222e;min-height:1.2em;margin-top:6px"></div>' +
+      '<a href="' + WA + '" target="_blank" rel="noopener" style="display:block;padding:12px;border-radius:10px;background:#25d366;color:#fff;text-decoration:none;font-weight:700">اطلب كود جديد من الأستاذ نبيل — واتساب 70114995</a>' +
+      '<button data-x style="margin-top:10px;background:none;border:0;color:#555;font:inherit;cursor:pointer">رجوع</button>');
+    g.id = 'nabil-wallet-empty';
+    g.querySelector('[data-x]').onclick = function () { g.remove(); };
+    g.querySelector('[data-go]').onclick = function () {
+      var b = this, m = g.querySelector('[data-msg]'); b.disabled = true; m.textContent = '';
+      rawFetch(API + '/api/student/code/activate', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: g.querySelector('input').value})})
+        .then(function (r) { return r.json().then(function (x) { if (!r.ok) throw new Error(typeof x.detail === 'string' ? x.detail : 'صار خطأ'); return x; }); })
+        .then(function (x) { ls(KEY, x.session); ls('nabilGateOk', String(Date.now())); g.remove(); note('تفعّل الكود ✓ جرّب من جديد.'); })
+        .catch(function (e) { m.textContent = e.message === 'Failed to fetch' ? 'ما في اتصال، جرّب كمان شوي.' : e.message; })
+        .then(function () { b.disabled = false; });
+    };
+  }
+  function detailOf(resp) {
+    return resp.clone().json().then(function (j) { var d = j && (j.detail || j.wallet_detail); return d && typeof d === 'object' ? d : null; }).catch(function () { return null; });
+  }
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || String(input);
+    if (!ours(url)) return rawFetch(input, init);
+    init = Object.assign({}, init || {});
+    var keep = (typeof input !== 'string' && input && input.clone) ? input.clone() : null;
+    var h = new Headers(init.headers || (keep ? keep.headers : undefined));
+    var s = ls(KEY); if (s && !h.has('x-nabil-code-session')) h.set('x-nabil-code-session', s);
+    if (!h.has('x-nabil-op')) h.set('x-nabil-op', opId());
+    init.headers = h;
+    function send(again) { return rawFetch(again && keep ? keep.clone() : input, init); }
+    return send(false).then(function (resp) {
+      if (resp.status !== 409 && resp.status !== 402) return resp;
+      return detailOf(resp).then(function (d) {
+        if (!d) return resp;
+        if (resp.status === 402 && d.wallet) { empty(d); return resp; }
+        if (resp.status === 409 && d.need_approval) {
+          return approve(d).then(function (yes) {
+            if (!yes) return resp;
+            h.set('x-nabil-approve', '1'); if (d.op) h.set('x-nabil-op', d.op);
+            return send(true).then(function (r2) {
+              if (r2.status === 402) detailOf(r2).then(function (d2) { if (d2 && d2.wallet) empty(d2); });
+              return r2;
+            });
+          });
+        }
+        return resp;
+      });
+    });
+  };
+  window.NabilWallet = {balance: function () { return rawFetch(API + '/api/wallet/balance', {headers: {'x-nabil-code-session': ls(KEY) || ''}}).then(function (r) { return r.json(); }); }, empty: empty};
+})();

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import json
+import math
 import logging
 import os
 import re
@@ -65,8 +66,6 @@ app = FastAPI(title="NABIL Gemini Direct Voice")
 
 from fastapi.middleware.cors import CORSMiddleware as _CORS
 # The tutor platform (another Render service) asks this one to check a student's activation code.
-app.add_middleware(_CORS, allow_origins=[o.strip() for o in os.getenv("NABIL_CODE_ORIGINS", "https://nabil-ai-tutor-preview.onrender.com").split(",") if o.strip()],
-                   allow_methods=["GET", "POST"], allow_headers=["content-type", "x-nabil-code-session"])
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 from voice_clone import router as local_voice_router
@@ -80,10 +79,63 @@ import youtube_publish
 import accounts
 import auth_routes
 import openrouter_student_keys
+import wallet
 from starlette.concurrency import run_in_threadpool
 
 app.include_router(auth_routes.router)
 app.include_router(openrouter_student_keys.router)
+app.include_router(wallet.router)
+
+# ---- the wallet on this service's own AI endpoints (NABIL_WALLET=on): price first, balance checked, charged after success ----
+from starlette.middleware.base import BaseHTTPMiddleware as _BHM
+from fastapi.responses import JSONResponse as _JR
+
+_BILLED = {("POST", "/api/exams"): "exam_make", ("POST", "/api/exams/import"): "read", ("POST", "/api/chat/stream"): "ask",
+           ("POST", "/api/teach/start"): "ask", ("POST", "/api/teach/reexplain"): "ask", ("POST", "/api/teach/check"): "ask",
+           ("POST", "/api/images/illustrate"): "images", ("GET", "/api/tts"): "voice"}
+
+
+class _WalletMW(_BHM):
+    async def dispatch(self, request, call_next):
+        service = _BILLED.get((request.method, request.url.path))
+        if not service or wallet.bypass(request) or class_device(request):
+            return await call_next(request)
+        body = await request.body()
+        try:
+            h = await wallet.begin(request, service)
+        except HTTPException as exc:
+            return _JR(status_code=exc.status_code, content={"detail": exc.detail})
+        in_chars = len(request.query_params.get("t", "")) if service == "voice" else len(body.decode("utf-8", "ignore"))
+        try:
+            resp = await call_next(request)
+        except Exception:
+            await wallet.settle(h, False)
+            raise
+        if resp.status_code >= 400:
+            await wallet.settle(h, False)
+            return resp
+        chunks, size = [], [0]
+
+        async def counted():
+            ok = False
+            try:
+                async for ch in resp.body_iterator:
+                    size[0] += len(ch) if service != "voice" else 0
+                    chunks.append(ch) if service != "voice" and len(chunks) < 4000 else None
+                    yield ch
+                ok = True
+            finally:
+                out = in_chars if service == "voice" else len(b"".join(chunks).decode("utf-8", "ignore"))
+                await wallet.settle(h, ok, in_chars=0 if service == "voice" else in_chars, out_chars=out,
+                                    provider="gemini-free" if service != "voice" else "voice", model=MODEL)
+        from starlette.responses import StreamingResponse as _SR
+        return _SR(counted(), status_code=resp.status_code, headers=dict(resp.headers), media_type=resp.media_type)
+
+
+app.add_middleware(_WalletMW)
+# CORS outermost, so the platform can read the wallet's answers too (price to approve, balance used up).
+app.add_middleware(_CORS, allow_origins=[o.strip() for o in os.getenv("NABIL_CODE_ORIGINS", "https://nabil-ai-tutor-preview.onrender.com").split(",") if o.strip()],
+                   allow_methods=["GET", "POST"], allow_headers=["content-type", "x-nabil-code-session", "x-nabil-op", "x-nabil-approve"])
 
 
 @app.on_event("startup")
@@ -612,12 +664,37 @@ async def exam_grade(eid: int, request: Request):
     if not API_KEY:
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     name = request.headers.get("x-file-name", "scan.pdf")
+    hold = None
+    if not wallet.bypass(request) and not class_device(request):
+        sheets = await run_in_threadpool(_sheets_in_file, eid, data, name)       # the full price before starting
+        hold = await wallet.begin(request, "exam_grade", sheets)
     try:
         bid = await run_in_threadpool(exam_store().start_grading, eid, data, name)
     except exams_mod.ExamError as exc:
+        await wallet.settle(hold, False)
         raise HTTPException(status_code=404, detail=str(exc))
-    asyncio.get_running_loop().create_task(exam_store().grade(bid, eid, data, name))
+
+    async def grade_then_charge():
+        ok, n = False, 0
+        try:
+            await exam_store().grade(bid, eid, data, name)
+            b = await run_in_threadpool(exam_store().batch, bid)
+            ok, n = b["status"] == "done", len(b.get("results") or [])            # unread sheets are not counted
+        finally:
+            await wallet.settle(hold, ok and n > 0, units=n, provider="grading", model="exam-grade")
+    asyncio.get_running_loop().create_task(grade_then_charge())
     return {"batch": bid}
+
+
+def _sheets_in_file(eid: int, data: bytes, name: str) -> int:
+    """How many student sheets the scan holds: its pages / the pages of one answer sheet (at least 1)."""
+    try:
+        import exam_omr as O
+        pages = len(O.pages_from_upload(data, name) or [])
+        per = len((exam_store().get(eid).get("layout") or {}).get("pages") or [1]) or 1
+        return max(1, math.ceil(pages / per))
+    except Exception:
+        return 1
 
 
 async def _own_batch(bid: int, owner) -> dict:

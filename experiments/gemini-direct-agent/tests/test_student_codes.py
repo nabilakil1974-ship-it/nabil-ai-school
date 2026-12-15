@@ -91,16 +91,18 @@ def test_busy_openrouter_says_try_in_10_minutes(env):
     assert r.status_code == 429 and "10 دقايق" in r.json()["detail"]
 
 
-def test_activate_once_one_phone_and_balance(env):
+def test_one_code_several_phones_one_balance(env):
     c, fake, _ = env
     code = new(c, "PRO", 1.0).json()["code"]
     s = c.post("/api/student/code/activate", json={"code": code.lower().replace("-", " ")}).json()["session"]
-    assert c.post("/api/student/code/activate", json={"code": code}).status_code == 400            # second phone refused
+    s2 = c.post("/api/student/code/activate", json={"code": code}).json()["session"]                  # a second phone: allowed
+    assert s2 != s
     h = {"x-nabil-code-session": s}
     assert c.get("/api/student/code/balance", headers=h).json()["percent_left"] == 100
     r = c.post("/api/student/code/ask", headers=h, json={"question": "شو هي الكسور؟"}).json()
     assert r["answer"] == "جواب" and r["percent_left"] == 50
-    c.post("/api/student/code/ask", headers=h, json={"question": "كمان"})
+    assert c.get("/api/student/code/balance", headers={"x-nabil-code-session": s2}).json()["percent_left"] == 50   # same balance
+    c.post("/api/student/code/ask", headers={"x-nabil-code-session": s2}, json={"question": "كمان"})
     r = c.post("/api/student/code/ask", headers=h, json={"question": "كمان"})
     assert r.status_code == 402 and "كود جديد" in r.json()["detail"] and "70114995" in r.json()["detail"]                               # spent up: stops, no other key
 
