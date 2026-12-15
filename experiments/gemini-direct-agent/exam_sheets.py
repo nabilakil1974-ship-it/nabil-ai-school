@@ -9,6 +9,7 @@ Everything is drawn by code (SVG), so the reader knows exactly where each bubble
 from __future__ import annotations
 
 import io
+import re
 from typing import Any, Dict, List, Optional
 
 W, H = 1240, 1754
@@ -90,6 +91,28 @@ def layout(exam: Dict[str, Any], kind: str = "boxes", pages_n: int = 2) -> Dict[
     return {"w": W, "h": H, "mcq": bubbles, "id_grid": id_grid, "pages": pages}
 
 
+SUBJ_EN = {"الرياضيات": "Mathematics", "الفيزياء": "Physics", "الكيمياء": "Chemistry", "علوم الحياة": "Biology", "العلوم": "Science",
+           "اللغة العربية": "Arabic", "اللغة الفرنسية": "French", "اللغة الإنكليزية": "English", "التاريخ": "History",
+           "الجغرافيا": "Geography", "التربية الوطنية": "Civics", "الاقتصاد": "Economics", "الاجتماع": "Sociology",
+           "الفلسفة": "Philosophy", "المعلوماتية": "Computer science"}
+
+
+def sheet_title(ex: Dict[str, Any]) -> str:
+    """The answer sheet's heading, always in English (clear when printed and copied, whatever the exam's language)."""
+    m = ex.get("meta") or {}
+    subj = SUBJ_EN.get(str(m.get("subject") or ""), str(m.get("subject") or ""))
+    if re.search("[\u0600-\u06ff]", subj):
+        subj = ""
+    klass = str(m.get("klass") or "")
+    klass = "" if re.search("[\u0600-\u06ff]", klass) else klass
+    return " — ".join(x for x in [f"Exam No. {ex['id']}", f"Grade {m.get('grade')}" + (f" ({klass})" if klass else ""), f"{subj} exam" if subj else ""] if x)
+
+
+def _en_label(label: str) -> str:
+    m = re.search(r"\d+", str(label))
+    return f"Exercise {m.group(0)}" if re.search("[\u0600-\u06ff]", str(label)) and m else str(label)
+
+
 def page_svg(exam: Dict[str, Any], lay: Dict[str, Any], student: Optional[Dict[str, Any]], page_no: int) -> str:
     key = student["key"] if student else "blank"
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="210mm" height="297mm" class="sheet">',
@@ -98,23 +121,23 @@ def page_svg(exam: Dict[str, Any], lay: Dict[str, Any], student: Optional[Dict[s
     qx, qy, qs = QR_BOX
     out.append(qr_svg(f"NB1|{exam['id']}|{key}|{page_no}", qx, qy, qs))
     t = 'font-family="Arial, Tahoma, sans-serif"'
-    out.append(f'<text x="{W - 100}" y="140" {t} font-size="{30 if len(exam["title"]) < 34 else 24}" font-weight="700" text-anchor="end" direction="rtl">{_esc(exam["title"])}</text>')
-    out.append(f'<text x="{W - 100}" y="186" {t} font-size="24" text-anchor="end" direction="rtl">ورقة الإجابة — صفحة {page_no} من {len(lay["pages"])}</text>')
+    out.append(f'<text x="{W - 100}" y="140" {t} font-size="{30 if len(exam["title"]) < 34 else 24}" font-weight="700" text-anchor="end">{_esc(exam["title"])}</text>')
+    out.append(f'<text x="{W - 100}" y="186" {t} font-size="24" text-anchor="end">Answer sheet — page {page_no} of {len(lay["pages"])}</text>')
     if student:
-        out.append(f'<text x="{W - 100}" y="240" {t} font-size="30" font-weight="700" text-anchor="end" direction="rtl">الاسم: {_esc(student["name"])}</text>')
-        out.append(f'<text x="{W - 100}" y="286" {t} font-size="28" text-anchor="end" direction="rtl">الصف: {_esc(student.get("klass", ""))} — الرقم: {_esc(student.get("number", ""))}</text>')
+        out.append(f'<text x="{W - 100}" y="240" {t} font-size="30" font-weight="700" text-anchor="end">Name: {_esc(student["name"])}</text>')
+        out.append(f'<text x="{W - 100}" y="286" {t} font-size="28" text-anchor="end">Class: {_esc(student.get("klass", ""))} — No.: {_esc(student.get("number", ""))}</text>')
     else:
-        out.append(f'<text x="{W - 100}" y="240" {t} font-size="28" text-anchor="end" direction="rtl">الاسم: ................................  الصف: ..........</text>')
+        out.append(f'<text x="{W - 100}" y="240" {t} font-size="26" text-anchor="end">Name: ..........................  Class: ........  Section: ......  No.: ......</text>')
     if page_no == 1 and lay.get("kind") == "lined":
-        out.append(f'<text x="640" y="306" {t} font-size="20" text-anchor="end" direction="rtl">رقمك: علّم خانة بكل سطر</text>')
-        for c, name in enumerate(["آحاد", "عشرات", "مئات"]):
+        out.append(f'<text x="640" y="306" {t} font-size="20" text-anchor="end">Your number: fill one circle in each row</text>')
+        for c, name in enumerate(["units", "tens", "hundreds"]):
             row = lay["id_grid"][c]
             out.append(f'<text x="{row[-1]["x"] + 34}" y="{row[0]["y"] + 17}" {t} font-size="16" text-anchor="start">{name}</text>')
             for cell in row:
                 out.append(f'<circle cx="{cell["x"]}" cy="{cell["y"] + 10}" r="{R}" fill="none" stroke="#000" stroke-width="2"/>'
                            f'<text x="{cell["x"]}" y="{cell["y"] + 17}" {t} font-size="16" text-anchor="middle" fill="#666">{cell["digit"]}</text>')
         if lay["mcq"]:
-            out.append(f'<text x="{W - 90}" y="306" {t} font-size="20" text-anchor="end" direction="rtl">القسم الأول: دائرة وحدة بقلم رصاص</text>')
+            out.append(f'<text x="{W - 90}" y="306" {t} font-size="20" text-anchor="end">Part 1: fill ONE circle with a pencil</text>')
         for b in lay["mcq"]:
             out.append(f'<text x="{b["x"][0] - 32}" y="{b["y"] + 17}" {t} font-size="20" font-weight="700" text-anchor="end">{_esc(b["label"])}</text>')
             for k, x in enumerate(b["x"]):
@@ -122,14 +145,14 @@ def page_svg(exam: Dict[str, Any], lay: Dict[str, Any], student: Optional[Dict[s
                            f'<text x="{x}" y="{b["y"] + 17}" {t} font-size="16" text-anchor="middle" fill="#666">{OPTS[k]}</text>')
     elif page_no == 1:
         # the number grid (always printed; on a personal sheet the QR already says who the student is)
-        out.append(f'<text x="{ID_X0 - ID_DX}" y="{ID_Y0 - 40}" {t} font-size="22" text-anchor="middle" direction="rtl">رقمك: علّم خانة بكل عمود</text>')
-        for c, name in enumerate(["آحاد", "عشرات", "مئات"]):
+        out.append(f'<text x="{ID_X0 - ID_DX}" y="{ID_Y0 - 40}" {t} font-size="22" text-anchor="middle">Your number: one circle per column</text>')
+        for c, name in enumerate(["units", "tens", "hundreds"]):
             out.append(f'<text x="{ID_X0 - c * ID_DX}" y="{ID_Y0 - 14}" {t} font-size="16" text-anchor="middle">{name}</text>')
             for cell in lay["id_grid"][c]:
                 out.append(f'<circle cx="{cell["x"]}" cy="{cell["y"] + 10}" r="{R}" fill="none" stroke="#000" stroke-width="2"/>'
                            f'<text x="{cell["x"]}" y="{cell["y"] + 17}" {t} font-size="17" text-anchor="middle" fill="#666">{cell["digit"]}</text>')
         if lay["mcq"]:
-            out.append(f'<text x="{lay["mcq"][0]["x"][0] + 60}" y="{MCQ_Y0 - 30}" {t} font-size="22" text-anchor="middle" direction="rtl">القسم الأول: عبّي دائرة واحدة بقلم رصاص</text>')
+            out.append(f'<text x="{lay["mcq"][0]["x"][0] + 60}" y="{MCQ_Y0 - 30}" {t} font-size="22" text-anchor="middle">Part 1: fill ONE circle with a pencil</text>')
         for b in lay["mcq"]:
             out.append(f'<text x="{b["x"][0] - 40}" y="{b["y"] + 17}" {t} font-size="22" font-weight="700" text-anchor="end">{_esc(b["label"])}</text>')
             for k, x in enumerate(b["x"]):
@@ -137,20 +160,20 @@ def page_svg(exam: Dict[str, Any], lay: Dict[str, Any], student: Optional[Dict[s
                            f'<text x="{x}" y="{b["y"] + 17}" {t} font-size="17" text-anchor="middle" fill="#666">{OPTS[k]}</text>')
     for bx in lay["pages"][page_no - 1]["boxes"]:
         if bx.get("free"):                                  # ruled lines (light grey: the reader ignores them as ink)
-            out.append(f'<text x="{bx["x"] + bx["w"]}" y="{bx["y"] - 12}" {t} font-size="21" font-weight="700" text-anchor="end" direction="rtl">'
-                       + ("حلّ التمارين — اكتب «تمرين 1»، «تمرين 2»… فوق كل حل" if page_no == 1 else f"تابع الحل — صفحة {page_no}") + '</text>')
+            out.append(f'<text x="{bx["x"] + bx["w"]}" y="{bx["y"] - 12}" {t} font-size="21" font-weight="700" text-anchor="end">'
+                       + ("Exercises — write “Exercise 1”, “Exercise 2”… above each answer" if page_no == 1 else f"Answers (continued) — page {page_no}") + '</text>')
             out.append(f'<rect x="{bx["x"]}" y="{bx["y"]}" width="{bx["w"]}" height="{bx["h"]}" fill="none" stroke="#999" stroke-width="2"/>')
             yy = bx["y"] + LINE_DY
             while yy < bx["y"] + bx["h"] - 10:
                 out.append(f'<line x1="{bx["x"] + 10}" y1="{yy}" x2="{bx["x"] + bx["w"] - 10}" y2="{yy}" stroke="#cfcfcf" stroke-width="2"/>')
                 yy += LINE_DY
             continue
-        out.append(f'<text x="{bx["x"] + bx["w"]}" y="{bx["y"] - 10}" {t} font-size="22" font-weight="700" text-anchor="end" direction="rtl">'
-                   f'{_esc(bx["label"])} ({_g(bx["marks"])} علامات)</text>')
+        out.append(f'<text x="{bx["x"] + bx["w"]}" y="{bx["y"] - 10}" {t} font-size="22" font-weight="700" text-anchor="end">'
+                   f'{_esc(_en_label(bx["label"]))} ({_g(bx["marks"])} marks)</text>')
         out.append(f'<rect x="{bx["x"]}" y="{bx["y"]}" width="{bx["w"]}" height="{bx["h"]}" fill="none" stroke="#000" stroke-width="2"/>')
-    foot = ("اطبعها وجه وقفا. لا تكتب على المربعات السوداء أو الرمز." if lay.get("kind") == "lined"
-            else "لا تكتب خارج المربعات ولا على المربعات السوداء أو الرمز.")
-    out.append(f'<text x="{W / 2}" y="{H - 70}" {t} font-size="16" text-anchor="middle" fill="#666" direction="rtl">{foot}</text>')
+    foot = ("Print front and back. Do not write on the black squares or the code." if lay.get("kind") == "lined"
+            else "Write only inside the boxes. Do not write on the black squares or the code.")
+    out.append(f'<text x="{W / 2}" y="{H - 70}" {t} font-size="16" text-anchor="middle" fill="#666">{foot}</text>')
     out.append("</svg>")
     return "".join(out)
 

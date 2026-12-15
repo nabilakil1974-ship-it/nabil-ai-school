@@ -467,7 +467,7 @@ async def exam_scheme(eid: int, k: str = ""):
 async def exam_answer_sheets_pdf(eid: int, k: str = "", blanks: int = 0):
     _link_ok(eid, k)
     ex = await run_in_threadpool(exam_store().get, eid)
-    exam = {**ex["exam"], "id": str(ex["id"]), "title": ex["title"]}
+    exam = {**ex["exam"], "id": str(ex["id"]), "title": exam_sheets.sheet_title(ex)}
     if ex["layout"].get("kind") == "lined":
         args = ([], max(1, min(blanks, 40)))
     else:
@@ -481,7 +481,7 @@ async def exam_answer_sheets_pdf(eid: int, k: str = "", blanks: int = 0):
 async def exam_answer_sheets(eid: int, k: str = "", blanks: int = 0):
     _link_ok(eid, k)
     ex = await run_in_threadpool(exam_store().get, eid)
-    exam = {**ex["exam"], "id": str(ex["id"]), "title": ex["title"]}
+    exam = {**ex["exam"], "id": str(ex["id"]), "title": exam_sheets.sheet_title(ex)}
     if ex["layout"].get("kind") == "lined":                 # one sheet for everybody: print it (front/back) and copy it
         return exam_sheets.sheets_html(exam, ex["layout"], [], max(1, min(blanks, 40)))
     return exam_sheets.sheets_html(exam, ex["layout"], ex["students"], max(0, min(blanks, 40)) or (0 if ex["students"] else 1))

@@ -97,7 +97,7 @@ async function call(path, body, raw) {
 const links = ex => `<div class="links"><a href="${ex.links.paper}" target="_blank" rel="noopener">🖨 الأسئلة</a><a href="${ex.links.scheme}" target="_blank" rel="noopener">🖨 أسس التصحيح</a><a href="${ex.links.sheets}" target="_blank" rel="noopener">🖨 أوراق الإجابة${ex.students && ex.students.length ? ' (' + ex.students.length + ')' : ''}</a>${ex.links.word ? `<a href="${ex.links.word}">📄 الأسئلة Word (للتعديل)</a><a href="${ex.links.word_scheme}">📄 أسس التصحيح Word</a>` : ''}${ex.links.sheets_pdf ? `<a href="${ex.links.sheets_pdf}" style="background:#1f8f4e;color:#fff;font-weight:700">📄 ${(ex.layout && ex.layout.kind === 'lined') ? 'ورقة الإجابة الموحّدة PDF — نزّلها وابعتها للمدرسة' : 'أوراق الإجابة PDF'}</a>` : ''}</div>`;
 async function loadList() {
   const r = await call('/api/exams');
-  $('list').innerHTML = r.exams.length ? r.exams.map(e => `<div class="ex"><b>مسابقة رقم ${e.id}</b> — ${esc(e.meta.subject)} — الصف ${esc(e.meta.grade)} ${esc(e.meta.klass || '')} · ${esc((e.meta.lessons || []).join('، '))}<br><small>${e.students} طالب · ${e.graded ? 'مصحّحة' : 'لسّا ما تصحّحت'}</small> <button data-id="${e.id}" class="open">فتح</button> <button data-id="${e.id}" class="del" style="background:#c0392b;color:#fff">🗑 احذف</button><div class="more"></div></div>`).join('') : 'ما في مسابقات بعد.';
+  $('list').innerHTML = r.exams.length ? r.exams.map(e => `<div class="ex"><b>مسابقة رقم ${e.id}</b> — ${esc(e.meta.subject)} — الصف ${esc(e.meta.grade)} ${esc(e.meta.klass || '')} · ${esc((e.meta.lessons || []).join('، '))}<br><small>${e.students} طالب · ${e.graded ? 'مصحّحة' : 'لسّا ما تصحّحت'}</small> <button data-id="${e.id}" class="open">فتح</button><div class="more"></div></div>`).join('') : 'ما في مسابقات بعد.';
   $('gex').innerHTML = r.exams.map(e => `<option value="${e.id}">رقم ${e.id} — ${esc(e.meta.subject)} — الصف ${esc(e.meta.grade)} ${esc(e.meta.klass || '')}</option>`).join('');
 }
 $('list').onclick = async e => {
@@ -106,7 +106,7 @@ $('list').onclick = async e => {
   const b = e.target.closest('button.open'); if (!b) return;
   const box = b.parentElement.querySelector('.more');
   const ex = await call('/api/exams/' + b.dataset.id);
-  box.innerHTML = links(ex) + `<label>الطلاب (كل سطر رقم واسم)</label><textarea>${esc(ex.students.map(s => s.number + ' ' + s.name).join('\n'))}</textarea><button class="save">حفظ الطلاب</button><span class="msg"></span>`;
+  box.innerHTML = links(ex) + `<label>الطلاب (كل سطر رقم واسم)</label><textarea>${esc(ex.students.map(s => s.number + ' ' + s.name).join('\n'))}</textarea><button class="save">حفظ الطلاب</button><span class="msg"></span><div style="margin-top:28px;padding-top:14px;border-top:1px dashed #c0392b;text-align:left"><button data-id="${ex.id}" class="del" style="background:#c0392b;color:#fff">🗑 احذف هالمسابقة</button></div>`;
   box.querySelector('.save').onclick = async () => { const m = box.querySelector('.msg'); try { await call('/api/exams/' + ex.id + '/students', {text: box.querySelector('textarea').value, klass: ex.meta.klass || ''}); m.textContent = '✅ انحفظ'; loadList(); } catch (err) { m.textContent = err.message; } };
 };
 async function start() {

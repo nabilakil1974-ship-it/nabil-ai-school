@@ -19,7 +19,7 @@ def test_lined_sheet_front_back_two_students():
     lay = S.layout(EXAM, "lined", 2)
     assert lay["kind"] == "lined" and len(lay["pages"]) == 2 and all(p["boxes"][0]["free"] for p in lay["pages"])
     svg = S.page_svg({**EXAM, "id": "1"}, lay, None, 1)
-    assert "اكتب «تمرين 1»" in svg and "وجه وقفا" in svg and svg.count("<line") > 10
+    assert "Exercise 1" in svg and "front and back" in svg and svg.count("<line") > 10
 
     store = accounts.Store("sqlite:///" + tempfile.mktemp(suffix=".db"))
     seen = {}
