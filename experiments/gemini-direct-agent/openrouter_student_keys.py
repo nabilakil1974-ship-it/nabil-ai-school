@@ -1,8 +1,8 @@
 """Admin-only creation of the first per-student OpenRouter key (Ali)."""
 from __future__ import annotations
 
+import asyncio
 import os
-import threading
 from datetime import datetime, timezone
 
 import httpx
@@ -13,7 +13,7 @@ from sqlalchemy import Column, DateTime, Float, MetaData, String, Table, select,
 import auth_routes
 
 router = APIRouter()
-_lock = threading.Lock()
+_lock = asyncio.Lock()
 _meta = MetaData()
 _keys = Table(
     "openrouter_student_keys", _meta,
@@ -46,7 +46,7 @@ async def create_ali_key(request: Request):
     engine = auth_routes.store().engine
 
     # One-time pilot: never silently create a second key if this endpoint is clicked again.
-    with _lock:
+    async with _lock:
         _meta.create_all(engine, tables=[_keys])
         with engine.connect() as conn:
             existing = conn.execute(select(_keys.c.name).where(_keys.c.name == "Ali")).first()
