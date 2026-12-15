@@ -214,7 +214,7 @@ def red_pen(page: np.ndarray, lay: Dict[str, Any], page_no: int, result: Dict[st
         if not bx.get("free"):
             continue
         items = sorted((int(bx["y"] + a["y"] * bx["h"]), a) for r in result["written"].values()
-                       for a in (r.get("at") or []) if a.get("box") == bx["qid"])
+                       for a in (r.get("at") or []) if a.get("box") == bx["qid"]), key=lambda t: t[0])
         lines: List[List[Any]] = []                          # steps written on the same line are marked side by side
         for y, a in items:
             if lines and abs(y - lines[-1][0]) < 34:
