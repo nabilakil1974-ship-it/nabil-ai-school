@@ -538,39 +538,36 @@ class Exams:
         def order(k):                                       # first sheet page by page, then each extra sheet page by page
             base, _, x = k.partition("_x")
             return (int(x or 0), int(base.replace("__free", "") or 0))
-        pages = [boxes[k] for k in sorted((k for k in boxes if k.startswith("__free")), key=order) if not boxes[k]["empty"]]
-        if not pages:
+        keys = [k for k in sorted((k for k in boxes if k.startswith("__free")), key=order) if not boxes[k]["empty"]]
+        if not keys:
             return {q["id"]: {"mark": 0.0, "review": False, "note": "فارغ", "out_of": q["marks"]} for q in qs}
         self._guard()
         parts: List[Any] = ["THE EXERCISES OF THE EXAM:"]
         for q in qs:
             parts.append(f"\n=== {q['id']} — {q['label']} ({q['marks']} marks)\nQUESTION: {q['stem']}\n" +
                          "".join(f"{p['label']}) {p['text']}\n" for p in q.get("parts") or []) +
-                         f"MODEL ANSWER: {q.get('answer', '')}\nMARKING SCHEME (أسس التصحيح): " + json.dumps(q["scheme"], ensure_ascii=False))
-        parts.append("\nTHE STUDENT'S HANDWRITTEN ANSWER SHEET, page after page (front, back…):")
-        for b in pages:
-            parts.append(("image/jpeg", O.jpg(b["crop"], 82)))
-        system = ("You mark a Lebanese school exam like a fair, careful teacher, following each marking scheme point by point. The student "
-                  "wrote all the exercises on free ruled pages, usually with a heading such as «تمرين 1» / «Exercise 2» above each answer. Find "
-                  "the answer to each exercise in the images (by its heading or its content), read the handwriting, and give marks in quarters "
-                  "(0.25) from 0 to that exercise's marks. If an exercise is not answered anywhere, give 0 with note «ما لقيت الحل». If you "
-                  "cannot read it with confidence, or cannot tell which exercise a part belongs to, set readable=false and do not guess. "
-                  'Output ONLY JSON: {"answers": [{"id": str, "readable": bool, "mark": number|null, "note": "very short reason in Arabic"}]}')
+                         f"MODEL ANSWER: {q.get('answer', '')}\nMARKING SCHEME (أسس التصحيح), point i = 0, 1, 2…: "
+                         + json.dumps([{"i": i, **p} for i, p in enumerate(q["scheme"])], ensure_ascii=False))
+        parts.append(f"\nTHE STUDENT'S HANDWRITTEN ANSWER SHEET: {len(keys)} image(s), image 1, image 2… in order:")
+        for k in keys:
+            parts.append(("image/jpeg", O.jpg(boxes[k]["crop"], 85)))
+        system = ("You mark a Lebanese school exam like a strict, fair teacher with a red pen, point by point of each marking scheme. "
+                  "The student wrote all exercises on ruled pages, with headings like «Exercise 2» / «تمرين 2». For EVERY scheme point of "
+                  "EVERY exercise: first copy exactly what the student wrote for that step (\"wrote\"), then compare it with the model "
+                  "answer. A step whose result differs from the model answer is WRONG (0 for that point), even if the method looks close; "
+                  "a justification point needs the property actually written; a correct result reached by a wrong step is not ok. Never "
+                  "give a point for something not written. If you cannot read a step with confidence, verdict \"unclear\" (never guess). "
+                  "Give where the step is written: the image number and y = its vertical position in that image (0 top … 1 bottom). "
+                  "Output ONLY JSON: {\"answers\": [{\"id\": str, \"found\": bool, \"points\": [{\"i\": int, \"verdict\": "
+                  "\"ok\"|\"partial\"|\"wrong\"|\"missing\"|\"unclear\", \"earned\": number (quarters, 0..that point's marks), "
+                  "\"wrote\": str, \"img\": int, \"y\": number, \"note\": \"very short, in English, ASCII only, e.g. should be 2a/3b\"}]}]}")
         try:
             text, tin, tout = await self.vision(system, parts)
             self._charge(tin, tout)
             got = {a.get("id"): a for a in (_json(text).get("answers") or []) if isinstance(a, dict)}
         except Exception:
             got = {}
-        out = {}
-        for q in qs:
-            a = got.get(q["id"])
-            if not a or not a.get("readable", True) or a.get("mark") is None:
-                out[q["id"]] = {"mark": None, "review": True, "note": (a or {}).get("note") or "بحاجة لمراجعة الأستاذ", "out_of": q["marks"]}
-            else:
-                out[q["id"]] = {"mark": max(0.0, min(float(q["marks"]), q4(a["mark"]))), "review": False,
-                                "note": str(a.get("note") or "")[:160], "out_of": q["marks"]}
-        return out
+        return {q["id"]: _score_points(q, got.get(q["id"]), keys) for q in qs}
 
     def set_mark(self, bid: int, key: str, qid: str, mark: float) -> Dict[str, Any]:
         """The teacher changes a mark (quarters); the total is recomputed. (The red-pen PDF shows the AI's marks.)"""
@@ -590,6 +587,46 @@ class Exams:
                 r["review"] = [x for x in r["review"] if x != q["label"]]
         self._progress(bid, results=json.dumps(b["results"], ensure_ascii=False))
         return self.batch(bid)
+
+
+def _score_points(q: Dict[str, Any], a: Optional[Dict[str, Any]], keys: List[str]) -> Dict[str, Any]:
+    """The exercise's mark = the sum of its scheme points as judged one by one (computed here, not trusted from the model),
+    with where each point sits on the sheet for the red pen. An unclear point goes to the teacher, never guessed."""
+    if not a:
+        return {"mark": None, "review": True, "note": "بحاجة لمراجعة الأستاذ", "out_of": q["marks"]}
+    if a.get("found") is False:
+        return {"mark": 0.0, "review": False, "note": "ما لقيت الحل", "out_of": q["marks"], "at": []}
+    by_i = {}
+    for p in a.get("points") or []:
+        try:
+            by_i[int(p.get("i"))] = p
+        except (TypeError, ValueError):
+            continue
+    total, unclear, at = 0.0, False, []
+    for i, sp in enumerate(q["scheme"]):
+        p = by_i.get(i) or {"verdict": "missing"}
+        v = str(p.get("verdict") or "missing")
+        full = float(sp["marks"])
+        if v == "ok":
+            got = full
+        elif v == "partial":
+            got = max(0.0, min(full, q4(p.get("earned") or 0)))
+        elif v == "unclear":
+            got, unclear = 0.0, True
+        else:
+            got = 0.0
+        total += got
+        try:
+            img = int(p.get("img") or 0)
+            y = float(p.get("y"))
+        except (TypeError, ValueError):
+            img, y = 0, -1
+        if 1 <= img <= len(keys) and 0 <= y <= 1 and v != "missing":
+            at.append({"box": keys[img - 1], "y": y, "verdict": v, "got": got, "of": full,
+                       "note": re.sub(r"[^ -~]", "", str(p.get("note") or ""))[:40]})
+    wrong = [str(by_i.get(i, {}).get("note") or "") for i in range(len(q["scheme"])) if str(by_i.get(i, {}).get("verdict")) in ("wrong", "missing")]
+    return {"mark": q4(total), "review": unclear, "out_of": q["marks"], "at": at,
+            "note": ("فيه خطوة مش واضحة — للأستاذ. " if unclear else "") + "; ".join(x for x in wrong if x)[:160]}
 
 
 def exam_total(exam: Dict[str, Any]) -> float:

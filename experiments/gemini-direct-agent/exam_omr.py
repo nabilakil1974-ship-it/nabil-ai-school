@@ -187,11 +187,11 @@ def red_pen(page: np.ndarray, lay: Dict[str, Any], page_no: int, result: Dict[st
             r = result["mcq"].get(b["qid"])
             if not r:
                 continue
-            x = b["x"][-1] + 55
+            x = b["x"][-1] + (34 if lay.get("kind") == "lined" else 55)
             if r["correct"]:
-                _tick(img, x, b["y"] + 14)
+                _tick(img, x, b["y"] + 12, 16 if lay.get("kind") == "lined" else 26)
             else:
-                _cross(img, x, b["y"] + 10)
+                _cross(img, x, b["y"] + 10, 13 if lay.get("kind") == "lined" else 20)
                 k = S.OPTS.index(r["key"]) if r["key"] in S.OPTS else None
                 if k is not None and k < len(b["x"]):
                     cv2.circle(img, (int(b["x"][k]), int(b["y"] + 10)), S.R + 7, RED, 3, cv2.LINE_AA)
@@ -200,12 +200,40 @@ def red_pen(page: np.ndarray, lay: Dict[str, Any], page_no: int, result: Dict[st
             _text(img, fmt(total[0]), 300, 175, 1.6, 4)
             _text(img, "/ " + fmt(total[1]), 360, 215, 1.0, 3)
     if lay.get("kind") == "lined" and page_no == 1:
-        # one free sheet: the marks of every exercise listed in red in the margin of page 1 (ASCII: Q1 3.25/4)
-        y = 260
-        for i, (qid, r) in enumerate(result["written"].items(), 1):
-            mark = r.get("mark")
-            _text(img, f"Q{i}: " + ("?" if r.get("review") or mark is None else fmt(mark)) + "/" + fmt(float(r.get("out_of") or 0)), 70, y, 0.9, 3)
-            y += 36
+        # one free sheet: the marks of every exercise in one red line under the total (clear of the code)
+        line = "   ".join(f"Ex{i} " + (fmt(r["mark"]) + "?" if r.get("review") and r.get("mark") is not None else "?" if r.get("mark") is None else fmt(r["mark"]))
+                          + "/" + fmt(float(r.get("out_of") or 0)) for i, (qid, r) in enumerate(result["written"].items(), 1))
+        _text(img, line, 285, 266, 0.75, 2)
+    for bx in lay["pages"][page_no - 1]["boxes"]:
+        if not bx.get("free"):
+            continue
+        items = sorted((int(bx["y"] + a["y"] * bx["h"]), a) for r in result["written"].values()
+                       for a in (r.get("at") or []) if a.get("box") == bx["qid"])
+        lines: List[List[Any]] = []                          # steps written on the same line are marked side by side
+        for y, a in items:
+            if lines and abs(y - lines[-1][0]) < 34:
+                lines[-1][1].append(a)
+            else:
+                lines.append([y, [a]])
+        for y, group in lines:
+            x = bx["x"] + bx["w"] - 115
+            notes = []
+            for a in reversed(group):
+                if a["verdict"] == "unclear":
+                    _text(img, "? teacher", x - 40, y + 8, 0.7, 2)
+                    x -= 150
+                    continue
+                if a["verdict"] in ("ok", "partial"):
+                    _tick(img, x, y, 16)
+                else:
+                    _cross(img, x, y, 13)
+                _text(img, ("+" + fmt(a["got"])) if a["verdict"] == "ok" else fmt(a["got"]) + "/" + fmt(a["of"]), x + 22, y + 8, 0.7, 2)
+                if a.get("note"):
+                    notes.append(a["note"])
+                x -= 125
+            if notes:
+                t = "; ".join(notes)[:60]
+                _text(img, t, max(bx["x"] + 20, bx["x"] + bx["w"] - 40 - 12 * len(t)), y + 34, 0.6, 2)
     for bx in lay["pages"][page_no - 1]["boxes"]:
         if bx.get("free"):
             continue

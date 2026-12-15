@@ -28,9 +28,9 @@ def test_lined_sheet_front_back_two_students():
     async def vision(system, parts):
         imgs = [p for p in parts if isinstance(p, tuple)]
         seen.setdefault("calls", []).append(len(imgs))
-        return json.dumps({"answers": [{"id": "w1", "readable": True, "mark": 2.75, "note": "ناقص الوحدة"},
-                                       {"id": "w2", "readable": True, "mark": 6, "note": "كامل"},
-                                       {"id": "w3", "readable": False, "mark": None, "note": "الخط مش واضح"}]}), 3000, 300
+        return json.dumps({"answers": [{"id": "w1", "found": True, "points": [{"i": 0, "verdict": "partial", "earned": 2.75, "wrote": "x = 7", "img": 1, "y": 0.1, "note": "unit missing"}]},
+                                       {"id": "w2", "found": True, "points": [{"i": 0, "verdict": "ok", "earned": 6, "wrote": "y", "img": 1, "y": 0.3}]},
+                                       {"id": "w3", "found": True, "points": [{"i": 0, "verdict": "unclear", "earned": 0, "wrote": "", "img": 2, "y": 0.2}]}]}), 3000, 300
     E = exams.Exams(store, gen, vision, "m")
     ex = asyncio.run(E.make(9, "الرياضيات", [{"id": "", "ar": "x"}], ["x"], 60, "medium", 20, "ar", "التاسع أ", sheet="lined", sheet_pages=2))
     assert ex["layout"]["kind"] == "lined"
@@ -69,6 +69,7 @@ def test_lined_sheet_front_back_two_students():
     assert m["missing_pages"] == [] and m["mcq"]["q1"]["correct"]                   # back joined to front; B is right
     assert m["written"]["w1"]["mark"] == 2.75 and m["written"]["w3"]["review"]       # unreadable -> teacher, never guessed
     assert m["total"] == 1 + 2.75 + 6                                                # q1 + w1 + w2
+    assert any(a["verdict"] == "partial" and a["note"] == "unit missing" for a in m["written"]["w1"]["at"])   # where to write it in red
     assert not res["سارة حسن"]["mcq"]["q1"]["correct"]                               # D chosen
     assert m["extra_pages"] == 2 and m["mcq"]["q1"]["correct"], "the extra sheet is added to Mohammad, not replacing his first sheet"
     assert res["سارة حسن"]["extra_pages"] == 2 and not res["سارة حسن"]["mcq"]["q1"]["correct"], "Sara's extra sheet found by her number"
