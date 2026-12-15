@@ -1,5 +1,5 @@
 """The wallet, against fake providers only (fake OpenRouter, fake voice, fake exam maker, fake grader): no money, no network."""
-import asyncio, uuid
+import asyncio, json, uuid
 import pytest
 
 import main, tts, wallet, openrouter_student_keys as K
@@ -28,10 +28,10 @@ def H(s, op=None, ok=False, **x):
 
 
 def bal(c, s):
-    return c.get("/api/wallet/balance", headers={"x-nabil-code-session": s}).json()
+    return c.get("/api/admin/wallet/by-session", headers={"x-nabil-code-session": s, **ADMIN}).json()
 
 
-def test_price_first_then_charged_once_after_success(w, monkeypatch):
+def test_voice_runs_without_window_charged_once_after_success(w, monkeypatch):
     c, _, _ = w
     _, s = phone(c)
     calls = []
@@ -42,11 +42,7 @@ def test_price_first_then_charged_once_after_success(w, monkeypatch):
     monkeypatch.setattr(tts, "synth", fake_synth)
     op = uuid.uuid4().hex
     r = c.get("/api/tts", params={"t": "مرحبا " * 200, "v": "rami"}, headers={**TEACHER, **H(s, op)})
-    d = r.json()["detail"]
-    assert r.status_code == 409 and d["need_approval"] and d["quote"]["service"] == "voice" and not calls     # nothing ran
-    assert bal(c, s)["platform_usd"] == 0
-    r = c.get("/api/tts", params={"t": "مرحبا " * 200, "v": "rami"}, headers={**TEACHER, **H(s, op, ok=True)})
-    assert r.status_code == 200 and r.content == b"MP3" and len(calls) == 1
+    assert r.status_code == 200 and r.content == b"MP3" and len(calls) == 1     # conversation/voice: no price window, it just runs
     b1 = bal(c, s)
     assert b1["platform_usd"] > 0 and b1["openrouter_usd"] == 0          # served free, still charged at the paid market price
     r = c.get("/api/tts", params={"t": "مرحبا " * 200, "v": "rami"}, headers={**TEACHER, **H(s, op, ok=True)})
@@ -78,7 +74,7 @@ def test_fixed_exam_price_and_empty_wallet(w, monkeypatch):
     monkeypatch.setattr(main, "exam_store", lambda: FakeExams())
     body = {"grade": 9, "subject": "math", "custom_lessons": "الكسور"}
     r = c.post("/api/exams", json=body, headers={**TEACHER, **H(s)})
-    assert r.status_code == 409 and r.json()["detail"]["quote"]["price"] == 0.5
+    assert r.status_code == 409 and "50%" in r.json()["detail"]["quote"]["text"]                 # 0.50 of 1 $ left, said as %
     assert c.post("/api/exams", json=body, headers={**TEACHER, **H(s, ok=True)}).status_code == 200
     assert c.post("/api/exams", json=body, headers={**TEACHER, **H(s, ok=True)}).status_code == 200
     b = bal(c, s)
@@ -86,6 +82,7 @@ def test_fixed_exam_price_and_empty_wallet(w, monkeypatch):
     r = c.post("/api/exams", json=body, headers={**TEACHER, **H(s, ok=True)})
     d = r.json()["detail"]
     assert r.status_code == 402 and d["wallet"] == "empty" and "70114995" in d["message"] and FakeExams.n == 2
+    assert "usd" not in json.dumps(d) and "$" not in d["message"]
 
 
 def test_two_phones_one_balance_no_overspend(w):
@@ -129,7 +126,7 @@ def test_grading_priced_per_three_sheets_charged_for_read_sheets(w, monkeypatch)
             return {"status": "done", "results": [{}] * 5}                             # 2 sheets were unreadable
     monkeypatch.setattr(main, "exam_store", lambda: FakeExams())
     r = c.post("/api/exams/3/grade", content=b"%PDF", headers={**TEACHER, **H(s)})
-    assert r.status_code == 409 and r.json()["detail"]["quote"]["price"] == 2.25
+    assert r.status_code == 409 and "45%" in r.json()["detail"]["quote"]["text"]                 # 3 packs = 2.25 of 5 $
     r = c.post("/api/exams/3/grade", content=b"%PDF", headers={**TEACHER, **H(s, ok=True)})
     assert r.status_code == 200
     import time
@@ -163,8 +160,9 @@ def test_server_hold_settle_needs_secret_and_counts_openrouter(w, monkeypatch):
     _, s = phone(c, "PREMIUM", 2.0)
     assert c.post("/api/wallet/hold", json={"session": s, "service": "ask"}).status_code == 403
     sec = {"x-nabil-wallet-secret": "srv"}
-    r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "ask", "op": "o1"})
-    assert r.status_code == 409
+    r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_make", "op": "o0"})
+    d = r.json()["detail"]
+    assert r.status_code == 409 and "$" not in json.dumps(d, ensure_ascii=False) and "من رصيدك الباقي" in d["quote"]["text"]
     assert c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "ask", "op": "o1", "approved": True}).status_code == 200
     r = c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "o1", "service": "ask", "ok": True, "in_chars": 3000, "out_chars": 6000, "provider": "gemini-free"}).json()
     assert r["charged"] > 0
@@ -186,7 +184,12 @@ def test_admin_edits_prices_and_table(w):
     row = [x for x in r["table"] if x["service"] == "lesson_prep"][0]
     assert row["margin_paid"] == pytest.approx(0.6 - 0.016)
     assert c.put("/api/admin/wallet/prices", headers=ADMIN, json={"prices": {"exam_grade": {"price": -1}}}).status_code == 400
-    assert c.get("/api/wallet/prices").json()["services"]["lesson_prep"]["price"] == 0.6
+    assert "price" not in c.get("/api/wallet/prices").json()["services"]["lesson_prep"]             # no dollars in public
+    _, s = phone(c, "TEACHER", 6.0)
+    mine = c.get("/api/wallet/my-prices", headers={"x-nabil-code-session": s}).json()
+    assert {"label": "تحضير درس", "percent": "10%"} in mine["fixed"] and "$" not in json.dumps(mine, ensure_ascii=False)
+    b = c.get("/api/wallet/balance", headers={"x-nabil-code-session": s}).json()
+    assert b["percent_left"] == 100 and not any("usd" in k for k in b)
 
 
 def test_admin_sees_student_name_and_key_name(w):

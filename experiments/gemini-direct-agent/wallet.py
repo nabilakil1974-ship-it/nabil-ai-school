@@ -35,6 +35,11 @@ router = APIRouter()
 _meta = MetaData()
 _lock = asyncio.Lock()
 
+def _pct(x: float) -> str:
+    """A share of the student's balance, said simply: 10%, 2.5%, 0.3%, «أقل من 0.1%»."""
+    return "أقل من 0.1%" if x < 0.1 else (f"{x:.0f}%" if x >= 10 else f"{x:.1f}%".replace(".0%", "%"))
+
+
 NEW_CODE = "خلص رصيدك. اطلب كود جديد — 70114995 (الأستاذ نبيل، واتساب)"
 
 ops = Table(
@@ -238,11 +243,13 @@ async def hold(row, service: str, units: float, op_id: str, approved: bool) -> H
             fresh = c.execute(select(osk._codes).where(osk._codes.c.id == row.id)).first()
             t = totals(fresh, c)
             if fresh.status == "exhausted" or t["available_usd"] + 1e-9 < q["hold"]:
-                msg = NEW_CODE if t["left_usd"] <= 1e-6 else f"رصيدك ما بيكفّي لهالخدمة (باقي {t['left_usd']:.2f}$). اطلب كود جديد — 70114995 (الأستاذ نبيل، واتساب)"
-                raise HTTPException(status_code=402, detail={"wallet": "empty", "message": msg, "phone": "70114995", **t, "quote": q})
-            if not approved:                                    # the price first; nothing runs before «موافق»
-                raise HTTPException(status_code=409, detail={"need_approval": True, "op": op_id, "quote": q,
-                                                             "percent_left": t["percent_left"], "left_usd": t["left_usd"]})
+                msg = NEW_CODE if t["left_usd"] <= 1e-6 else f"رصيدك ما بيكفّي لهالخدمة (باقي {t['percent_left']}%). اطلب كود جديد — 70114995 (الأستاذ نبيل، واتساب)"
+                raise HTTPException(status_code=402, detail={"wallet": "empty", "message": msg, "phone": "70114995", "percent_left": t["percent_left"]})
+            if not approved and q["kind"] == "fixed":           # the price first, as a % of what is left; nothing runs before «موافق»
+                share = 100 * q["price"] / t["left_usd"] if t["left_usd"] > 0 else 100
+                raise HTTPException(status_code=409, detail={"need_approval": True, "op": op_id, "percent_left": t["percent_left"],
+                                                             "quote": {"service": service, "label": q["label"], "kind": "fixed",
+                                                                       "text": f"{q['label']}: بينخصم {_pct(share)} من رصيدك الباقي"}})
             exp = _now() + timedelta(minutes=HOLD_MINUTES.get(service, 20))
             if old is not None:
                 c.execute(update(ops).where(ops.c.id == old.id).values(status="held", held_usd=q["hold"], units=units, expires_at=exp, service=service))
@@ -319,8 +326,20 @@ def _server(request: Request) -> None:
 @router.get("/api/wallet/prices")
 async def public_prices():
     cfg = config()
-    return {"enabled": enabled(), "services": {s: {"label": p["label"], "kind": p["kind"], **({"price": p["price"], "per": p["per"], "unit": p["unit"]} if p["kind"] == "fixed" else {"max": p["max"]})}
-                                               for s, p in cfg["prices"].items()}}
+    return {"enabled": enabled(), "services": {s: {"label": p["label"], "kind": p["kind"]} for s, p in cfg["prices"].items()}}
+
+
+@router.get("/api/wallet/my-prices")
+async def my_prices(request: Request):
+    """The price list a student/teacher sees: each service as a share of THEIR whole subscription, never in dollars."""
+    row = _session_row(request)
+    cfg = config()
+    limit = float(row.limit_usd or 0) or 1.0
+    need = osk.PACKAGES[row.package]["services"]
+    fixed = [{"label": p["label"] + (f" (كل {p['per']} {p['unit']})" if p.get("per", 1) > 1 else ""), "percent": _pct(100 * float(p["price"]) / limit)}
+             for p in cfg["prices"].values() if p["kind"] == "fixed" and p["need"] in need]
+    return {"percent_left": totals(row)["percent_left"], "fixed": fixed,
+            "metered": "المحادثة والشرح والأسئلة والصوت: بينخصم منها شوي شوي حسب الاستعمال، وبتشوف رصيدك عم ينزل بالنسبة."}
 
 
 @router.get("/api/wallet/balance")
@@ -332,8 +351,10 @@ async def balance(request: Request):
         recent = c.execute(select(ops.c.service, ops.c.price_usd, ops.c.settled_at).where(ops.c.code_id == row.id, ops.c.status == "charged")
                            .order_by(ops.c.id.desc()).limit(20)).fetchall()
     labels = config()["prices"]
-    return {**totals(row), "status": row.status, "package": row.package,
-            "recent": [{"service": labels.get(r.service, {}).get("label", r.service), "usd": r.price_usd,
+    t = totals(row)
+    lim = float(row.limit_usd or 0) or 1.0
+    return {"percent_left": t["percent_left"], "status": row.status, "package": row.package, "stations": osk.STATIONS,
+            "recent": [{"service": labels.get(r.service, {}).get("label", r.service), "percent": _pct(100 * (r.price_usd or 0) / lim),
                         "at": r.settled_at.isoformat() if r.settled_at else None} for r in recent]}
 
 
@@ -425,6 +446,14 @@ async def admin_set_prices(payload: PricesUpdate, request: Request):
                 c.execute(insert(settings).values(key=key, value=json.dumps(val, ensure_ascii=False)))
     cfg = config()
     return {**cfg, "table": price_table(cfg)}
+
+
+@router.get("/api/admin/wallet/by-session")
+async def admin_by_session(request: Request):
+    """For Ustaz Nabil (and the tests): the full ledger in dollars of the code behind a session."""
+    auth_routes.require_admin(request)
+    row = _session_row(request)
+    return {**totals(row), "status": row.status, "id": row.id}
 
 
 @router.get("/api/admin/wallet/report")

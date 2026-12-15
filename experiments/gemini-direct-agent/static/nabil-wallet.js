@@ -49,7 +49,7 @@
     if (auto) { note(q.text || ''); return Promise.resolve(true); }
     return new Promise(function (res) {
       var g = box('<h3 style="margin:0 0 8px">قبل ما نبلّش</h3><p style="font-size:1.1em;line-height:1.7;margin:0 0 6px">' + esc(q.text) + '</p>' +
-        '<p style="color:#555;margin:0 0 14px">باقي برصيدك: ' + esc(d.percent_left) + '% (' + Number(d.left_usd || 0).toFixed(2) + '$). بينخصم بس إذا نجحت الخدمة.</p>' +
+        '<p style="color:#555;margin:0 0 14px">باقي برصيدك: ' + esc(d.percent_left) + '%. بينخصم بس إذا نجحت الخدمة.</p>' +
         '<button data-a="1" style="width:100%;font:inherit;padding:12px;border:0;border-radius:10px;background:#1a7f37;color:#fff;cursor:pointer">موافق</button>' +
         '<button data-a="0" style="margin-top:8px;width:100%;font:inherit;padding:10px;border:1px solid #aaa;border-radius:10px;background:#fff;cursor:pointer">إلغاء</button>');
       g.addEventListener('click', function (e) {
@@ -73,11 +73,43 @@
       var b = this, m = g.querySelector('[data-msg]'); b.disabled = true; m.textContent = '';
       rawFetch(API + '/api/student/code/activate', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: g.querySelector('input').value})})
         .then(function (r) { return r.json().then(function (x) { if (!r.ok) throw new Error(typeof x.detail === 'string' ? x.detail : 'صار خطأ'); return x; }); })
-        .then(function (x) { ls(KEY, x.session); ls('nabilGateOk', String(Date.now())); g.remove(); note('تفعّل الكود ✓ اكبس الزر من جديد.'); })
+        .then(function (x) { ls(KEY, x.session); ls('nabilGateOk', String(Date.now())); ls('nabilLastPct', null); g.remove(); note('تفعّل الكود ✓ اكبس الزر من جديد.'); refresh(); })
         .catch(function (e) { m.textContent = e.message === 'Failed to fetch' ? 'ما في اتصال، جرّب كمان شوي.' : e.message; })
         .then(function () { b.disabled = false; });
     };
   }
+  // The student's balance, always as a %: a small badge that goes down as he uses the platform; tap it for the price list.
+  var badge = null, timer = null;
+  function showBadge(p) {
+    if (!document.body) return;
+    if (!badge) {
+      badge = document.createElement('button'); badge.type = 'button'; badge.id = 'nabil-balance';
+      badge.setAttribute('style', 'position:fixed;top:10px;left:10px;z-index:2147483645;border:0;border-radius:999px;padding:6px 12px;font:600 14px system-ui;background:#1a7f37;color:#fff;box-shadow:0 2px 8px #0004;cursor:pointer;direction:rtl');
+      badge.onclick = priceList; document.body.appendChild(badge);
+    }
+    badge.textContent = '🔋 رصيدك ' + p + '% · الأسعار';
+    badge.style.background = p <= 10 ? '#cf222e' : p <= 30 ? '#bf8700' : '#1a7f37';
+    var last = +(ls('nabilLastPct') || 101), st = [80, 50, 30, 10];
+    for (var i = 0; i < st.length; i++) if (last > st[i] && p <= st[i]) { note('باقي برصيدك ' + p + '%'); break; }
+    ls('nabilLastPct', String(p));
+  }
+  function refresh() {
+    var s = ls(KEY); if (!s) return;
+    rawFetch(API + '/api/wallet/balance', {headers: {'x-nabil-code-session': s}}).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && typeof d.percent_left === 'number') showBadge(d.percent_left); }).catch(function () {});
+  }
+  function later() { clearTimeout(timer); timer = setTimeout(refresh, 1500); }
+  function priceList() {
+    rawFetch(API + '/api/wallet/my-prices', {headers: {'x-nabil-code-session': ls(KEY) || ''}}).then(function (r) { return r.json(); }).then(function (d) {
+      var g = box('<h3 style="margin:0 0 6px">لائحة الأسعار</h3><p style="margin:0 0 10px;color:#555">باقي برصيدك: ' + esc(d.percent_left) + '%. كل خدمة بتنخصم كنسبة من اشتراكك:</p>' +
+        '<table style="width:100%;border-collapse:collapse;text-align:right">' + (d.fixed || []).map(function (x) {
+          return '<tr><td style="padding:6px;border-bottom:1px solid #eee">' + esc(x.label) + '</td><td style="padding:6px;border-bottom:1px solid #eee;white-space:nowrap">' + esc(x.percent) + '</td></tr>'; }).join('') + '</table>' +
+        '<p style="margin:10px 0;line-height:1.6;color:#555">' + esc(d.metered || '') + '</p>' +
+        '<button data-x style="width:100%;font:inherit;padding:10px;border:0;border-radius:10px;background:#1a7f37;color:#fff;cursor:pointer">تمام</button>');
+      g.querySelector('[data-x]').onclick = function () { g.remove(); };
+    }).catch(function () {});
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh); else refresh();
   function detailOf(resp) {
     return resp.clone().json().then(function (j) { var d = j && (j.detail || j.wallet_detail); return d && typeof d === 'object' ? d : null; }).catch(function () { return null; });
   }
@@ -92,6 +124,7 @@
     init.headers = h;
     function send(again) { return rawFetch(again && keep ? keep.clone() : input, init); }
     return send(false).then(function (resp) {
+      if (resp.ok && /\/api\//.test(url)) later();
       if (resp.status !== 409 && resp.status !== 402) return resp;
       return detailOf(resp).then(function (d) {
         if (!d) return resp;
@@ -101,6 +134,7 @@
             if (!yes) return resp;
             h.set('x-nabil-approve', '1'); if (d.op) h.set('x-nabil-op', d.op);
             return send(true).then(function (r2) {
+              if (r2.ok) later();
               if (r2.status === 402) detailOf(r2).then(function (d2) { if (d2 && d2.wallet) empty(d2); });
               return r2;
             });
