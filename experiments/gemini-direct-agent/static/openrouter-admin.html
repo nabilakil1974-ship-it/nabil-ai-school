@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NABIL AI — إدارة مفتاح Ali</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:620px;margin:32px auto;padding:18px;line-height:1.7;background:#f7f7f7;color:#171717}
+main{background:white;padding:22px;border-radius:14px;border:1px solid #ddd}
+button,input{font:inherit;padding:11px;border-radius:8px;border:1px solid #aaa;width:100%;box-sizing:border-box}
+button{background:#171717;color:white;margin-top:12px;cursor:pointer}button:disabled{opacity:.5}
+#result{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:16px}
+#key{direction:ltr;text-align:left;font-family:monospace}
+.note{color:#555;font-size:.94em}
+</style></head>
+<body><main>
+<h2>إنشاء مفتاح الطالب Ali</h2>
+<p>سينشئ هذا الإجراء مفتاح OpenRouter واحداً باسم Ali، بسقف إنفاق إجمالي 1 دولار ومن دون تجديد دوري.</p>
+<p class="note">يتطلب رمز الإدارة. المفتاح السري سيظهر مرة واحدة فقط بعد الإنشاء. لا تشارك هذه الصفحة أو رمز الإدارة.</p>
+<label for="admin">رمز إدارة NABIL AI</label><input id="admin" type="password" autocomplete="off">
+<button id="create">إنشاء مفتاح Ali — $1</button>
+<div id="result" role="status"></div>
+<div id="keybox" hidden><label for="key">مفتاح الطالب — انسخه واحفظه الآن</label><input id="key" readonly><button id="copy">نسخ المفتاح</button></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+$('create').onclick=async()=>{
+ const token=$('admin').value.trim();if(!token){$('result').textContent='أدخل رمز الإدارة.';return}
+ if(!confirm('تأكيد إنشاء مفتاح واحد باسم Ali بسقف $1 بلا تجديد؟'))return;
+ $('create').disabled=true;$('result').textContent='جارٍ إنشاء المفتاح…';$('keybox').hidden=true;
+ try{
+  const r=await fetch('/api/admin/openrouter/keys/ali',{method:'POST',headers:{'x-nabil-admin':token}});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.detail||('HTTP '+r.status));
+  $('key').value=d.key;$('keybox').hidden=false;
+  $('result').textContent='تم إنشاء المفتاح. السقف: $'+d.limit+' — بلا تجديد. انسخه الآن؛ لن يظهر مرة أخرى.';
+  $('admin').value='';
+ }catch(e){$('result').textContent='لم يكتمل الإنشاء: '+e.message}
+ finally{$('create').disabled=false}
+};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('key').value);$('result').textContent='تم نسخ المفتاح.'}catch(_){$('key').select();$('result').textContent='حدّد المفتاح وانسخه يدوياً.'}};
+</script></body></html>
