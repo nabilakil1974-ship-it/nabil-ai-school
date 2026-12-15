@@ -186,6 +186,44 @@ def _json(text: str) -> Dict[str, Any]:
     return jsonfix.loads(text)
 
 
+IMPORT_SYSTEM = """You read a school exam paper (مسابقة) written by a teacher, and its marking scheme (أسس التصحيح), and copy them
+into JSON so the exam can be graded. Output ONLY JSON:
+{"title": str, "total": number, "instructions": [str], "scheme_written_by_nabil": bool,
+ "questions": [
+   {"type": "mcq", "label": "1", "stem": str, "options": [str, str, str, str], "key": "A"|"B"|"C"|"D", "marks": number},
+   {"type": "written", "label": "Exercise 1" or "تمرين 1" (as on the paper), "stem": str, "parts": [{"label": "a", "text": str}],
+    "answer": str, "scheme": [{"point": str, "marks": number}], "marks": number}
+ ]}
+RULES:
+- COPY the paper exactly as the teacher wrote it: the same questions, in the same order, the same numbers, the same marks.
+  Never add, drop, change or "improve" a question. Formulas in LaTeX inside \\( \\).
+- A question with exactly 4 choices to tick is "mcq" (options without their letter; key = the right one from the scheme).
+  Choice questions with another number of choices, true/false, fill-in and every other question are "written".
+- "total": the total written on the paper (usually 20); otherwise the sum of the marks.
+- SCHEME: take it from the teacher's marking scheme, line by line, with its marks (quarters). Each written question's
+  scheme adds up to that question's marks. If no scheme was given, or a question is missing from it, write the steps
+  yourself in the exam's language (and set scheme_written_by_nabil true); "answer" is the full model answer.
+- A paper that is not an exam, or that cannot be read: {"questions": []}."""
+
+
+def _doc_parts(mime: str, data: bytes, name: str) -> List[Any]:
+    """A file the teacher uploaded, as parts for the model: Word as its text (tables too), PDF and photos as they are."""
+    n = (name or "").lower()
+    if n.endswith(".docx") or "wordprocessingml" in (mime or ""):
+        from docx import Document
+        d = Document(io.BytesIO(data))
+        lines = [p.text for p in d.paragraphs]
+        for t in d.tables:
+            for row in t.rows:
+                lines.append(" | ".join(c.text for c in row.cells))
+        return ["\n".join(x for x in lines if x.strip())[:60000]]
+    if n.endswith(".pdf") or mime == "application/pdf":
+        return [("application/pdf", data)]
+    if (mime or "").startswith("image/"):
+        return [(mime, data)]
+    raise ExamError("نوع الملف مش مدعوم: ابعت PDF أو Word (docx) أو صورة.")
+
+
 def auto_pages(exam: Dict[str, Any]) -> int:
     """How many A4 pages of ruled lines the answers need (2, 3 or 4), from how much there is to write."""
     units = sum(max(1, len(q.get("parts") or [])) for q in exam["questions"] if q["type"] != "mcq")
@@ -242,14 +280,50 @@ class Exams:
         meta = {"grade": grade, "subject": subject, "lessons": [l.get("ar") or l.get("en") for l in lessons], "lesson_ids": [l.get("id") for l in lessons],
                 "duration": duration, "difficulty": difficulty, "total": total, "language": language, "klass": klass, "owner": owner, "sheet": sheet,
                 "model": (model or {}).get("id")}
+        return self._save(exam, meta, sheet, sheet_pages)
+
+    def _save(self, exam: Dict[str, Any], meta: Dict[str, Any], sheet: str, sheet_pages: int) -> Dict[str, Any]:
         now = accounts.now()
         with self.store.engine.begin() as c:
             eid = c.execute(insert(exams_t).values(title="…", meta=json.dumps(meta, ensure_ascii=False), exam="{}", layout="{}", students="[]", created_at=now)).inserted_primary_key[0]
             exam["id"] = str(eid)
-            exam["title"] = f"مسابقة رقم {eid} — الصف {grade} — {subject}" + (f" — {exam['title']}" if exam["title"] else "")
+            exam["title"] = (f"مسابقة رقم {eid} — الصف {meta.get('grade')} — {meta.get('subject')}" + (" (خارجية)" if meta.get("external") else "")
+                             + (f" — {exam['title']}" if exam["title"] else ""))
             lay = S.layout(exam, sheet, sheet_pages or auto_pages(exam))
             c.execute(update(exams_t).where(exams_t.c.id == eid).values(title=exam["title"][:200], exam=json.dumps(exam, ensure_ascii=False), layout=json.dumps(lay)))
         return self.get(eid)
+
+    # ---------------- an exam the teacher brings (his own paper, or ours edited in Word) ----------------
+    async def import_exam(self, paper: Tuple[str, bytes, str], scheme: Optional[Tuple[str, bytes, str]], grade: int, subject: str,
+                          language: str = "ar", klass: str = "", owner: str = "", sheet: str = "lined", sheet_pages: int = 0) -> Dict[str, Any]:
+        """Read the teacher's exam paper (PDF, Word or photo) and its marking scheme, and turn them into an exam Nabil can
+        print answer sheets for and grade, exactly as written by the teacher."""
+        self._guard()
+        parts: List[Any] = ["THE EXAM PAPER:"] + _doc_parts(*paper)
+        if scheme:
+            parts += ["THE MARKING SCHEME (أسس التصحيح) written by the teacher:"] + _doc_parts(*scheme)
+        else:
+            parts.append("No marking scheme was given: write one yourself, step by step, and set \"scheme_written_by_nabil\": true.")
+        last: Exception = ExamError("no attempt")
+        tin = tout = 0
+        for attempt in range(2):
+            text, a, b = await self.vision(IMPORT_SYSTEM, parts if not attempt else parts + ["Your previous answer was not valid: " + str(last)[:200] + ". Fix it."])
+            tin, tout = tin + a, tout + b
+            try:
+                raw = _json(text)
+                total = q4(raw.get("total") or 0) or q4(sum(float(q.get("marks") or sum(float(p.get("marks") or 0) for p in q.get("scheme") or [])) for q in raw.get("questions") or []))
+                exam = validate(raw, float(total))
+                break
+            except (ValueError, KeyError, TypeError) as exc:
+                last = exc
+        else:
+            self._charge(tin, tout)
+            raise ExamError("ما قدرت إقرا المسابقة: " + str(last)[:160] + ". جرّب ملف أوضح (PDF أو Word).")
+        self._charge(tin, tout)
+        meta = {"grade": grade, "subject": subject, "lessons": [], "lesson_ids": [], "duration": 0, "difficulty": "", "total": total,
+                "language": language, "klass": klass, "owner": owner, "sheet": sheet, "external": True,
+                "scheme_by_nabil": bool(raw.get("scheme_written_by_nabil")) or not scheme}
+        return self._save(exam, meta, sheet, sheet_pages)
 
     def get(self, eid: int) -> Dict[str, Any]:
         with self.store.engine.connect() as c:

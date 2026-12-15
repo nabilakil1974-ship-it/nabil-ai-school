@@ -250,7 +250,7 @@ async def _gemini_vision(system: str, parts):
     client = genai.Client(api_key=gkey())
     ps = [types.Part.from_bytes(data=p[1], mime_type=p[0]) if isinstance(p, tuple) else types.Part.from_text(text=p) for p in parts]
     resp = await client.aio.models.generate_content(model=MODEL, contents=[types.Content(role="user", parts=ps)], config=types.GenerateContentConfig(
-        system_instruction=system, temperature=0.1, max_output_tokens=6000, response_mime_type="application/json"))
+        system_instruction=system, temperature=0.1, max_output_tokens=16000, response_mime_type="application/json"))
     meta = getattr(resp, "usage_metadata", None)
     tin = (getattr(meta, "prompt_token_count", 0) or 0) if meta else 0
     tout = ((getattr(meta, "candidates_token_count", 0) or 0) + (getattr(meta, "thoughts_token_count", 0) or 0)) if meta else 0
@@ -384,6 +384,55 @@ async def exam_make(payload: ExamRequest, request: Request):
             msg = "نبيل عم يحضّر لغيرك هلّق. جرّب بعد دقيقة."
         else:
             msg = f"ما قدرت حضّر المسابقة هلّق ({type(exc).__name__}). جرّب كمان مرة."
+        raise HTTPException(status_code=503, detail=msg)
+    if payload.students.strip():
+        await run_in_threadpool(exam_store().set_students, ex["id"], payload.students, payload.klass)
+        ex = await run_in_threadpool(exam_store().get, ex["id"])
+    return _exam_view(ex)
+
+
+class ImportRequest(_BM):
+    grade: int = Field(ge=1, le=12)
+    subject: str = Field(min_length=1, max_length=40)
+    language: str = Field(default="ar", pattern="^(ar|en|fr)$")
+    klass: str = Field(default="", max_length=40)
+    students: str = Field(default="", max_length=20000)
+    sheet: str = Field(default="lined", pattern="^(lined|boxes)$")
+    sheet_pages: int = Field(default=0, ge=0, le=4)
+    paper_name: str = Field(min_length=1, max_length=200)
+    paper_type: str = Field(default="", max_length=120)
+    paper_b64: str = Field(min_length=10, max_length=40_000_000)
+    scheme_name: str = Field(default="", max_length=200)
+    scheme_type: str = Field(default="", max_length=120)
+    scheme_b64: str = Field(default="", max_length=40_000_000)
+
+
+@app.post("/api/exams/import")
+async def exam_import(payload: ImportRequest, request: Request):
+    """«مسابقة خارجية»: the teacher's own paper (or ours edited in Word) + its marking scheme → numbered in «مسابقاتي»,
+    with answer sheets made for it and graded like the others."""
+    import base64 as _b64
+    owner = _exam_admin(request)
+    if owner is not None:
+        _exam_quota(request, "make", int(os.getenv("NABIL_EXAMS_PER_DAY", "15")))
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
+    try:
+        paper = (payload.paper_type, _b64.b64decode(payload.paper_b64.split(",")[-1]), payload.paper_name)
+        scheme = (payload.scheme_type, _b64.b64decode(payload.scheme_b64.split(",")[-1]), payload.scheme_name) if payload.scheme_b64 else None
+    except Exception:
+        raise HTTPException(status_code=400, detail="ما قدرت إفتح الملف.")
+    subj = SUBJECTS_AR.get(payload.subject, payload.subject)
+    try:
+        ex = await exam_store().import_exam(paper, scheme, payload.grade, subj, payload.language, payload.klass, owner=owner or "",
+                                            sheet=payload.sheet, sheet_pages=payload.sheet_pages)
+    except (exams_mod.ExamError, accounts.QuotaError) as exc:
+        raise HTTPException(status_code=503, detail=str(getattr(exc, "message", exc)))
+    except Exception as exc:
+        logger.error("exam import failed: %s %s", type(exc).__name__, str(exc)[:300])
+        t = str(exc)
+        msg = ("نبيل خلّص حصّته هلّق. جرّب بعدين." if ("429" in t or "RESOURCE_EXHAUSTED" in t) else
+               f"ما قدرت إقرا المسابقة هلّق ({type(exc).__name__}). جرّب كمان مرة.")
         raise HTTPException(status_code=503, detail=msg)
     if payload.students.strip():
         await run_in_threadpool(exam_store().set_students, ex["id"], payload.students, payload.klass)

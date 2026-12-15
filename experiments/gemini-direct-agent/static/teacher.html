@@ -32,7 +32,7 @@ td input{width:62px;min-height:34px;padding:2px 4px;text-align:center}.rv{backgr
 <h1>🎓 الأستاذ نبيل — مسابقات الأستاذ</h1>
 </div>
 <div id="app">
- <div class="big"><button class="main" id="goMake">📝 اعمل لي مسابقة</button><button class="main" id="goGrade">✅ صلّح مسابقة</button></div>
+ <div class="big"><button class="main" id="goMake">📝 اعمل لي مسابقة</button><button class="main" id="goGrade">✅ صلّح مسابقة</button><button class="main" id="goExt">📥 مسابقة خارجية</button></div>
 
  <div class="box" id="make" hidden>
   <h2>📝 مسابقة جديدة</h2>
@@ -63,6 +63,24 @@ td input{width:62px;min-height:34px;padding:2px 4px;text-align:center}.rv{backgr
   <div style="margin-top:10px"><button class="main" id="doGrade">ابدأ التصحيح</button></div>
   <div class="msg" id="gm" aria-live="polite"></div>
   <div id="res"></div>
+ </div>
+
+ <div class="box" id="extBox" hidden>
+  <h2>📥 مسابقة خارجية</h2>
+  <p class="msg">ارفع مسابقتك (PDF أو Word أو صورة) مع أسس التصحيح. نبيل بيقراهن متل ما كتبتهن، بيعطيهن رقم بـ«مسابقاتي»، بيطلّعلك أوراق الإجابة، وبيصحّح متل مسابقاتو. بينفع كمان لمسابقة من نبيل عدّلتها بالوورد.</p>
+  <div class="grid">
+   <div><label for="xgrade">الصف</label><select id="xgrade"></select></div>
+   <div><label for="xsubject">المادة</label><select id="xsubject"></select></div>
+   <div><label for="xlng">لغة المسابقة</label><select id="xlng"><option value="ar">عربي</option><option value="en">English</option><option value="fr">Français</option></select></div>
+   <div><label for="xklass">الشعبة</label><input id="xklass" placeholder="مثلاً: 7B"></div>
+  </div>
+  <label for="xpaper">ملف المسابقة (الأسئلة)</label><input id="xpaper" type="file" accept="application/pdf,image/*,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+  <label for="xscheme">ملف أسس التصحيح (إذا ما رفعتو، نبيل بيكتبو وإنت بتراجعو)</label><input id="xscheme" type="file" accept="application/pdf,image/*,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+  <label for="xsheet">ورقة الإجابة</label>
+  <select id="xsheet"><option value="lined0">أسطر للكل — عدد الصفحات حسب طول المسابقة (تلقائي)</option><option value="lined">صفحتين</option><option value="lined3">3 صفحات</option><option value="lined4">4 صفحات</option><option value="boxes">ورقة لكل طالب، مربّع لكل تمرين</option></select>
+  <label for="xstuds">الطلاب (اختياري) — كل سطر: الرقم والاسم</label><textarea id="xstuds"></textarea>
+  <div style="margin-top:10px"><button class="main" id="doExt">اقرا المسابقة وجهّزها</button></div>
+  <div class="msg" id="xm" aria-live="polite"></div>
  </div>
 
  <div class="box"><h2>📚 مسابقاتي</h2><div id="list" class="msg">…</div></div>
@@ -126,8 +144,30 @@ function fillLessons() {
   $('lessons').innerHTML = ls.map(x => `<label><input type="checkbox" value="${esc(x.id)}"> ${esc(x.ar)}${x.en && x.en !== x.ar ? ' — ' + esc(x.en) : ''}${x.track ? ' (' + esc(x.track) + ')' : ''}</label>`).join('') || '<div class="msg">ما في دروس لهالمادة بالمكتبة — اكتب اسم الدرس تحت.</div>';
 }
 $('grade').onchange = fillSubjects; $('subject').onchange = fillLessons;
-$('goMake').onclick = () => { $('make').hidden = false; $('gradeBox').hidden = true; $('make').scrollIntoView({behavior: 'smooth'}); };
-$('goGrade').onclick = () => { $('gradeBox').hidden = false; $('make').hidden = true; $('gradeBox').scrollIntoView({behavior: 'smooth'}); };
+$('goMake').onclick = () => { $('make').hidden = false; $('gradeBox').hidden = true; $('extBox').hidden = true; $('make').scrollIntoView({behavior: 'smooth'}); };
+$('goGrade').onclick = () => { $('gradeBox').hidden = false; $('make').hidden = true; $('extBox').hidden = true; $('gradeBox').scrollIntoView({behavior: 'smooth'}); };
+$('goExt').onclick = () => { $('extBox').hidden = false; $('make').hidden = true; $('gradeBox').hidden = true;
+  $('xgrade').innerHTML = Array.from({length: 12}, (_, i) => `<option value="${i + 1}">الصف ${i + 1}</option>`).join(''); $('xgrade').value = $('grade').value || 9;
+  $('xsubject').innerHTML = Object.keys(SUBJ).filter(k => k !== 'mathematics').map(s => `<option value="${s}">${SUBJ[s]}</option>`).join('');
+  $('extBox').scrollIntoView({behavior: 'smooth'}); };
+const b64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',').pop()); r.onerror = no; r.readAsDataURL(f); });
+$('doExt').onclick = async () => {
+  const p = $('xpaper').files[0], s = $('xscheme').files[0], m = $('xm');
+  if (!p) { m.className = 'msg no'; m.textContent = 'اختار ملف المسابقة.'; return; }
+  if (p.size > 25e6 || (s && s.size > 25e6)) { m.className = 'msg no'; m.textContent = 'الملف كبير كتير (أكتر من 25 ميغا).'; return; }
+  m.className = 'msg'; m.textContent = 'عم إقرا المسابقة وأسس التصحيح… (دقيقة أو دقيقتين)'; $('doExt').disabled = true;
+  try {
+    const body = {grade: +$('xgrade').value, subject: $('xsubject').value, language: $('xlng').value, klass: $('xklass').value, students: $('xstuds').value,
+      sheet: $('xsheet').value === 'boxes' ? 'boxes' : 'lined', sheet_pages: ({lined0: 0, lined: 2, lined3: 3, lined4: 4})[$('xsheet').value] ?? 0,
+      paper_name: p.name, paper_type: p.type, paper_b64: await b64(p)};
+    if (s) Object.assign(body, {scheme_name: s.name, scheme_type: s.type, scheme_b64: await b64(s)});
+    const ex = await call('/api/exams/import', body);
+    const nq = ex.exam.questions.length, tot = ex.meta.total;
+    m.className = 'msg ok'; m.innerHTML = `✅ انحفظت: <b>مسابقة رقم ${ex.id}</b> — قريت ${nq} سؤال، المجموع ${tot}.` + (ex.meta.scheme_by_nabil ? ' <b>(أسس التصحيح كتبها نبيل — راجعها من «🖨 أسس التصحيح»)</b>' : '') + ' راجع «🖨 الأسئلة» إنو قراها صح، وبعدين نزّل أوراق الإجابة.' + links(ex);
+    loadList();
+  } catch (e) { m.className = 'msg no'; m.textContent = e.message; }
+  $('doExt').disabled = false;
+};
 $('doMake').onclick = async () => {
   const ids = [...$('lessons').querySelectorAll('input:checked')].map(i => i.value), m = $('mm');
   if (!ids.length && !$('custom').value.trim()) { m.textContent = 'اختار درس من القائمة أو اكتب اسم الدرس.'; m.className = 'msg no'; return; }
