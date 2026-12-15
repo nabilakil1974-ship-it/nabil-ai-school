@@ -195,6 +195,12 @@ def red_pen(page: np.ndarray, lay: Dict[str, Any], page_no: int, result: Dict[st
                 k = S.OPTS.index(r["key"]) if r["key"] in S.OPTS else None
                 if k is not None and k < len(b["x"]):
                     cv2.circle(img, (int(b["x"][k]), int(b["y"] + 10)), S.R + 7, RED, 3, cv2.LINE_AA)
+        check = [f"Ex{i}" for i, r in enumerate(result.get("written", {}).values(), 1) if r.get("review")]
+        check += [f"Q{k[1:]} (2 circles)" for k, r in result.get("mcq", {}).items() if r.get("status") == "multiple"]
+        if result.get("missing_pages"):
+            check.append("page " + ", ".join(str(p) for p in result["missing_pages"]) + " missing")
+        if check:                                            # a note for the teacher at the very top
+            _text(img, "TEACHER, PLEASE CHECK: " + "; ".join(check)[:70], 115, 82, 0.8, 2)
         if total:
             cv2.rectangle(img, (285, 110), (465, 230), RED, 4, cv2.LINE_AA)
             _text(img, fmt(total[0]), 300, 175, 1.6, 4)

@@ -258,28 +258,36 @@ async def _gemini_vision(system: str, parts):
 
 
 GRADE_MODEL = os.getenv("NABIL_GRADE_MODEL", "gemini-3.5-flash")       # reading handwriting: stronger than the chat model
-GRADE_PAID_MODEL = os.getenv("NABIL_GRADE_OPENROUTER_MODEL", "")      # e.g. google/gemini-3.5-pro: only if the teacher turns it on
+# The teacher chose (15 Dec 2026): mark the exams on the strongest model through the OpenRouter key; the free models only if it fails.
+# NABIL_GRADE_PAID=off turns this off; NABIL_GRADE_OPENROUTER_MODEL can name other models (comma-separated, tried in order).
+GRADE_PAID_MODELS = [x.strip() for x in os.getenv("NABIL_GRADE_OPENROUTER_MODEL", "google/gemini-4-carbon,google/gemini-4-neon").split(",") if x.strip()]
+GRADE_PAID_ON = os.getenv("NABIL_GRADE_PAID", "on").strip().lower() not in ("off", "0", "no", "false")
 
 
 async def _grade_vision(system: str, parts):
     """Marking the students' handwriting. Paid OpenRouter model only when NABIL_GRADE_OPENROUTER_MODEL is set (the teacher's
     choice); otherwise the stronger free Gemini model, falling back to the usual one if it is not available."""
-    if GRADE_PAID_MODEL and CLASS_OR_KEY:
-        try:
-            import base64 as _b, httpx
-            content = [{"type": "image_url", "image_url": {"url": f"data:{p[0]};base64,{_b.b64encode(p[1]).decode()}"}} if isinstance(p, tuple)
-                       else {"type": "text", "text": p} for p in parts]
-            async with httpx.AsyncClient(timeout=180) as c:
-                r = await c.post("https://openrouter.ai/api/v1/chat/completions",
-                                 headers={"Authorization": f"Bearer {CLASS_OR_KEY}", "X-Title": "NABIL AI grading"},
-                                 json={"model": GRADE_PAID_MODEL, "temperature": 0.1, "max_tokens": 16000, "response_format": {"type": "json_object"},
-                                       "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]})
-            if r.status_code == 200:
-                j = r.json(); u = j.get("usage") or {}
-                return j["choices"][0]["message"].get("content") or "", u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
-            logger.error("paid grading %s: %s", r.status_code, r.text[:200])
-        except Exception as exc:
-            logger.error("paid grading failed: %s", exc)
+    if GRADE_PAID_ON and CLASS_OR_KEY:
+        import base64 as _b, httpx
+        content = [{"type": "image_url", "image_url": {"url": f"data:{p[0]};base64,{_b.b64encode(p[1]).decode()}"}} if isinstance(p, tuple)
+                   else {"type": "text", "text": p} for p in parts]
+        for model in GRADE_PAID_MODELS:
+            try:
+                async with httpx.AsyncClient(timeout=240) as c:
+                    r = await c.post("https://openrouter.ai/api/v1/chat/completions",
+                                     headers={"Authorization": f"Bearer {CLASS_OR_KEY}", "X-Title": "NABIL AI grading"},
+                                     json={"model": model, "temperature": 0.1, "max_tokens": 20000,
+                                           "messages": [{"role": "system", "content": system + " Output ONLY the JSON object."},
+                                                        {"role": "user", "content": content}]})
+                if r.status_code == 200:
+                    j = r.json(); u = j.get("usage") or {}
+                    text = (j["choices"][0]["message"].get("content") or "").strip()
+                    if text:
+                        logger.info("graded on %s (%s in / %s out)", model, u.get("prompt_tokens"), u.get("completion_tokens"))
+                        return text, u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
+                logger.error("paid grading %s %s: %s", model, r.status_code, r.text[:200])
+            except Exception as exc:
+                logger.error("paid grading %s failed: %s", model, exc)
     try:
         client = genai.Client(api_key=gkey())
         ps = [types.Part.from_bytes(data=p[1], mime_type=p[0]) if isinstance(p, tuple) else types.Part.from_text(text=p) for p in parts]
