@@ -253,6 +253,13 @@ class Exams:
         return {"id": r["id"], "title": r["title"], "meta": json.loads(r["meta"]), "exam": json.loads(r["exam"]), "layout": json.loads(r["layout"]),
                 "students": json.loads(r["students"] or "[]"), "created_at": r["created_at"].isoformat() if r["created_at"] else ""}
 
+    def delete(self, eid: int) -> None:
+        """Remove an exam the teacher does not want (with its gradings) from «مسابقاتي»."""
+        self.get(eid)
+        with self.store.engine.begin() as c:
+            c.execute(exam_batches.delete().where(exam_batches.c.exam_id == int(eid)))
+            c.execute(exams_t.delete().where(exams_t.c.id == int(eid)))
+
     def list(self) -> List[Dict[str, Any]]:
         with self.store.engine.connect() as c:
             rows = c.execute(select(exams_t.c.id, exams_t.c.title, exams_t.c.meta, exams_t.c.students, exams_t.c.created_at).order_by(exams_t.c.id.desc())).mappings().all()

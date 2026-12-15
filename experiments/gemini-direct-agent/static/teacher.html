@@ -97,10 +97,12 @@ async function call(path, body, raw) {
 const links = ex => `<div class="links"><a href="${ex.links.paper}" target="_blank" rel="noopener">🖨 الأسئلة</a><a href="${ex.links.scheme}" target="_blank" rel="noopener">🖨 أسس التصحيح</a><a href="${ex.links.sheets}" target="_blank" rel="noopener">🖨 أوراق الإجابة${ex.students && ex.students.length ? ' (' + ex.students.length + ')' : ''}</a>${ex.links.word ? `<a href="${ex.links.word}">📄 الأسئلة Word (للتعديل)</a><a href="${ex.links.word_scheme}">📄 أسس التصحيح Word</a>` : ''}${ex.links.sheets_pdf ? `<a href="${ex.links.sheets_pdf}">📄 أوراق الإجابة PDF</a>` : ''}</div>`;
 async function loadList() {
   const r = await call('/api/exams');
-  $('list').innerHTML = r.exams.length ? r.exams.map(e => `<div class="ex"><b>مسابقة رقم ${e.id}</b> — ${esc(e.meta.subject)} — الصف ${esc(e.meta.grade)} ${esc(e.meta.klass || '')} · ${esc((e.meta.lessons || []).join('، '))}<br><small>${e.students} طالب · ${e.graded ? 'مصحّحة' : 'لسّا ما تصحّحت'}</small> <button data-id="${e.id}" class="open">فتح</button><div class="more"></div></div>`).join('') : 'ما في مسابقات بعد.';
+  $('list').innerHTML = r.exams.length ? r.exams.map(e => `<div class="ex"><b>مسابقة رقم ${e.id}</b> — ${esc(e.meta.subject)} — الصف ${esc(e.meta.grade)} ${esc(e.meta.klass || '')} · ${esc((e.meta.lessons || []).join('، '))}<br><small>${e.students} طالب · ${e.graded ? 'مصحّحة' : 'لسّا ما تصحّحت'}</small> <button data-id="${e.id}" class="open">فتح</button> <button data-id="${e.id}" class="del" style="background:#c0392b;color:#fff">🗑 احذف</button><div class="more"></div></div>`).join('') : 'ما في مسابقات بعد.';
   $('gex').innerHTML = r.exams.map(e => `<option value="${e.id}">رقم ${e.id} — ${esc(e.meta.subject)} — الصف ${esc(e.meta.grade)} ${esc(e.meta.klass || '')}</option>`).join('');
 }
 $('list').onclick = async e => {
+  const d = e.target.closest('button.del');
+  if (d) { if (!confirm('أكيد بدّك تحذف المسابقة رقم ' + d.dataset.id + '؟ ما بترجع.')) return; try { await call('/api/exams/' + d.dataset.id + '/delete', {}); loadList(); } catch (err) { alert(err.message); } return; }
   const b = e.target.closest('button.open'); if (!b) return;
   const box = b.parentElement.querySelector('.more');
   const ex = await call('/api/exams/' + b.dataset.id);

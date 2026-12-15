@@ -395,7 +395,27 @@ async def exam_make(payload: ExamRequest, request: Request):
 async def exam_list(request: Request):
     owner = _exam_admin(request)
     items = await run_in_threadpool(exam_store().list)
+    for e in items:                                           # lesson names in the exam's own language
+        meta = e.get("meta") or {}
+        if meta.get("language") in ("en", "fr") and meta.get("lesson_ids"):
+            names = list(meta.get("lessons") or [])
+            for i, lid in enumerate(meta["lesson_ids"]):
+                lib = library.lesson(lid) if lid else None
+                if lib and lib.get("en") and i < len(names):
+                    names[i] = lib["en"]
+            meta["lessons"] = names
     return {"exams": [e for e in items if owner is None or (e.get("meta") or {}).get("owner") == owner]}
+
+
+@app.post("/api/exams/{eid}/delete")
+async def exam_delete(eid: int, request: Request):
+    owner = _exam_admin(request)
+    try:
+        _own(await run_in_threadpool(exam_store().get, eid), owner)
+        await run_in_threadpool(exam_store().delete, eid)
+    except exams_mod.ExamError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return {"ok": True}
 
 
 @app.get("/api/exams/{eid}")
