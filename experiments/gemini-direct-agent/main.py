@@ -318,7 +318,7 @@ class ExamRequest(_BM):
     klass: str = Field(default="", max_length=40)
     students: str = Field(default="", max_length=20000)
     sheet: str = Field(default="lined", pattern="^(lined|boxes)$")    # one ruled sheet for all (front/back) or boxes per exercise
-    sheet_pages: int = Field(default=2, ge=2, le=4)
+    sheet_pages: int = Field(default=0, ge=0, le=4)        # 0: as many as the exam needs
 
 
 class StudentsRequest(_BM):

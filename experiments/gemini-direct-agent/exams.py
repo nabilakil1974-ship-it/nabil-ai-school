@@ -186,6 +186,12 @@ def _json(text: str) -> Dict[str, Any]:
     return jsonfix.loads(text)
 
 
+def auto_pages(exam: Dict[str, Any]) -> int:
+    """How many A4 pages of ruled lines the answers need (2, 3 or 4), from how much there is to write."""
+    units = sum(max(1, len(q.get("parts") or [])) for q in exam["questions"] if q["type"] != "mcq")
+    return 2 if units <= 6 else 3 if units <= 10 else 4
+
+
 class Exams:
     def __init__(self, store: accounts.Store, generate, vision, model: str):
         """generate(system, prompt) -> (text, tin, tout); vision(system, parts) -> (text, tin, tout), parts = [str | (mime, bytes)]."""
@@ -241,7 +247,7 @@ class Exams:
             eid = c.execute(insert(exams_t).values(title="…", meta=json.dumps(meta, ensure_ascii=False), exam="{}", layout="{}", students="[]", created_at=now)).inserted_primary_key[0]
             exam["id"] = str(eid)
             exam["title"] = f"مسابقة رقم {eid} — الصف {grade} — {subject}" + (f" — {exam['title']}" if exam["title"] else "")
-            lay = S.layout(exam, sheet, sheet_pages)
+            lay = S.layout(exam, sheet, sheet_pages or auto_pages(exam))
             c.execute(update(exams_t).where(exams_t.c.id == eid).values(title=exam["title"][:200], exam=json.dumps(exam, ensure_ascii=False), layout=json.dumps(lay)))
         return self.get(eid)
 

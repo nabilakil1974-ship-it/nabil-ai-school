@@ -46,7 +46,7 @@ td input{width:62px;min-height:34px;padding:2px 4px;text-align:center}.rv{backgr
   </div>
   <label>الدروس (اختار واحد أو أكتر)</label><div class="lessons" id="lessons"></div>
   <label for="sheet">ورقة الإجابة</label>
-  <select id="sheet"><option value="lined">ورقة أسطر وحدة للكل — A4 وجه وقفا (متل الرسمية)</option><option value="lined4">ورقتين أسطر — 4 صفحات</option><option value="boxes">ورقة لكل طالب، مربّع لكل تمرين</option></select>
+  <select id="sheet"><option value="lined0">أسطر للكل — عدد الصفحات حسب طول المسابقة (تلقائي)</option><option value="lined">ورقة أسطر للكل — صفحتين (وجه وقفا)</option><option value="lined3">أسطر للكل — 3 صفحات</option><option value="lined4">ورقتين أسطر للكل — 4 صفحات</option><option value="boxes">ورقة لكل طالب، مربّع لكل تمرين</option></select>
   <label for="custom">درس مش بالقائمة؟ اكتب اسمو أو موضوعو (سطر لكل درس)</label>
   <textarea id="custom" style="min-height:64px" placeholder="مثلاً: قانون نيوتن الثاني&#10;الطاقة الحركية"></textarea>
   <label for="studs">الطلاب — كل سطر: الرقم والاسم (مثلاً: 15 محمد عمر). فيك تتركها فاضية وتزيدها بعدين.</label>
@@ -133,7 +133,7 @@ $('doMake').onclick = async () => {
   if (!ids.length && !$('custom').value.trim()) { m.textContent = 'اختار درس من القائمة أو اكتب اسم الدرس.'; m.className = 'msg no'; return; }
   m.className = 'msg'; m.textContent = 'عم حضّر المسابقة وأسس التصحيح… (دقيقة تقريباً)'; $('doMake').disabled = true;
   try {
-    const ex = await call('/api/exams', {grade: +$('grade').value, subject: $('subject').value, lesson_ids: ids, custom_lessons: $('custom').value, sheet: $('sheet').value === 'boxes' ? 'boxes' : 'lined', sheet_pages: $('sheet').value === 'lined4' ? 4 : 2, duration: +$('dur').value || 60, difficulty: $('diff').value, language: $('lng').value, klass: $('klass').value, students: $('studs').value});
+    const ex = await call('/api/exams', {grade: +$('grade').value, subject: $('subject').value, lesson_ids: ids, custom_lessons: $('custom').value, sheet: $('sheet').value === 'boxes' ? 'boxes' : 'lined', sheet_pages: ({lined0: 0, lined: 2, lined3: 3, lined4: 4})[$('sheet').value] ?? 2, duration: +$('dur').value || 60, difficulty: $('diff').value, language: $('lng').value, klass: $('klass').value, students: $('studs').value});
     m.className = 'msg ok'; m.innerHTML = `✅ جاهزة: <b>مسابقة رقم ${ex.id}</b> — ${ex.exam.questions.length} سؤال، المجموع 20.` + links(ex);
     loadList();
   } catch (e) { m.className = 'msg no'; m.textContent = e.message; }
