@@ -74,7 +74,7 @@ td input{width:62px;min-height:34px;padding:2px 4px;text-align:center}.rv{backgr
    <div><label for="xlng">لغة المسابقة</label><select id="xlng"><option value="ar">عربي</option><option value="en">English</option><option value="fr">Français</option></select></div>
    <div><label for="xklass">الشعبة</label><input id="xklass" placeholder="مثلاً: 7B"></div>
   </div>
-  <label for="xpaper">ملف المسابقة (الأسئلة)</label><input id="xpaper" type="file" accept="application/pdf,image/*,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+  <label for="xpaper">ملف المسابقة (الأسئلة) — من التلفون فيك تختار كذا صورة، صفحة بصفحة بالترتيب</label><input id="xpaper" type="file" multiple accept="application/pdf,image/*,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
   <label for="xscheme">ملف أسس التصحيح (إذا ما رفعتو، نبيل بيكتبو وإنت بتراجعو)</label><input id="xscheme" type="file" accept="application/pdf,image/*,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
   <label for="xsheet">ورقة الإجابة</label>
   <select id="xsheet"><option value="lined0">أسطر للكل — عدد الصفحات حسب طول المسابقة (تلقائي)</option><option value="lined">صفحتين</option><option value="lined3">3 صفحات</option><option value="lined4">4 صفحات</option><option value="boxes">ورقة لكل طالب، مربّع لكل تمرين</option></select>
@@ -152,7 +152,8 @@ $('goExt').onclick = () => { $('extBox').hidden = false; $('make').hidden = true
   $('extBox').scrollIntoView({behavior: 'smooth'}); };
 const b64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',').pop()); r.onerror = no; r.readAsDataURL(f); });
 $('doExt').onclick = async () => {
-  const p = $('xpaper').files[0], s = $('xscheme').files[0], m = $('xm');
+  const all = [...$('xpaper').files], p = all[0], s = $('xscheme').files[0], m = $('xm');
+  if (all.length > 12) { m.className = 'msg no'; m.textContent = 'أكتر شي 12 صورة.'; return; }
   if (!p) { m.className = 'msg no'; m.textContent = 'اختار ملف المسابقة.'; return; }
   if (p.size > 25e6 || (s && s.size > 25e6)) { m.className = 'msg no'; m.textContent = 'الملف كبير كتير (أكتر من 25 ميغا).'; return; }
   m.className = 'msg'; m.textContent = 'عم إقرا المسابقة وأسس التصحيح… (دقيقة أو دقيقتين)'; $('doExt').disabled = true;
@@ -160,6 +161,7 @@ $('doExt').onclick = async () => {
     const body = {grade: +$('xgrade').value, subject: $('xsubject').value, language: $('xlng').value, klass: $('xklass').value, students: $('xstuds').value,
       sheet: $('xsheet').value === 'boxes' ? 'boxes' : 'lined', sheet_pages: ({lined0: 0, lined: 2, lined3: 3, lined4: 4})[$('xsheet').value] ?? 0,
       paper_name: p.name, paper_type: p.type, paper_b64: await b64(p)};
+    if (all.length > 1) body.more_pages = await Promise.all(all.slice(1).map(async f => ({name: f.name, type: f.type, b64: await b64(f)})));
     if (s) Object.assign(body, {scheme_name: s.name, scheme_type: s.type, scheme_b64: await b64(s)});
     const ex = await call('/api/exams/import', body);
     const nq = ex.exam.questions.length, tot = ex.meta.total;

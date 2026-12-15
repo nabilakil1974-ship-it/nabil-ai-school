@@ -50,3 +50,14 @@ def test_import_unreadable():
         assert False
     except exams.ExamError as e:
         assert "ما قدرت إقرا" in str(e)
+
+
+def test_import_several_phone_photos_no_scheme():
+    got = {}
+    async def vision(system, parts):
+        got["imgs"] = [p for p in parts if isinstance(p, tuple)]
+        got["head"] = parts[0]
+        return json.dumps({**IMPORTED, "scheme_written_by_nabil": True}), 1, 1
+    E = exams.Exams(_store(), None, vision, "m")
+    ex = asyncio.run(E.import_exam([("image/jpeg", b"1", "a.jpg"), ("image/jpeg", b"2", "b.jpg"), ("image/jpeg", b"3", "c.jpg")], None, 9, "الفيزياء"))
+    assert len(got["imgs"]) == 3 and "3 pages" in got["head"] and ex["meta"]["scheme_by_nabil"]

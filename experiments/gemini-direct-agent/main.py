@@ -405,6 +405,7 @@ class ImportRequest(_BM):
     scheme_name: str = Field(default="", max_length=200)
     scheme_type: str = Field(default="", max_length=120)
     scheme_b64: str = Field(default="", max_length=40_000_000)
+    more_pages: list = Field(default_factory=list, max_length=11)     # [{"name", "type", "b64"}]: the other photos of the paper
 
 
 @app.post("/api/exams/import")
@@ -419,6 +420,9 @@ async def exam_import(payload: ImportRequest, request: Request):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     try:
         paper = (payload.paper_type, _b64.b64decode(payload.paper_b64.split(",")[-1]), payload.paper_name)
+        if payload.more_pages:
+            paper = [paper] + [(str(x.get("type") or ""), _b64.b64decode(str(x.get("b64") or "").split(",")[-1]), str(x.get("name") or "page"))
+                               for x in payload.more_pages if isinstance(x, dict)]
         scheme = (payload.scheme_type, _b64.b64decode(payload.scheme_b64.split(",")[-1]), payload.scheme_name) if payload.scheme_b64 else None
     except Exception:
         raise HTTPException(status_code=400, detail="ما قدرت إفتح الملف.")

@@ -299,7 +299,10 @@ class Exams:
         """Read the teacher's exam paper (PDF, Word or photo) and its marking scheme, and turn them into an exam Nabil can
         print answer sheets for and grade, exactly as written by the teacher."""
         self._guard()
-        parts: List[Any] = ["THE EXAM PAPER:"] + _doc_parts(*paper)
+        papers = paper if isinstance(paper, list) else [paper]              # several photos of the pages, from a phone
+        parts: List[Any] = ["THE EXAM PAPER" + (f" ({len(papers)} pages, in order)" if len(papers) > 1 else "") + ":"]
+        for p in papers[:12]:
+            parts += _doc_parts(*p)
         if scheme:
             parts += ["THE MARKING SCHEME (أسس التصحيح) written by the teacher:"] + _doc_parts(*scheme)
         else:
