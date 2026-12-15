@@ -130,7 +130,7 @@ def test_grading_priced_per_three_sheets_charged_for_read_sheets(w, monkeypatch)
     r = c.post("/api/exams/3/grade", content=b"%PDF", headers={**TEACHER, **H(s, ok=True)})
     assert r.status_code == 200
     import time
-    for _ in range(50):                                                                   # grading runs in the background
+    for _ in range(200):                                                                  # grading runs in the background
         b = bal(c, s)
         if b["held_usd"] == 0:
             break

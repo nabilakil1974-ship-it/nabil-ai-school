@@ -854,7 +854,7 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
             try:
                 msgs = [{"role": "user" if t.role == "user" else "assistant", "content": t.text} for t in payload.history[-8:]]
                 msgs.append({"role": "user", "content": message})
-                text = await openrouter_answer(SYSTEM_INSTRUCTIONS, msgs, key=code_key)
+                text = await openrouter_answer(SYSTEM_INSTRUCTIONS, msgs, **({"key": code_key} if code_key else {}))
                 if text:
                     yield ndjson({"type": "delta", "text": text})
                     yield ndjson({"type": "done"})
