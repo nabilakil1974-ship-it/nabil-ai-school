@@ -44,13 +44,13 @@ def class_device(request) -> bool:
     return bool(ct) and hmac.compare_digest(ct, _CLASS["token"] or "-")
 
 
-async def openrouter_answer(system: str, msgs: list) -> str:
+async def openrouter_answer(system: str, msgs: list, key: str = "") -> str:
     """The class answer on the OpenRouter key (the same Gemini model, paid from the key's limited credit)."""
     import httpx
     model = os.getenv("NABIL_CLASS_CHAT_MODEL", "google/" + MODEL)
     async with httpx.AsyncClient(timeout=60) as c:
         r = await c.post("https://openrouter.ai/api/v1/chat/completions",
-                         headers={"Authorization": f"Bearer {CLASS_OR_KEY}", "HTTP-Referer": "https://nabil-one-assistant-trial.onrender.com", "X-Title": "NABIL AI"},
+                         headers={"Authorization": f"Bearer {key or CLASS_OR_KEY}", "HTTP-Referer": "https://nabil-one-assistant-trial.onrender.com", "X-Title": "NABIL AI"},
                          json={"model": model, "messages": [{"role": "system", "content": system}] + msgs, "temperature": 0.45, "max_tokens": 1400})
     if r.status_code != 200:
         raise RuntimeError(f"openrouter chat {r.status_code}: {r.text[:200]}")
@@ -126,8 +126,9 @@ class _WalletMW(_BHM):
                 ok = True
             finally:
                 out = in_chars if service == "voice" else len(b"".join(chunks).decode("utf-8", "ignore"))
-                await wallet.settle(h, ok, in_chars=0 if service == "voice" else in_chars, out_chars=out,
-                                    provider="gemini-free" if service != "voice" else "voice", model=MODEL)
+                on_key = bool(getattr(request.state, "code_key_used", False))
+                await wallet.settle(h, ok, in_chars=0 if service == "voice" else in_chars, out_chars=out, on_key=on_key,
+                                    provider="openrouter-code-key" if on_key else ("gemini-free" if service != "voice" else "voice"), model=MODEL)
         from starlette.responses import StreamingResponse as _SR
         return _SR(counted(), status_code=resp.status_code, headers=dict(resp.headers), media_type=resp.media_type)
 
@@ -232,7 +233,10 @@ SAMPLE_AR = ("يا أبطال، اليوم رح نتعرّف على المجمو
 async def tts_route(t: str, v: str = "rami", request: Request = None):
     await _student_or_admin(request)
     if v == "gemini":
-        return await _gemini_voice(t, paid=class_device(request))
+        ck = _code_key(request)                            # a paying code: Nabil's good voice on the code's own OpenRouter key
+        if ck:
+            request.state.code_key_used = True
+        return await _gemini_voice(t, paid=class_device(request) or bool(ck), or_key=ck)
     try:
         audio = await tts.synth(t, v)
     except Exception as exc:
@@ -245,7 +249,7 @@ _GEM_CACHE: dict = {}
 _GEM_OFF = {"day": ""}
 
 
-async def _gemini_voice(t: str, paid: bool = False):
+async def _gemini_voice(t: str, paid: bool = False, or_key: str = ""):
     """A whole answer of the live Nabil read by Gemini's voice — free daily share only. When Google's free limit is used up
     (or the key is a paid one without the admin's switch) it answers 503 and the page reads it with Rami."""
     today = accounts.now().date().isoformat()
@@ -262,9 +266,10 @@ async def _gemini_voice(t: str, paid: bool = False):
     key = lesson_audio.text_hash(text)
     if key not in _GEM_CACHE:
         try:
-            if paid and CLASS_OR_KEY:
-                _CLASS["used"] += 1
-                pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(CLASS_OR_KEY, text), timeout=35)
+            if paid and (or_key or CLASS_OR_KEY):
+                if not or_key:
+                    _CLASS["used"] += 1
+                pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(or_key or CLASS_OR_KEY, text), timeout=35)
             else:
                 pcm = await asyncio.wait_for(lesson_audio.gemini_pcm(CLASS_KEY if (paid and CLASS_KEY) else API_KEY, text), timeout=25)
         except Exception as exc:
@@ -837,7 +842,10 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
 
     usage = {"in": 0, "out": 0, "tools": 0, "measured": True, "text": 0}
 
-    in_class = class_device(request) and bool(CLASS_OR_KEY)
+    code_key = _code_key(request)                         # a paying code: the whole answer on the code's own OpenRouter key
+    in_class = (class_device(request) and bool(CLASS_OR_KEY)) or bool(code_key)
+    if code_key:
+        request.state.code_key_used = True
 
     async def generate() -> AsyncIterator[str]:
         received = False
@@ -846,7 +854,7 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
             try:
                 msgs = [{"role": "user" if t.role == "user" else "assistant", "content": t.text} for t in payload.history[-8:]]
                 msgs.append({"role": "user", "content": message})
-                text = await openrouter_answer(SYSTEM_INSTRUCTIONS, msgs)
+                text = await openrouter_answer(SYSTEM_INSTRUCTIONS, msgs, key=code_key)
                 if text:
                     yield ndjson({"type": "delta", "text": text})
                     yield ndjson({"type": "done"})
@@ -1015,6 +1023,19 @@ def image_quota() -> "images.ImageQuota":
     if _images is None or _images.store is not auth_routes.store():
         _images = images.ImageQuota(auth_routes.store())
     return _images
+
+
+def _code_key(request) -> str:
+    """The OpenRouter key of the activation code behind this request (wallet on, code active), else ""."""
+    if request is None or not wallet.enabled():
+        return ""
+    try:
+        r = openrouter_student_keys.row_by_session(request.headers.get("x-nabil-code-session", ""))
+        if r is None or r.status != "active" or not r.key_encrypted:
+            return ""
+        return openrouter_student_keys._cipher().decrypt(r.key_encrypted.encode()).decode()
+    except Exception:
+        return ""
 
 
 def _coded(request) -> bool:

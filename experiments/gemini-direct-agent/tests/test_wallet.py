@@ -249,3 +249,28 @@ def test_numbering_continues_after_old_names(w):
     with K._engine().begin() as cx:                                             # as on the live service: old-style names
         cx.execute(update(K._codes).values(key_name="nabil-premium-00002"))
     assert new(c, "PRO", 1).json()["key_name"] == "nabil-3"
+
+
+def test_paying_code_speaks_on_its_own_key_and_wallet_adds_only_the_margin(w, monkeypatch):
+    """A code holder gets Nabil's good voice on the code's OWN OpenRouter key, no class PIN; OpenRouter counts the market
+    cost on that key, the wallet adds only the markup on top (no double charge)."""
+    import lesson_audio
+    c, fake, _ = w
+    _, s = phone(c, "PREMIUM", 5.0)
+    used = []
+
+    async def fake_pcm(key, text):
+        used.append(key)
+        return b"PCM"
+    monkeypatch.setattr(main, "API_KEY", "free-key")
+    monkeypatch.setattr(lesson_audio, "openrouter_pcm", fake_pcm)
+    monkeypatch.setattr(lesson_audio, "mp3_of", lambda pcm: b"MP3")
+    main._GEM_CACHE.clear()
+    r = c.get("/api/tts", params={"t": "أهلا يا شباب " * 40, "v": "gemini"}, headers={**TEACHER, **H(s)})
+    assert r.status_code == 200 and r.content == b"MP3"
+    assert used == [list(fake.keys.values())[0]["key"]]                                   # the code's own key, no PIN
+    import wallet as W
+    with W._engine().connect() as cx:
+        op = cx.execute(W.select(W.ops).where(W.ops.c.status == "charged")).first()
+    assert op.provider == "openrouter-code-key" and op.key_cost_usd > 0
+    assert op.platform_usd == pytest.approx(op.price_usd - op.key_cost_usd) and op.price_usd == pytest.approx(2 * op.key_cost_usd, rel=1e-3)

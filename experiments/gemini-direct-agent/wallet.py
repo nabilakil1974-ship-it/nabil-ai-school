@@ -260,7 +260,8 @@ async def hold(row, service: str, units: float, op_id: str, approved: bool) -> H
 
 
 async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: float = 0, out_chars: float = 0,
-                 real_cost: Optional[float] = None, key_cost: float = 0.0, provider: str = "", model: str = "") -> Dict[str, Any]:
+                 real_cost: Optional[float] = None, key_cost: float = 0.0, provider: str = "", model: str = "",
+                 on_key: bool = False) -> Dict[str, Any]:
     """Success → charged once (never more than was reserved); failure → released, nothing taken."""
     if h is None or h.already:
         return {"charged": 0.0, "already": bool(h and h.already)}
@@ -280,7 +281,8 @@ async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: 
                 real = float(p.get("real") or 0) * math.ceil(max(n, 1) / max(int(p.get("per") or 1), 1)) if real_cost is None else real_cost
             else:
                 market = metered_price(p["rate"], cfg["rates"], in_chars, out_chars, n)
-                if key_cost:
+                if on_key and not key_cost:
+                    key_cost = market                           # ran on the code's own OpenRouter key: that part is already in its usage
                     market = max(market, key_cost)              # what the paid key really cost is the market price
                 price = market * float(p.get("markup") or 1)
                 real = market if real_cost is None else real_cost
