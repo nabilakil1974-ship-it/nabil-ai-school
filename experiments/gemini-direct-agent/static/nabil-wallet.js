@@ -80,18 +80,22 @@
   }
   // The student's balance, always as a %: a small badge that goes down as he uses the platform; tap it for the price list.
   var badge = null, timer = null;
+  var inFrame = (function () { try { return window.top !== window; } catch (e) { return true; } })();
   function showBadge(p) {
-    if (!document.body) return;
+    if (!document.body || inFrame) return;            // inside the live-Nabil panel: the page around it shows the balance
     if (!badge) {
       badge = document.createElement('button'); badge.type = 'button'; badge.id = 'nabil-balance';
       badge.setAttribute('style', 'position:fixed;top:10px;left:10px;z-index:2147483645;border:0;border-radius:999px;padding:6px 12px;font:600 14px system-ui;background:#1a7f37;color:#fff;box-shadow:0 2px 8px #0004;cursor:pointer;direction:rtl');
       badge.onclick = priceList; document.body.appendChild(badge);
     }
+    var fs = document.fullscreenElement || document.webkitFullscreenElement;   // a board in full screen: the badge goes in with it
+    var home = fs && fs !== document.documentElement ? fs : document.body;
+    if (badge.parentNode !== home) home.appendChild(badge);
     badge.textContent = '🔋 رصيدك ' + p + '% · الأسعار';
     badge.style.background = p <= 10 ? '#cf222e' : p <= 30 ? '#bf8700' : '#1a7f37';
-    var last = +(ls('nabilLastPct') || 101), st = [80, 50, 30, 10];
+    var last = +(ls('nabilLastAlert') || 101), st = [80, 50, 30, 10];
     for (var i = 0; i < st.length; i++) if (last > st[i] && p <= st[i]) { note('باقي برصيدك ' + p + '%'); break; }
-    ls('nabilLastPct', String(p));
+    ls('nabilLastPct', String(p)); ls('nabilLastAlert', String(p));
   }
   function refresh() {
     var s = ls(KEY); if (!s) return;
@@ -109,7 +113,13 @@
       g.querySelector('[data-x]').onclick = function () { g.remove(); };
     }).catch(function () {});
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh); else refresh();
+  function start() {
+    if (ls(KEY) && ls('nabilLastPct')) showBadge(+ls('nabilLastPct'));     // at once, from the last known %; then fresh
+    refresh();
+    setInterval(function () { if (!document.hidden) refresh(); }, 30000);   // Nabil talking in a panel spends too
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (ev) { document.addEventListener(ev, function () { if (badge) showBadge(+(ls('nabilLastPct') || 100)); }); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   function detailOf(resp) {
     return resp.clone().json().then(function (j) { var d = j && (j.detail || j.wallet_detail); return d && typeof d === 'object' ? d : null; }).catch(function () { return null; });
   }

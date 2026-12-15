@@ -793,7 +793,7 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     request_id = payload.request_id or uuid.uuid4().hex
     quota = None
-    if REQUIRE_LOGIN and not class_device(request):      # the teacher in his class is never stopped by the guest quota
+    if REQUIRE_LOGIN and not class_device(request) and not _coded(request):   # class teacher / a paying code: no guest limit
         student = await run_in_threadpool(auth_routes.current_student_or_guest, request)
         if not student:
             raise HTTPException(status_code=401, detail={"kind": "login", "message": "سجّل دخولك أولاً."})
@@ -1017,12 +1017,22 @@ def image_quota() -> "images.ImageQuota":
     return _images
 
 
+def _coded(request) -> bool:
+    """A student/teacher with an activation code while the wallet is on: they pay per use, so no account and no guest limit."""
+    if request is None or not wallet.enabled():
+        return False
+    try:
+        return openrouter_student_keys.row_by_session(request.headers.get("x-nabil-code-session", "")) is not None
+    except Exception:
+        return False
+
+
 async def _student_or_admin(request: Request):
     """The teachers' pages (exams, lesson voices) may listen too, with no student account: admin header or a teacher's device key."""
     if request is not None and request.headers.get("x-nabil-admin"):
         auth_routes.require_admin(request)
         return {"student_id": "admin", "daily_quota": None, "must_change_password": False, "username": "admin"}
-    if class_device(request):                              # the teacher's device during his class: never stopped by the guest limit
+    if class_device(request) or _coded(request):            # the teacher's class device, or a paying code
         return {"student_id": "teacher", "daily_quota": None, "must_change_password": False, "username": "teacher"}
     if request is not None and re.fullmatch(r"[a-f0-9]{32}", request.headers.get("x-nabil-teacher", "")):
         return {"student_id": "teacher", "daily_quota": None, "must_change_password": False, "username": "teacher"}
