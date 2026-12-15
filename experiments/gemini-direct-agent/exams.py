@@ -120,6 +120,27 @@ def _figure(spec: Any, strict: bool = False) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _rescale(out: List[Dict[str, Any]], total: float) -> None:
+    """Scale every question (and each line of its marking scheme) so the paper adds up to exactly `total`, in quarter marks."""
+    got = sum(q["marks"] for q in out)
+    f = total / got
+    for q in out:
+        q["marks"] = max(0.25, q4(q["marks"] * f))
+    diff = q4(total - sum(q["marks"] for q in out))
+    big = max(out, key=lambda q: q["marks"])
+    big["marks"] = q4(big["marks"] + diff)
+    for q in out:
+        sc = q.get("scheme")
+        if not sc:
+            continue
+        g = sum(p["marks"] for p in sc)
+        for p in sc:
+            p["marks"] = max(0.25, q4(p["marks"] * q["marks"] / g))
+        d = q4(q["marks"] - sum(p["marks"] for p in sc))
+        top = max(sc, key=lambda p: p["marks"])
+        top["marks"] = q4(top["marks"] + d)
+
+
 def validate(raw: Dict[str, Any], total: float, strict: bool = False) -> Dict[str, Any]:
     qs = raw.get("questions") if isinstance(raw, dict) else None
     if not isinstance(qs, list) or not qs:
@@ -153,7 +174,9 @@ def validate(raw: Dict[str, Any], total: float, strict: bool = False) -> Dict[st
     out.sort(key=lambda q: q["type"] != "mcq")                          # multiple choice first, like the official exams
     got = sum(q["marks"] for q in out)
     if abs(got - total) > 1e-6:
-        raise ExamError(f"marks add up to {got}, not {total}")
+        if not (total * 0.5 <= got <= total * 1.5):
+            raise ExamError(f"marks add up to {got}, not {total}")
+        _rescale(out, total)                                            # the model often miscounts by a few marks: share them out evenly
     if len(out) > 40 or nm > 24:
         raise ExamError("too many questions")
     return {"title": str(raw.get("title") or "").strip()[:160], "instructions": [str(x)[:300] for x in (raw.get("instructions") or [])][:6], "questions": out}
