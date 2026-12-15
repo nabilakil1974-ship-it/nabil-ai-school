@@ -614,7 +614,7 @@ def _score_points(q: Dict[str, Any], a: Optional[Dict[str, Any]], keys: List[str
             by_i[int(p.get("i"))] = p
         except (TypeError, ValueError):
             continue
-    total, unclear, at = 0.0, False, []
+    total, unclear, at, missing = 0.0, False, [], []
     for i, sp in enumerate(q["scheme"]):
         p = by_i.get(i) or {"verdict": "missing"}
         v = str(p.get("verdict") or "missing")
@@ -633,9 +633,16 @@ def _score_points(q: Dict[str, Any], a: Optional[Dict[str, Any]], keys: List[str
             y = float(p.get("y"))
         except (TypeError, ValueError):
             img, y = 0, -1
+        note = "" if v == "ok" else re.sub(r"[^ -~]", "", str(p.get("note") or "")).strip()[:34]
         if 1 <= img <= len(keys) and 0 <= y <= 1 and v != "missing":
-            at.append({"box": keys[img - 1], "y": y, "verdict": v, "got": got, "of": full,
-                       "note": re.sub(r"[^ -~]", "", str(p.get("note") or ""))[:40]})
+            at.append({"box": keys[img - 1], "y": y, "verdict": v, "got": got, "of": full, "note": note})
+        elif v == "missing":                                  # not written at all: shown under the exercise's last marked line
+            short = re.sub(r"[^ -~]", "", str(sp.get("point") or "")).strip()[:28]
+            missing.append({"verdict": "missing", "got": 0.0, "of": full, "note": "missing: " + (short or "a step")})
+    if missing and at:
+        last = max(at, key=lambda a: (keys.index(a["box"]), a["y"]))
+        for k, m_ in enumerate(missing):
+            at.append({**m_, "box": last["box"], "y": min(0.995, last["y"] + 0.035 * (k + 1))})
     wrong = [str(by_i.get(i, {}).get("note") or "") for i in range(len(q["scheme"])) if str(by_i.get(i, {}).get("verdict")) in ("wrong", "missing")]
     return {"mark": q4(total), "review": unclear, "out_of": q["marks"], "at": at,
             "note": ("فيه خطوة مش واضحة — للأستاذ. " if unclear else "") + "; ".join(x for x in wrong if x)[:160]}
