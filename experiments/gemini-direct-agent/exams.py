@@ -192,9 +192,10 @@ READ_LIKE_A_TEACHER = (
     "using the question, the student's previous lines and the maths they are doing to work out unclear characters (1/7, 4/9, 5/S, "
     "a/9, x/×, 2/z, minus signs, exponents, decimal points). Crossed-out work is ignored. Accept a reading only if the ink supports "
     "it; if two readings are possible and they would get different marks, that step is \"unclear\" (the teacher decides). A faint or "
-    "missing small mark (a minus sign, a decimal point, an exponent) is NOT a mistake when the student's own next lines show they had "
-    "it (e.g. x²−9 written faintly but the next line correctly subtracts it): count the step as written right. If nothing settles "
-    "it, \"unclear\" — never \"wrong\" for something that may only be bad writing. A different "
+    "missing small mark (a minus sign, a decimal point, an exponent) is NOT a mistake when the student's own NEXT line clearly uses "
+    "it (e.g. x²−9 written faintly, then the next line correctly subtracts 9): count it as written. If nothing settles it, "
+    "\"unclear\" — never \"wrong\" for what may only be bad writing. But a RESULT is read as written: a letter, factor or term "
+    "missing from an answer (2a/3 instead of 2a/3b), a wrong number or a wrong sign that the next lines also carry, is a mistake. A different "
     "but correct method earns the marks of the steps it covers; a right final number with no or wrong working does not earn the "
     "working's marks. ")
 
@@ -564,9 +565,11 @@ class Exams:
                          "".join(f"{p['label']}) {p['text']}\n" for p in q.get("parts") or []) +
                          f"MODEL ANSWER: {q.get('answer', '')}\nMARKING SCHEME (أسس التصحيح), point i = 0, 1, 2…: "
                          + json.dumps([{"i": i, **p} for i, p in enumerate(q["scheme"])], ensure_ascii=False))
-        parts.append(f"\nTHE STUDENT'S HANDWRITTEN ANSWER SHEET: {len(keys)} image(s), image 1, image 2… in order:")
+        parts.append(f"\nTHE STUDENT'S HANDWRITTEN ANSWER SHEET: {len(keys)} image(s), image 1, image 2… in order. Each writing line "
+                     "is numbered in the left margin (1, 2, 3… from the top of each image):")
         for k in keys:
-            parts.append(("image/jpeg", O.jpg(boxes[k]["crop"], 85)))
+            parts.append(("image/jpeg", O.jpg(O.numbered(boxes[k]["crop"]), 85)))
+        heights = {k: boxes[k]["crop"].shape[0] for k in keys}
         system = (READ_LIKE_A_TEACHER +
                   "You mark a Lebanese school exam like a strict, fair teacher with a red pen, point by point of each marking scheme. "
                   "The student wrote all exercises on ruled pages, with headings like «Exercise 2» / «تمرين 2». For EVERY scheme point of "
@@ -574,17 +577,20 @@ class Exams:
                   "answer. A step whose result differs from the model answer is WRONG (0 for that point), even if the method looks close; "
                   "a justification point needs the property actually written; a correct result reached by a wrong step is not ok. Never "
                   "give a point for something not written. If you cannot read a step with confidence, verdict \"unclear\" (never guess). "
-                  "Give where the step is written: the image number and y = its vertical position in that image (0 top … 1 bottom). "
+                  "Give where the step is written: the image number and the LINE number printed in its left margin. "
                   "Output ONLY JSON: {\"answers\": [{\"id\": str, \"found\": bool, \"points\": [{\"i\": int, \"verdict\": "
                   "\"ok\"|\"partial\"|\"wrong\"|\"missing\"|\"unclear\", \"earned\": number (quarters, 0..that point's marks), "
-                  "\"wrote\": str, \"img\": int, \"y\": number, \"note\": \"very short, in English, ASCII only, e.g. should be 2a/3b\"}]}]}")
-        try:
-            text, tin, tout = await self.grader(system, parts)
-            self._charge(tin, tout)
-            got = {a.get("id"): a for a in (_json(text).get("answers") or []) if isinstance(a, dict)}
-        except Exception:
-            got = {}
-        return {q["id"]: _score_points(q, got.get(q["id"]), keys) for q in qs}
+                  "\"wrote\": str, \"img\": int, \"line\": int, \"note\": \"very short, in English, ASCII only, e.g. should be 2a/3b\"}]}]}")
+        async def one():
+            try:
+                text, tin, tout = await self.grader(system, parts)
+                self._charge(tin, tout)
+                return {a.get("id"): a for a in (_json(text).get("answers") or []) if isinstance(a, dict)}
+            except Exception:
+                return {}
+        import asyncio as _aio
+        first, second = await _aio.gather(one(), one())     # marked twice, independently: where they differ, the teacher decides
+        return {q["id"]: _score_points(q, _agree(q, first.get(q["id"]), second.get(q["id"])), keys, heights) for q in qs}
 
     def set_mark(self, bid: int, key: str, qid: str, mark: float) -> Dict[str, Any]:
         """The teacher changes a mark (quarters); the total is recomputed. (The red-pen PDF shows the AI's marks.)"""
@@ -606,7 +612,54 @@ class Exams:
         return self.batch(bid)
 
 
-def _score_points(q: Dict[str, Any], a: Optional[Dict[str, Any]], keys: List[str]) -> Dict[str, Any]:
+def _point_score(p: Optional[Dict[str, Any]], full: float) -> float:
+    v = str((p or {}).get("verdict") or "missing")
+    if v == "ok":
+        return full
+    if v == "partial":
+        try:
+            return max(0.0, min(full, q4((p or {}).get("earned") or 0)))
+        except (TypeError, ValueError):
+            return 0.0
+    return -1.0 if v == "unclear" else 0.0
+
+
+def _agree(q: Dict[str, Any], a: Optional[Dict[str, Any]], b: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Two independent markings of the same exercise: a point keeps its mark only if both gave the same; otherwise it goes
+    to the teacher («? teacher»), with both readings in the note."""
+    if not a or not b:
+        return a or b
+    if (a.get("found") is False) != (b.get("found") is False):
+        return {**a, "found": True, "points": [{**p, "verdict": "unclear", "note": "check this exercise"} for p in (a.get("points") or b.get("points") or [])]}
+    def by_i(x):
+        out = {}
+        for p in x.get("points") or []:
+            try:
+                out[int(p.get("i"))] = p
+            except (TypeError, ValueError):
+                pass
+        return out
+    pa, pb = by_i(a), by_i(b)
+    pts = []
+    for i, sp in enumerate(q["scheme"]):
+        x, y = pa.get(i), pb.get(i)
+        sx, sy = _point_score(x, float(sp["marks"])), _point_score(y, float(sp["marks"]))
+        base = dict(x or y or {"i": i})
+        if not (x or {}).get("line") and (y or {}).get("line"):
+            base.update(img=y.get("img"), line=y.get("line"))
+        if sx == sy:
+            pts.append(base)
+        else:
+            show = lambda s: "?" if s < 0 else fmt_q(s)
+            pts.append({**base, "i": i, "verdict": "unclear", "note": f"check: {show(sx)} or {show(sy)}"})
+    return {**a, "found": True, "points": pts}
+
+
+def fmt_q(m: float) -> str:
+    return "%g" % q4(m)
+
+
+def _score_points(q: Dict[str, Any], a: Optional[Dict[str, Any]], keys: List[str], heights: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
     """The exercise's mark = the sum of its scheme points as judged one by one (computed here, not trusted from the model),
     with where each point sits on the sheet for the red pen. An unclear point goes to the teacher, never guessed."""
     if not a:
@@ -635,12 +688,17 @@ def _score_points(q: Dict[str, Any], a: Optional[Dict[str, Any]], keys: List[str
         total += got
         try:
             img = int(p.get("img") or 0)
-            y = float(p.get("y"))
-        except (TypeError, ValueError):
+            if p.get("line") is not None and heights and 1 <= img <= len(keys):
+                y = (S.LINE_DY * int(p["line"]) - 25) / float(heights[keys[img - 1]])
+            else:
+                y = float(p.get("y"))
+        except (TypeError, ValueError, KeyError):
             img, y = 0, -1
         note = "" if v == "ok" else re.sub(r"[^ -~]", "", str(p.get("note") or "")).strip()[:34]
         if 1 <= img <= len(keys) and 0 <= y <= 1 and v != "missing":
             at.append({"box": keys[img - 1], "y": y, "verdict": v, "got": got, "of": full, "note": note})
+        elif v != "missing" and at:                           # no place given: just under the previous step of this exercise
+            at.append({"box": at[-1]["box"], "y": min(0.995, at[-1]["y"] + 0.03), "verdict": v, "got": got, "of": full, "note": note})
         elif v == "missing":                                  # not written at all: shown under the exercise's last marked line
             short = re.sub(r"[^ -~]", "", str(sp.get("point") or "")).strip()[:28]
             missing.append({"verdict": "missing", "got": 0.0, "of": full, "note": "missing: " + (short or "a step")})

@@ -73,5 +73,5 @@ def test_lined_sheet_front_back_two_students():
     assert not res["سارة حسن"]["mcq"]["q1"]["correct"]                               # D chosen
     assert m["extra_pages"] == 2 and m["mcq"]["q1"]["correct"], "the extra sheet is added to Mohammad, not replacing his first sheet"
     assert res["سارة حسن"]["extra_pages"] == 2 and not res["سارة حسن"]["mcq"]["q1"]["correct"], "Sara's extra sheet found by her number"
-    assert sorted(seen["calls"]) == [3, 4], "each student's pages read together, one call each (Mohammad: front, back, extra front; Sara: 4 pages)"
+    assert sorted(seen["calls"]) == [3, 3, 4, 4], "each student's pages read together, marked twice independently (Mohammad: front, back, extra front; Sara: 4 pages)"
     assert b.get("graded_pdf") or True

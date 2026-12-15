@@ -157,6 +157,18 @@ def jpg(img: np.ndarray, q: int = 80) -> bytes:
     return buf.tobytes() if ok else b""
 
 
+def numbered(crop: np.ndarray, pad: int = 48) -> np.ndarray:
+    """The ruled area with each writing line numbered in a white left margin (1 = the first line), so the marker can say
+    exactly on which line each step is written."""
+    import cv2
+    out = cv2.copyMakeBorder(crop, 0, 0, pad, 0, cv2.BORDER_CONSTANT, value=255)
+    k = 1
+    while S.LINE_DY * k < crop.shape[0] - 5:
+        cv2.putText(out, str(k), (4, S.LINE_DY * k - 18), cv2.FONT_HERSHEY_SIMPLEX, 0.7, 90, 2, cv2.LINE_AA)
+        k += 1
+    return out
+
+
 # ---------------- the teacher's red pen ----------------
 def _tick(img, x, y, s=26):
     import cv2
