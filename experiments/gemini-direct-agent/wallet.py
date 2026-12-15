@@ -64,7 +64,8 @@ settings = Table(
 )
 
 # kind "fixed": price per pack of `per` units (grading: 0.75 $ for every 3 sheets).
-# kind "metered": the paid market price of what was really used (rates below), at most `max` per request.
+# kind "metered": the paid market price of what was really used (rates below) × `markup` (2 = the platform keeps half),
+# at most `max` per request (a ceiling, not the price).
 # `real`: our estimated real cost per pack when the paid route serves it (free Gemini: 0) — for the margin table.
 DEFAULT_PRICES: Dict[str, Dict[str, Any]] = {
     "lesson_prep":    {"label": "تحضير درس", "kind": "fixed", "price": 0.50, "per": 1, "unit": "تحضير", "need": "prep", "real": 0.016},
@@ -75,10 +76,10 @@ DEFAULT_PRICES: Dict[str, Dict[str, Any]] = {
     "ready_exam":     {"label": "مسابقة جاهزة / دورة رسمية", "kind": "fixed", "price": 0.10, "per": 1, "unit": "مسابقة", "need": "lessons", "real": 0.0},
     "question_model": {"label": "نموذج أسئلة", "kind": "fixed", "price": 0.05, "per": 1, "unit": "نموذج", "need": "lessons", "real": 0.0},
     "live":           {"label": "محادثة Live مع نبيل", "kind": "fixed", "price": 0.40, "per": 1, "unit": "جلسة (حتى 10 دقايق)", "need": "live", "real": 0.37},
-    "ask":            {"label": "شرح أو سؤال", "kind": "metered", "rate": "text", "max": 0.02, "need": "ask"},
-    "read":           {"label": "قراءة صورة أو ملف", "kind": "metered", "rate": "text", "max": 0.03, "need": "ask"},
-    "voice":          {"label": "صوت نبيل", "kind": "metered", "rate": "voice", "max": 0.05, "need": "voice"},
-    "images":         {"label": "صورة توضيحية", "kind": "metered", "rate": "image", "max": 0.06, "need": "images"},
+    "ask":            {"label": "شرح أو سؤال", "kind": "metered", "rate": "text", "markup": 2.0, "max": 0.02, "need": "ask"},
+    "read":           {"label": "قراءة صورة أو ملف", "kind": "metered", "rate": "text", "markup": 2.0, "max": 0.03, "need": "ask"},
+    "voice":          {"label": "صوت نبيل", "kind": "metered", "rate": "voice", "markup": 2.0, "max": 0.20, "need": "voice"},
+    "images":         {"label": "صورة توضيحية", "kind": "metered", "rate": "image", "markup": 2.0, "max": 0.12, "need": "images"},
 }
 # Paid market rates (USD). Text: gemini-3.5-flash-lite paid tier per 1M tokens (Gemini API pricing page, Dec 2026).
 # Voice: Gemini 3.8 Flash TTS from 1 Jan 2027, 18 $/1M audio tokens × 25 tokens/s = 0.027 $ a minute.
@@ -121,7 +122,7 @@ def config() -> Dict[str, Any]:
             elif k == "prices":
                 for s, p in saved.items():
                     if s in prices:
-                        prices[s].update({x: y for x, y in p.items() if x in ("price", "per", "max", "real", "label", "unit")})
+                        prices[s].update({x: y for x, y in p.items() if x in ("price", "per", "max", "real", "label", "unit", "markup")})
     return {"prices": prices, "rates": rates}
 
 
@@ -147,7 +148,8 @@ def quote(service: str, units: float = 1, cfg: Optional[Dict[str, Any]] = None) 
         price = fixed_price(p, units)
         return {"service": service, "label": p["label"], "kind": "fixed", "price": price, "hold": price, "units": units,
                 "text": f"{p['label']}: {price:.2f}$" + (f" ({int(units)} {p['unit']})" if p.get("per", 1) > 1 else "")}
-    typical = metered_price(p["rate"], cfg["rates"], cfg["rates"]["typical_in_chars"], cfg["rates"]["typical_out_chars"], units)
+    typical = metered_price(p["rate"], cfg["rates"], cfg["rates"]["typical_in_chars"], cfg["rates"]["typical_out_chars"], units) * float(p.get("markup") or 1)
+    typical = min(typical, float(p["max"]) * max(units, 1))
     hold = round(min(float(p["max"]), max(typical * 3, 0.0005)) if p["rate"] != "image" else float(p["max"]) * max(units, 1), 4)
     return {"service": service, "label": p["label"], "kind": "metered", "price": round(typical, 4), "hold": hold, "units": units,
             "text": f"{p['label']}: حوالي {typical:.4f}$ (حسب الطول، حدّ أقصى {hold:.3f}$)"}
@@ -168,7 +170,9 @@ def price_table(cfg: Optional[Dict[str, Any]] = None) -> list:
                 price = metered_price("voice", r, 0, r["typical_out_chars"])
             else:
                 price = metered_price("image", r)
-            real, per = price, "طلب عادي (بسعر السوق المدفوع)"
+            m = float(p.get("markup") or 1)
+            real, per = price, f"طلب عادي (سعر السوق × {m:g})"
+            price = min(price * m, float(p["max"]))
         out.append({"service": s, "label": p["label"], "kind": p["kind"], "per": per, "price": round(price, 4),
                     "real_paid": round(real, 4), "real_free_gemini": 0.0, "margin_paid": round(price - real, 4),
                     "margin_pct_paid": round(100 * (price - real) / price, 1) if price else 0.0})
@@ -268,10 +272,11 @@ async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: 
                 price = fixed_price(p, n)
                 real = float(p.get("real") or 0) * math.ceil(max(n, 1) / max(int(p.get("per") or 1), 1)) if real_cost is None else real_cost
             else:
-                price = metered_price(p["rate"], cfg["rates"], in_chars, out_chars, n)
+                market = metered_price(p["rate"], cfg["rates"], in_chars, out_chars, n)
                 if key_cost:
-                    price = max(price, key_cost)                # what the paid key really cost is the market price
-                real = price if real_cost is None else real_cost
+                    market = max(market, key_cost)              # what the paid key really cost is the market price
+                price = market * float(p.get("markup") or 1)
+                real = market if real_cost is None else real_cost
             price = round(min(price, r.held_usd), 6)
             key_cost = min(key_cost, price)
             c.execute(update(ops).where(ops.c.id == r.id).values(
@@ -399,6 +404,8 @@ async def admin_set_prices(payload: PricesUpdate, request: Request):
         for k in ("price", "max", "real"):
             if k in p and not (0 <= float(p[k]) <= 1000):
                 raise HTTPException(status_code=400, detail=f"رقم غلط: {s}.{k}")
+        if "markup" in p and not (1 <= float(p["markup"]) <= 100):
+            raise HTTPException(status_code=400, detail=f"رقم غلط: {s}.markup (من 1 لـ100)")
         if "per" in p and not (1 <= int(p["per"]) <= 100):
             raise HTTPException(status_code=400, detail=f"رقم غلط: {s}.per")
     for k, v in payload.rates.items():
@@ -408,8 +415,8 @@ async def admin_set_prices(payload: PricesUpdate, request: Request):
         saved = {k: json.loads(v) for k, v in c.execute(select(settings.c.key, settings.c.value)).fetchall()}
         merged_p = saved.get("prices", {})
         for s, p in payload.prices.items():
-            merged_p.setdefault(s, {}).update({k: (int(v) if k == "per" else (float(v) if k in ("price", "max", "real") else str(v)[:80]))
-                                               for k, v in p.items() if k in ("price", "per", "max", "real", "label", "unit")})
+            merged_p.setdefault(s, {}).update({k: (int(v) if k == "per" else (float(v) if k in ("price", "max", "real", "markup") else str(v)[:80]))
+                                               for k, v in p.items() if k in ("price", "per", "max", "real", "label", "unit", "markup")})
         merged_r = {**saved.get("rates", {}), **{k: float(v) for k, v in payload.rates.items()}}
         for key, val in (("prices", merged_p), ("rates", merged_r)):
             if c.execute(select(settings.c.key).where(settings.c.key == key)).first():

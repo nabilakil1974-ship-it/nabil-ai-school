@@ -221,3 +221,28 @@ def test_keys_numbered_in_order_and_a_failed_number_is_reused(w):
     fake.fail_next = 500
     assert new(c).status_code == 502
     assert new(c).json()["key_name"] == "nabil-4"
+
+
+def test_markup_gives_a_margin_and_admin_can_change_it(w):
+    c, _, _ = w
+    t = {x["service"]: x for x in c.get("/api/admin/wallet/prices", headers=ADMIN).json()["table"]}
+    assert t["ask"]["price"] == pytest.approx(2 * t["ask"]["real_paid"], rel=1e-3) and t["ask"]["margin_pct_paid"] == pytest.approx(50, abs=0.2)
+    r = c.put("/api/admin/wallet/prices", headers=ADMIN, json={"prices": {"ask": {"markup": 4, "max": 0.1}, "live": {"price": 0.75}}}).json()
+    t = {x["service"]: x for x in r["table"]}
+    assert t["ask"]["margin_pct_paid"] == pytest.approx(75, abs=0.2) and t["live"]["margin_paid"] == pytest.approx(0.38)
+    assert c.put("/api/admin/wallet/prices", headers=ADMIN, json={"prices": {"ask": {"markup": 0.5}}}).status_code == 400
+    _, s = phone(c)
+    sec = {"x-nabil-wallet-secret": "srv"}
+    c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "ask", "op": "m1", "approved": True})
+    r = c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "m1", "service": "ask", "ok": True, "in_chars": 3000, "out_chars": 2400}).json()
+    rep = c.get("/api/admin/wallet/report", headers=ADMIN).json()["services"]["ask"]
+    assert rep["revenue"] == pytest.approx(4 * rep["real_cost"], rel=1e-3)      # charged ×4, real cost = market
+
+
+def test_numbering_continues_after_old_names(w):
+    c, _, store = w
+    from sqlalchemy import update
+    new(c, "PRO", 1)
+    with K._engine().begin() as cx:                                             # as on the live service: old-style names
+        cx.execute(update(K._codes).values(key_name="nabil-premium-00002"))
+    assert new(c, "PRO", 1).json()["key_name"] == "nabil-3"

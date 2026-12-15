@@ -121,10 +121,10 @@ def _add_missing_columns(engine) -> None:
 
 
 def _next_number(conn) -> int:
-    """The next free key number: one more than the highest «nabil-N» so far (older names like nabil-pro-00003 are left as they are)."""
+    """The next free key number: one more than the highest so far, old names (nabil-pro-00002) counted too, so no number repeats."""
     import re as _re
     nums = [int(m.group(1)) for (n,) in conn.execute(select(_codes.c.key_name).where(_codes.c.key_name.isnot(None)))
-            for m in [_re.fullmatch(r"nabil-(\d+)", n or "")] if m]
+            for m in [_re.fullmatch(r"nabil-(?:[a-z]+-)?0*(\d+)", n or "")] if m]
     return max(nums, default=0) + 1
 
 
