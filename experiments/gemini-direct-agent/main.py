@@ -282,6 +282,8 @@ async def _grade_vision(system: str, parts):
                 if r.status_code == 200:
                     j = r.json(); u = j.get("usage") or {}
                     text = (j["choices"][0]["message"].get("content") or "").strip()
+                    if "{" in text:                          # the model may wrap the JSON in words or ``` fences
+                        text = text[text.index("{"):text.rindex("}") + 1]
                     if text:
                         logger.info("graded on %s (%s in / %s out)", model, u.get("prompt_tokens"), u.get("completion_tokens"))
                         return text, u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
