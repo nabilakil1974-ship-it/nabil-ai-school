@@ -908,8 +908,21 @@ async def lesson_audio_get(lesson_id: str, sec: int, step: int, lang: str = "en"
     script = await run_in_threadpool(teacher().cached, lesson_id, lang)
     mp3 = await run_in_threadpool(laudio().get, script or {}, lesson_id, lang, sec, step) if script else None
     if not mp3:
+        # the first pupil who opens a lesson that has no saved voice starts it (in the background, on the free share):
+        # it is made once and then every pupil hears it, at no further cost
+        if script and API_KEY and not (accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LESSON_AUDIO_PAID", "") != "1"):
+            import time as _t
+            key = f"{lesson_id}:{lang}"
+            q = laudio().jobs.get("queue") or {}
+            limited = q.get("limit_at") and _t.time() < _next_reset(q["limit_at"])
+            if not limited and _t.time() - _ONDEMAND.get(key, 0) > 3600:
+                _ONDEMAND[key] = _t.time()
+                asyncio.get_running_loop().create_task(laudio().generate(script, lesson_id, lang))
         raise HTTPException(status_code=404, detail="no saved audio")
     return _Resp(content=mp3, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=604800"})
+
+
+_ONDEMAND: dict = {}
 
 
 @app.get("/api/admin/lesson-audio/{lesson_id}")
