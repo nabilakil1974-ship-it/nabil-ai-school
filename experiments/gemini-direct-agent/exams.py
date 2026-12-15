@@ -435,6 +435,8 @@ class Exams:
             for i, g in enumerate(pages, 1):
                 self._progress(bid, progress=f"عم إقرا الصفحة {i} من {len(pages)}…")
                 flat = O.straighten(g)
+                if flat is None and float((g < 140).mean()) < 0.004:
+                    continue                                    # the empty back of an odd last page (duplex scan): skip quietly
                 if flat is None:
                     problems.append(f"الصفحة {i}: ما لقيت المربعات السودا بالزوايا (صوّرها كاملة ومستقيمة).")
                     continue
