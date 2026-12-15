@@ -334,7 +334,7 @@ class MarkRequest(_BM):
 
 def _exam_view(ex: dict) -> dict:
     k = exams_mod.link_key(auth_routes.ADMIN_TOKEN, ex["id"])
-    return {**ex, "links": {"paper": f"/exam/{ex['id']}/paper?k={k}", "scheme": f"/exam/{ex['id']}/scheme?k={k}", "sheets": f"/exam/{ex['id']}/sheets?k={k}",
+    return {**ex, "links": {"paper": f"/exam/{ex['id']}/paper?k={k}", "scheme": f"/exam/{ex['id']}/scheme?k={k}", "sheets": f"/exam/{ex['id']}/sheets?k={k}", "sheets_pdf": f"/exam/{ex['id']}/sheets.pdf?k={k}",
                            "word": f"/exam/{ex['id']}/word?k={k}", "word_scheme": f"/exam/{ex['id']}/word?what=scheme&k={k}"}}
 
 
@@ -441,6 +441,20 @@ async def exam_word_file(eid: int, k: str = "", what: str = "paper"):
 async def exam_scheme(eid: int, k: str = ""):
     _link_ok(eid, k)
     return exam_print.scheme_html(await run_in_threadpool(exam_store().get, eid))
+
+
+@app.get("/exam/{eid}/sheets.pdf")
+async def exam_answer_sheets_pdf(eid: int, k: str = "", blanks: int = 0):
+    _link_ok(eid, k)
+    ex = await run_in_threadpool(exam_store().get, eid)
+    exam = {**ex["exam"], "id": str(ex["id"]), "title": ex["title"]}
+    if ex["layout"].get("kind") == "lined":
+        args = ([], max(1, min(blanks, 40)))
+    else:
+        args = (ex["students"], max(0, min(blanks, 40)) or (0 if ex["students"] else 1))
+    data = await run_in_threadpool(exam_sheets.sheets_pdf, exam, ex["layout"], *args)
+    return _Resp(content=data, media_type="application/pdf",
+                 headers={"Content-Disposition": f'attachment; filename="exam-{eid}-answer-sheets.pdf"'})
 
 
 @app.get("/exam/{eid}/sheets", response_class=_HTML)

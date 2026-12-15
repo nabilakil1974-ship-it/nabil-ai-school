@@ -169,6 +169,17 @@ def sheets_html(exam: Dict[str, Any], lay: Dict[str, Any], students: List[Dict[s
     return PRINT_HEAD.format(title=_esc(exam["title"]) + " — أوراق الإجابة") + "".join(f'<div class="pg">{s}</div>' for s in pages) + PRINT_TAIL
 
 
+def sheets_pdf(exam: Dict[str, Any], lay: Dict[str, Any], students: List[Dict[str, Any]], blanks: int = 0) -> bytes:
+    """The same answer sheets as one A4 PDF (drawn from the same page pictures, so the reading marks stay in place)."""
+    import pymupdf
+    out = pymupdf.open()
+    for st in list(students) + [None] * blanks:
+        for p in range(1, len(lay["pages"]) + 1):
+            d = pymupdf.open(stream=page_svg(exam, lay, st, p).encode(), filetype="svg")
+            out.insert_pdf(pymupdf.open("pdf", d.convert_to_pdf()))
+    return out.tobytes(garbage=3, deflate=True)
+
+
 PRINT_HEAD = """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title}</title><style>
 @page{{size:A4;margin:0}}body{{margin:0;background:#e9edf2;font-family:Arial,Tahoma,sans-serif}}
