@@ -480,7 +480,7 @@ class Exams:
                 for qid, r in sh["read"]["mcq"].items():
                     q = qs[qid]
                     ok = r["status"] == "ok" and r["choice"] == q["key"]
-                    mcq[qid] = {"choice": r["choice"], "status": r["status"], "key": q["key"], "correct": ok, "mark": q["marks"] if ok else 0.0}
+                    mcq[qid] = {"choice": r["choice"], "status": r["status"], "key": q["key"], "correct": ok, "mark": q["marks"] if ok else 0.0, "out_of": q["marks"]}
                 written = await self._mark_written(exam, sh["read"]["boxes"])
                 total = q4(sum(v["mark"] for v in mcq.values()) + sum((v["mark"] or 0) for v in written.values()))
                 review = [qs[k]["label"] for k, v in written.items() if v.get("review")] + [qs[k]["label"] for k, v in mcq.items() if v["status"] == "multiple"]
