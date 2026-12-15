@@ -186,6 +186,16 @@ def _json(text: str) -> Dict[str, Any]:
     return jsonfix.loads(text)
 
 
+READ_LIKE_A_TEACHER = (
+    "HOW TO READ: these are children's handwritten answers, often messy, crossed out, squeezed or crooked. Read them the way an "
+    "experienced teacher does: first solve the exercise yourself so you know what is right; then read the whole answer line by line, "
+    "using the question, the student's previous lines and the maths they are doing to work out unclear characters (1/7, 4/9, 5/S, "
+    "a/9, x/×, 2/z, minus signs, exponents, decimal points). Crossed-out work is ignored. Accept a reading only if the ink supports "
+    "it; if two readings are possible and they would get different marks, that step is \"unclear\" (the teacher decides). A different "
+    "but correct method earns the marks of the steps it covers; a right final number with no or wrong working does not earn the "
+    "working's marks. ")
+
+
 IMPORT_SYSTEM = """You read a school exam paper (مسابقة) written by a teacher, and its marking scheme (أسس التصحيح), and copy them
 into JSON so the exam can be graded. Output ONLY JSON:
 {"title": str, "total": number, "instructions": [str], "scheme_written_by_nabil": bool,
@@ -234,10 +244,11 @@ def auto_pages(exam: Dict[str, Any]) -> int:
 
 
 class Exams:
-    def __init__(self, store: accounts.Store, generate, vision, model: str):
+    def __init__(self, store: accounts.Store, generate, vision, model: str, grader=None):
         """generate(system, prompt) -> (text, tin, tout); vision(system, parts) -> (text, tin, tout), parts = [str | (mime, bytes)]."""
         accounts.metadata.create_all(store.engine, tables=[exams_t, exam_batches])
         self.store, self.generate, self.vision, self.model = store, generate, vision, model
+        self.grader = grader or vision                       # marking handwriting: the strongest model we have
 
     def _charge(self, tin: int, tout: int) -> None:
         est = accounts.cost_usd(self.model, tin, tout)
@@ -513,12 +524,12 @@ class Exams:
                          f"MODEL ANSWER: {q.get('answer', '')}\nMARKING SCHEME (أسس التصحيح): " + json.dumps(q["scheme"], ensure_ascii=False) +
                          "\nTHE STUDENT'S HANDWRITTEN ANSWER (image):")
             parts.append(("image/jpeg", O.jpg(boxes[q["id"]]["crop"], 85)))
-        system = ("You mark a Lebanese school exam like a fair, careful teacher, following the marking scheme point by point. Read the student's "
+        system = (READ_LIKE_A_TEACHER + "You mark a Lebanese school exam like a fair, careful teacher, following the marking scheme point by point. Read the student's "
                   "handwriting in each image. Give marks in quarters (0.25) from 0 to the question's marks; partial credit only as the scheme "
                   "allows. If you cannot read the writing with confidence, set readable=false and do not guess a mark. Output ONLY JSON: "
                   '{"answers": [{"id": str, "readable": bool, "mark": number|null, "points": [number], "note": "very short reason in Arabic"}]}')
         try:
-            text, tin, tout = await self.vision(system, parts)
+            text, tin, tout = await self.grader(system, parts)
             self._charge(tin, tout)
             got = {a.get("id"): a for a in (_json(text).get("answers") or []) if isinstance(a, dict)}
         except Exception:
@@ -551,7 +562,8 @@ class Exams:
         parts.append(f"\nTHE STUDENT'S HANDWRITTEN ANSWER SHEET: {len(keys)} image(s), image 1, image 2… in order:")
         for k in keys:
             parts.append(("image/jpeg", O.jpg(boxes[k]["crop"], 85)))
-        system = ("You mark a Lebanese school exam like a strict, fair teacher with a red pen, point by point of each marking scheme. "
+        system = (READ_LIKE_A_TEACHER +
+                  "You mark a Lebanese school exam like a strict, fair teacher with a red pen, point by point of each marking scheme. "
                   "The student wrote all exercises on ruled pages, with headings like «Exercise 2» / «تمرين 2». For EVERY scheme point of "
                   "EVERY exercise: first copy exactly what the student wrote for that step (\"wrote\"), then compare it with the model "
                   "answer. A step whose result differs from the model answer is WRONG (0 for that point), even if the method looks close; "
@@ -562,7 +574,7 @@ class Exams:
                   "\"ok\"|\"partial\"|\"wrong\"|\"missing\"|\"unclear\", \"earned\": number (quarters, 0..that point's marks), "
                   "\"wrote\": str, \"img\": int, \"y\": number, \"note\": \"very short, in English, ASCII only, e.g. should be 2a/3b\"}]}]}")
         try:
-            text, tin, tout = await self.vision(system, parts)
+            text, tin, tout = await self.grader(system, parts)
             self._charge(tin, tout)
             got = {a.get("id"): a for a in (_json(text).get("answers") or []) if isinstance(a, dict)}
         except Exception:

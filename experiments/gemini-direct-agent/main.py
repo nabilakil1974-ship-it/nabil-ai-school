@@ -257,10 +257,49 @@ async def _gemini_vision(system: str, parts):
     return resp.text or "", tin, tout
 
 
+GRADE_MODEL = os.getenv("NABIL_GRADE_MODEL", "gemini-3.5-flash")       # reading handwriting: stronger than the chat model
+GRADE_PAID_MODEL = os.getenv("NABIL_GRADE_OPENROUTER_MODEL", "")      # e.g. google/gemini-3.5-pro: only if the teacher turns it on
+
+
+async def _grade_vision(system: str, parts):
+    """Marking the students' handwriting. Paid OpenRouter model only when NABIL_GRADE_OPENROUTER_MODEL is set (the teacher's
+    choice); otherwise the stronger free Gemini model, falling back to the usual one if it is not available."""
+    if GRADE_PAID_MODEL and CLASS_OR_KEY:
+        try:
+            import base64 as _b, httpx
+            content = [{"type": "image_url", "image_url": {"url": f"data:{p[0]};base64,{_b.b64encode(p[1]).decode()}"}} if isinstance(p, tuple)
+                       else {"type": "text", "text": p} for p in parts]
+            async with httpx.AsyncClient(timeout=180) as c:
+                r = await c.post("https://openrouter.ai/api/v1/chat/completions",
+                                 headers={"Authorization": f"Bearer {CLASS_OR_KEY}", "X-Title": "NABIL AI grading"},
+                                 json={"model": GRADE_PAID_MODEL, "temperature": 0.1, "max_tokens": 16000, "response_format": {"type": "json_object"},
+                                       "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]})
+            if r.status_code == 200:
+                j = r.json(); u = j.get("usage") or {}
+                return j["choices"][0]["message"].get("content") or "", u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
+            logger.error("paid grading %s: %s", r.status_code, r.text[:200])
+        except Exception as exc:
+            logger.error("paid grading failed: %s", exc)
+    try:
+        client = genai.Client(api_key=gkey())
+        ps = [types.Part.from_bytes(data=p[1], mime_type=p[0]) if isinstance(p, tuple) else types.Part.from_text(text=p) for p in parts]
+        resp = await client.aio.models.generate_content(model=GRADE_MODEL, contents=[types.Content(role="user", parts=ps)], config=types.GenerateContentConfig(
+            system_instruction=system, temperature=0.1, max_output_tokens=24000, response_mime_type="application/json"))
+        meta = getattr(resp, "usage_metadata", None)
+        tin = (getattr(meta, "prompt_token_count", 0) or 0) if meta else 0
+        tout = ((getattr(meta, "candidates_token_count", 0) or 0) + (getattr(meta, "thoughts_token_count", 0) or 0)) if meta else 0
+        if resp.text:
+            return resp.text, tin, tout
+    except Exception as exc:
+        logger.error("grade model %s failed, using %s: %s", GRADE_MODEL, MODEL, str(exc)[:200])
+    return await _gemini_vision(system, parts)
+
+
 def exam_store() -> "exams_mod.Exams":
     global _exams
     if _exams is None or _exams.store is not auth_routes.store():
-        _exams = exams_mod.Exams(auth_routes.store(), lambda s_, p_: _gemini_json(s_, p_), lambda s_, p_: _gemini_vision(s_, p_), MODEL)
+        _exams = exams_mod.Exams(auth_routes.store(), lambda s_, p_: _gemini_json(s_, p_), lambda s_, p_: _gemini_vision(s_, p_), MODEL,
+                                    grader=lambda s_, p_: _grade_vision(s_, p_))
     return _exams
 
 
