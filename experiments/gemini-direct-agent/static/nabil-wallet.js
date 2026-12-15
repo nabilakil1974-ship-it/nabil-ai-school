@@ -11,6 +11,22 @@
   var WA = 'https://wa.me/96170114995?text=' + encodeURIComponent('مرحبا أستاذ نبيل، بدي كود جديد لمنصة NABIL AI');
   var KEY = 'nabilCodeSession';
   var rawFetch = window.fetch.bind(window);
+  var SITES = ['nabil-ai-tutor-preview.onrender.com', 'nabil-openrouter-ali.onrender.com'].concat(CFG.sites || []);
+  try { SITES.push(new URL(API).host); } catch (e) {}
+  (function takeFromLink() {                    // arrived from the other NABIL site with the code: keep it here, clean the address
+    var m = /[#&]nabil_cs=([\w-]{20,200})/.exec(location.hash);
+    if (!m) return;
+    try { localStorage.nabilCodeSession = m[1]; localStorage.nabilGateOk = String(Date.now()); } catch (e) {}
+    var h = location.hash.replace(/[#&]?nabil_cs=[\w-]+/, '').replace(/^#&/, '#');
+    try { history.replaceState(null, '', location.pathname + location.search + (h === '#' ? '' : h)); } catch (e) {}
+  })();
+  document.addEventListener('click', function (e) {   // going to the other NABIL site: the code goes along, no second activation
+    var a = e.target.closest && e.target.closest('a[href]'); if (!a) return;
+    var s = null; try { s = localStorage.nabilCodeSession; } catch (x) {}
+    if (!s) return;
+    try { var u = new URL(a.href, location.href); if (u.host === location.host || SITES.indexOf(u.host) < 0) return;
+      u.hash = (u.hash && u.hash !== '#' ? u.hash + '&' : '#') + 'nabil_cs=' + s; a.href = u.toString(); } catch (x) {}
+  }, true);
   function ls(k, v) { try { if (v === undefined) return localStorage[k]; if (v === null) delete localStorage[k]; else localStorage[k] = v; } catch (e) { return undefined; } }
   function opId() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); }
   function today() { return new Date().toISOString().slice(0, 10); }
@@ -45,11 +61,11 @@
   function empty(d) {
     if (document.getElementById('nabil-wallet-empty')) return;
     var g = box('<img src="/assets/nabil-robot.webp" onerror="this.remove()" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:50%;border:4px solid #1a7f37">' +
-      '<h3 style="margin:8px 0">اطلب كود جديد — 70114995</h3><p style="line-height:1.7;margin:0 0 10px">' + esc(d.message || 'خلص رصيدك.') + '</p>' +
+      '<h3 style="margin:8px 0">' + (d.wallet === 'none' ? 'فعّل كودك' : 'اطلب كود جديد — 70114995') + '</h3><p style="line-height:1.7;margin:0 0 10px">' + esc(d.wallet === 'none' ? 'إذا عندك كود، اكتبو هون مرة وحدة وبيضل محفوظ على هالجهاز.' : (d.message || 'خلص رصيدك.')) + '</p>' +
       '<input placeholder="NBL-XXXX-XXXX" dir="ltr" autocomplete="off" style="width:100%;box-sizing:border-box;font:inherit;padding:12px;border:1px solid #aaa;border-radius:10px;text-align:center">' +
-      '<button data-go style="width:100%;margin-top:8px;font:inherit;padding:12px;border:0;border-radius:10px;background:#1a7f37;color:#fff;cursor:pointer">تفعيل الكود الجديد</button>' +
+      '<button data-go style="width:100%;margin-top:8px;font:inherit;padding:12px;border:0;border-radius:10px;background:#1a7f37;color:#fff;cursor:pointer">' + (d.wallet === 'none' ? 'تفعيل' : 'تفعيل الكود الجديد') + '</button>' +
       '<div data-msg style="color:#cf222e;min-height:1.2em;margin-top:6px"></div>' +
-      '<a href="' + WA + '" target="_blank" rel="noopener" style="display:block;padding:12px;border-radius:10px;background:#25d366;color:#fff;text-decoration:none;font-weight:700">اطلب كود جديد من الأستاذ نبيل — واتساب 70114995</a>' +
+      '<a href="' + WA + '" target="_blank" rel="noopener" style="display:block;padding:12px;border-radius:10px;background:#25d366;color:#fff;text-decoration:none;font-weight:700">' + (d.wallet === 'none' ? 'ما عندك كود؟ اطلبو من الأستاذ نبيل — واتساب 70114995' : 'اطلب كود جديد من الأستاذ نبيل — واتساب 70114995') + '</a>' +
       '<button data-x style="margin-top:10px;background:none;border:0;color:#555;font:inherit;cursor:pointer">رجوع</button>');
     g.id = 'nabil-wallet-empty';
     g.querySelector('[data-x]').onclick = function () { g.remove(); };
@@ -57,7 +73,7 @@
       var b = this, m = g.querySelector('[data-msg]'); b.disabled = true; m.textContent = '';
       rawFetch(API + '/api/student/code/activate', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: g.querySelector('input').value})})
         .then(function (r) { return r.json().then(function (x) { if (!r.ok) throw new Error(typeof x.detail === 'string' ? x.detail : 'صار خطأ'); return x; }); })
-        .then(function (x) { ls(KEY, x.session); ls('nabilGateOk', String(Date.now())); g.remove(); note('تفعّل الكود ✓ جرّب من جديد.'); })
+        .then(function (x) { ls(KEY, x.session); ls('nabilGateOk', String(Date.now())); g.remove(); note('تفعّل الكود ✓ اكبس الزر من جديد.'); })
         .catch(function (e) { m.textContent = e.message === 'Failed to fetch' ? 'ما في اتصال، جرّب كمان شوي.' : e.message; })
         .then(function () { b.disabled = false; });
     };
