@@ -34,7 +34,7 @@ def _group(s: str, i: int):
 
 
 def latex_text(t: str) -> str:
-    s = str(t or "")
+    s = re.sub(r"\\\\(?=[A-Za-z])", r"\\", str(t or ""))         # \\circ (escaped twice) → \circ
     for k in sorted([k for k in _SYM if "{" in k], key=len, reverse=True):
         s = s.replace("\\" + k, _SYM[k])
     out, i = [], 0
@@ -54,6 +54,9 @@ def latex_text(t: str) -> str:
                     j = s.index("]", i); n = s[i + 1:j]; i = j + 1
                 a, i = _group(s, i); a = latex_text(a)
                 out.append(({"3": "∛", "4": "∜"}.get(n, "√")) + (a if re.fullmatch(r"\w+", a) else f"({a})"))
+            elif name in ("widehat", "hat"):
+                a, i = _group(s, i)
+                out.append(latex_text(a) + "\u0302")
             elif name in ("text", "mathrm", "mathbf", "textbf", "operatorname", "mathit", "vec", "overline", "boxed"):
                 a, i = _group(s, i)
                 out.append(latex_text(a) + ("⃗" if name == "vec" else ""))
@@ -67,7 +70,13 @@ def latex_text(t: str) -> str:
                 out.append(_SYM.get(name, name))
             continue
         if c in "^_":
-            a, i = _group(s, i + 1)
+            if s[i + 1:i + 2] == "\\":                               # x^\circ: the superscript is a command
+                m = re.match(r"\\[A-Za-z]+", s[i + 1:])
+                a, i = (m.group(0), i + 1 + len(m.group(0))) if m else _group(s, i + 1)
+                if a == "\\circ":
+                    out.append("°"); continue
+            else:
+                a, i = _group(s, i + 1)
             a = latex_text(a)
             tr = a.translate(_SUP if c == "^" else _SUB)
             out.append(tr if all(ch not in "abcdefghjklmopqrstuvwyz" for ch in a) else (("^" if c == "^" else "_") + f"({a})"))
