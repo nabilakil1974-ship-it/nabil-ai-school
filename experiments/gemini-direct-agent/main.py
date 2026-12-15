@@ -74,9 +74,11 @@ import lesson_video
 import youtube_publish
 import accounts
 import auth_routes
+import openrouter_student_keys
 from starlette.concurrency import run_in_threadpool
 
 app.include_router(auth_routes.router)
+app.include_router(openrouter_student_keys.router)
 
 
 @app.on_event("startup")
