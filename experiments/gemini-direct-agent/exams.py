@@ -191,7 +191,10 @@ READ_LIKE_A_TEACHER = (
     "experienced teacher does: first solve the exercise yourself so you know what is right; then read the whole answer line by line, "
     "using the question, the student's previous lines and the maths they are doing to work out unclear characters (1/7, 4/9, 5/S, "
     "a/9, x/×, 2/z, minus signs, exponents, decimal points). Crossed-out work is ignored. Accept a reading only if the ink supports "
-    "it; if two readings are possible and they would get different marks, that step is \"unclear\" (the teacher decides). A different "
+    "it; if two readings are possible and they would get different marks, that step is \"unclear\" (the teacher decides). A faint or "
+    "missing small mark (a minus sign, a decimal point, an exponent) is NOT a mistake when the student's own next lines show they had "
+    "it (e.g. x²−9 written faintly but the next line correctly subtracts it): count the step as written right. If nothing settles "
+    "it, \"unclear\" — never \"wrong\" for something that may only be bad writing. A different "
     "but correct method earns the marks of the steps it covers; a right final number with no or wrong working does not earn the "
     "working's marks. ")
 
