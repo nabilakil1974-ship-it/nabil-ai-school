@@ -61,3 +61,15 @@ def test_import_several_phone_photos_no_scheme():
     E = exams.Exams(_store(), None, vision, "m")
     ex = asyncio.run(E.import_exam([("image/jpeg", b"1", "a.jpg"), ("image/jpeg", b"2", "b.jpg"), ("image/jpeg", b"3", "c.jpg")], None, 9, "الفيزياء"))
     assert len(got["imgs"]) == 3 and "3 pages" in got["head"] and ex["meta"]["scheme_by_nabil"]
+
+
+def test_unclear_photo_not_saved_with_advice():
+    async def vision(system, parts):
+        return json.dumps({"unclear": ["تمرين 2 الفرع ب مش واضح"], "advice": "صوّر الصفحة 2 بضو أقوى", "questions": []}), 1, 1
+    E = exams.Exams(_store(), None, vision, "m")
+    try:
+        asyncio.run(E.import_exam(("image/jpeg", b"x", "a.jpg"), None, 9, "الفيزياء"))
+        assert False
+    except exams.ExamError as e:
+        assert "تمرين 2" in str(e) and "بضو أقوى" in str(e)
+    assert E.list() == []

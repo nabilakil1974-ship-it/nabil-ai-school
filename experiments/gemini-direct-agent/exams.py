@@ -203,7 +203,10 @@ RULES:
 - SCHEME: take it from the teacher's marking scheme, line by line, with its marks (quarters). Each written question's
   scheme adds up to that question's marks. If no scheme was given, or a question is missing from it, write the steps
   yourself in the exam's language (and set scheme_written_by_nabil true); "answer" is the full model answer.
-- A paper that is not an exam, or that cannot be read: {"questions": []}."""
+- READ CHECK FIRST: if any word, number, formula, mark or figure you need cannot be read for sure (blurred, dark, cut off,
+  glare, tilted, too small), do NOT guess: output {"unclear": ["<what, in Arabic: e.g. تمرين 2 الفرع ب مش واضح>"],
+  "advice": "<one short Arabic sentence: e.g. صوّر الصفحة 2 من فوق بضو أقوى وبلا لمعة>", "questions": []}.
+- A paper that is not an exam: {"unclear": ["هيدا الملف مش مسابقة"], "advice": "", "questions": []}."""
 
 
 def _doc_parts(mime: str, data: bytes, name: str) -> List[Any]:
@@ -312,6 +315,17 @@ class Exams:
         for attempt in range(2):
             text, a, b = await self.vision(IMPORT_SYSTEM, parts if not attempt else parts + ["Your previous answer was not valid: " + str(last)[:200] + ". Fix it."])
             tin, tout = tin + a, tout + b
+            raw = None
+            try:
+                raw = _json(text)
+            except (ValueError, KeyError, TypeError):
+                pass
+            if isinstance(raw, dict) and raw.get("unclear"):                 # say what to fix before anything is saved
+                self._charge(tin, tout)
+                what = "، ".join(str(x) for x in raw["unclear"][:4])
+                raise ExamError("ما حفظت المسابقة لأنو في شي مش واضح: " + what + ". "
+                                + (str(raw.get("advice") or "").strip() or "صوّرها من فوق، دغري، بضو منيح وبلا ظلّ أو لمعة، وكل الورقة بالصورة.")
+                                + " وبعدين ارفعها من جديد.")
             try:
                 raw = _json(text)
                 total = q4(raw.get("total") or 0) or q4(sum(float(q.get("marks") or sum(float(p.get("marks") or 0) for p in q.get("scheme") or [])) for q in raw.get("questions") or []))
