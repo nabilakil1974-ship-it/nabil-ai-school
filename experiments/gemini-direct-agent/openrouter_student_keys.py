@@ -72,7 +72,7 @@ ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"                           # no 0/O,
 BASE = "https://openrouter.ai/api/v1"
 ASK_MODEL = os.getenv("NABIL_STUDENT_MODEL", "google/gemini-3.5-flash-lite")
 BUSY = "نبيل مشغول هلّق — جرّب بعد 10 دقايق."
-SPENT_UP = "خلص رصيد اشتراكك. اطلب كود جديد من الأستاذ نبيل."
+SPENT_UP = "خلص رصيد اشتراكك. اطلب كود جديد من الأستاذ نبيل: 70114995."
 
 
 def _now() -> datetime:
@@ -303,7 +303,7 @@ async def activate(payload: ActivateRequest):
         n = conn.execute(update(_codes).where(_codes.c.code_hash == _sha(_norm(payload.code)), _codes.c.status == "new")
                          .values(status="active", session_hash=_sha(session), activated_at=_now())).rowcount
     if not n:
-        raise HTTPException(status_code=400, detail="الكود غلط أو مستعمل قبل. راجع الأستاذ نبيل.")
+        raise HTTPException(status_code=400, detail="الكود غلط أو مستعمل قبل. اطلب الكود من الأستاذ نبيل: 70114995.")
     return {"session": session}
 
 
@@ -316,7 +316,7 @@ def _row_for(request: Request):
     if not r:
         raise HTTPException(status_code=401, detail="فعّل كودك أول.")
     if r.status == "revoked":
-        raise HTTPException(status_code=403, detail="هالكود موقوف. راجع الأستاذ نبيل.")
+        raise HTTPException(status_code=403, detail="هالكود موقوف. اطلب كود جديد من الأستاذ نبيل: 70114995.")
     return r
 
 

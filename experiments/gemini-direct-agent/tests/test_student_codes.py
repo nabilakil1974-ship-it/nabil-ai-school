@@ -102,7 +102,7 @@ def test_activate_once_one_phone_and_balance(env):
     assert r["answer"] == "جواب" and r["percent_left"] == 50
     c.post("/api/student/code/ask", headers=h, json={"question": "كمان"})
     r = c.post("/api/student/code/ask", headers=h, json={"question": "كمان"})
-    assert r.status_code == 402 and "كود جديد" in r.json()["detail"]                               # spent up: stops, no other key
+    assert r.status_code == 402 and "كود جديد" in r.json()["detail"] and "70114995" in r.json()["detail"]                               # spent up: stops, no other key
 
 
 def test_students_never_share_keys(env):
@@ -147,5 +147,5 @@ def test_ali_kept_and_admin_only(env):
 
 def test_pages_served(env):
     c, _, _ = env
-    assert "فعّل اشتراكك" in c.get("/code").text
+    assert "فعّل اشتراكك" in c.get("/code").text and "70114995" in c.get("/code").text
     assert "إنشاء مفتاح وكود جديد" in c.get("/static/openrouter-admin.html").text

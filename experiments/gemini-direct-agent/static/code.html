@@ -12,7 +12,7 @@ button{background:#1a7f37;color:#fff;border:0;margin-top:8px;cursor:pointer}butt
 </style></head>
 <body>
 <h2>🎓 الأستاذ نبيل</h2>
-<div class="card" id="act" hidden><b>فعّل اشتراكك</b><p>اكتب الكود اللي وصلك من الأستاذ نبيل. بينستعمل مرّة وحدة على هالتلفون.</p>
+<div class="card" id="act" hidden><b>فعّل اشتراكك</b><p>اكتب الكود اللي وصلك من الأستاذ نبيل. بينستعمل مرّة وحدة على هالتلفون.</p><p>ما عندك كود؟ <b>اطلب الكود من الأستاذ نبيل</b> — <a href="https://wa.me/96170114995" dir="ltr">70 114 995</a> (واتساب)</p>
 <input id="code" placeholder="NBL-XXXX-XXXX" dir="ltr" autocomplete="off"><button id="go">تفعيل</button><div id="am"></div></div>
 <div id="me" hidden>
  <div class="card"><b id="pk"></b><div>الباقي من رصيدك: <b id="pct">100%</b></div><div class="bar"><div class="fill" id="fill" style="width:100%"></div></div><div id="warn"></div></div>
@@ -20,7 +20,7 @@ button{background:#1a7f37;color:#fff;border:0;margin-top:8px;cursor:pointer}butt
 </div>
 <script>
 const $=id=>document.getElementById(id);let S=localStorage.nabilCodeSession||'';
-const MSG={80:'صرفت خُمس رصيدك، باقيلك 80٪',50:'وصلت للنص، باقيلك 50٪',30:'باقيلك 30٪ من رصيدك',10:'انتبه، باقيلك 10٪ بس',0:'خلص رصيد اشتراكك. اطلب كود جديد من الأستاذ نبيل.'};
+const MSG={80:'صرفت خُمس رصيدك، باقيلك 80٪',50:'وصلت للنص، باقيلك 50٪',30:'باقيلك 30٪ من رصيدك',10:'انتبه، باقيلك 10٪ بس',0:'خلص رصيد اشتراكك. اطلب كود جديد من الأستاذ نبيل: 70114995'};
 async function call(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json','x-nabil-code-session':S},body:b?JSON.stringify(b):undefined});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(typeof d.detail==='string'?d.detail:'صار خطأ');e.status=r.status;throw e}return d}
 function show(d){$('act').hidden=true;$('me').hidden=false;$('pk').textContent=d.label;$('pct').textContent=d.percent_left+'%';$('fill').style.width=d.percent_left+'%';
  $('askbox').hidden=!d.services.includes('ask');
