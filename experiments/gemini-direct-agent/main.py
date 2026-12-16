@@ -310,7 +310,48 @@ from pydantic import BaseModel as _BM
 _exams = None
 
 
+async def _openrouter_exam(system: str, parts, *, json_mode: bool = True):
+    """Exam generation/import via the service's existing OpenRouter class key."""
+    import base64
+    import httpx
+    content = []
+    for part in parts:
+        if isinstance(part, tuple):
+            mime, data = part
+            content.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"}})
+        else:
+            content.append({"type": "text", "text": str(part)})
+    model = os.getenv("NABIL_EXAM_OPENROUTER_MODEL", os.getenv("NABIL_CLASS_CHAT_MODEL", "google/" + MODEL)).strip()
+    payload = {
+        "model": model, "temperature": 0.1, "max_tokens": 16000,
+        "messages": [
+            {"role": "system", "content": system + ("\nOutput ONLY a valid JSON object." if json_mode else "")},
+            {"role": "user", "content": content}
+        ]
+    }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
+    async with httpx.AsyncClient(timeout=180) as client:
+        response = await client.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={"Authorization": f"Bearer {CLASS_OR_KEY}", "Content-Type": "application/json",
+                     "HTTP-Referer": "https://nabil-openrouter-ali.onrender.com", "X-Title": "NABIL AI exams"},
+            json=payload)
+    if response.status_code != 200:
+        raise RuntimeError(f"OpenRouter exam {response.status_code}: {response.text[:300]}")
+    result = response.json()
+    answer = (result.get("choices") or [{}])[0].get("message", {}).get("content") or ""
+    if not answer.strip():
+        raise RuntimeError("OpenRouter returned an empty exam response")
+    if "{" in answer:
+        answer = answer[answer.index("{"):answer.rindex("}") + 1]
+    usage = result.get("usage") or {}
+    return answer, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+
+
 async def _gemini_vision(system: str, parts):
+    if not API_KEY and CLASS_OR_KEY:
+        return await _openrouter_exam(system, parts)
     client = genai.Client(api_key=gkey())
     ps = [types.Part.from_bytes(data=p[1], mime_type=p[0]) if isinstance(p, tuple) else types.Part.from_text(text=p) for p in parts]
     resp = await client.aio.models.generate_content(model=MODEL, contents=[types.Content(role="user", parts=ps)], config=types.GenerateContentConfig(
@@ -456,7 +497,7 @@ async def exam_make(payload: ExamRequest, request: Request):
     owner = _exam_admin(request)
     if owner is not None:
         _exam_quota(request, "make", int(os.getenv("NABIL_EXAMS_PER_DAY", "15")))
-    if not API_KEY:
+    if not (API_KEY or CLASS_OR_KEY):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     items = [library.lesson(i) for i in payload.lesson_ids]
     items = [i for i in items if i]
@@ -529,7 +570,7 @@ async def exam_import(payload: ImportRequest, request: Request):
     owner = _exam_admin(request)
     if owner is not None:
         _exam_quota(request, "make", int(os.getenv("NABIL_EXAMS_PER_DAY", "15")))
-    if not API_KEY:
+    if not (API_KEY or CLASS_OR_KEY):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     try:
         paper = (payload.paper_type, _b64.b64decode(payload.paper_b64.split(",")[-1]), payload.paper_name)
@@ -666,7 +707,7 @@ async def exam_grade(eid: int, request: Request):
     data = await request.body()
     if not data or len(data) > 60 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="ابعت ملف PDF (حتى 60 MB).")
-    if not API_KEY:
+    if not (API_KEY or CLASS_OR_KEY):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     name = request.headers.get("x-file-name", "scan.pdf")
     hold = None
@@ -774,7 +815,7 @@ async def voice_mode():
 
 @app.get("/health")
 async def health():
-    return {"ok": True, "service": "nabil-gemini-direct-agent", "configured": bool(API_KEY), "model": MODEL}
+    return {"ok": True, "service": "nabil-gemini-direct-agent", "configured": bool(API_KEY or CLASS_OR_KEY), "model": MODEL}
 
 
 def _usage_of(chunk) -> tuple:
@@ -794,7 +835,7 @@ def _reserve_usd(message: str, history: list) -> float:
 
 @app.post("/api/chat/stream")
 async def chat_stream(payload: MessageRequest, request: Request = None):
-    if not API_KEY:
+    if not (API_KEY or CLASS_OR_KEY):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     request_id = payload.request_id or uuid.uuid4().hex
     quota = None
@@ -990,6 +1031,8 @@ def _transient(exc: Exception) -> bool:
 
 
 async def _gemini_json_only(system: str, prompt: str):
+    if not API_KEY and CLASS_OR_KEY:
+        return await _openrouter_exam(system, [prompt])
     client = genai.Client(api_key=gkey())
     for wait in (4, 10, 20, None):                       # a busy moment is retried quietly; the teacher hears of it only if it lasts
         try:
@@ -1073,7 +1116,7 @@ async def _student(request: Request):
 
 async def _metered(student, request_id: str, call):
     """One AI call taken from the student's daily questions: reserve, call, settle with the real tokens (refund on failure)."""
-    if not API_KEY:
+    if not (API_KEY or CLASS_OR_KEY):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     rid = request_id or uuid.uuid4().hex
     if REQUIRE_LOGIN:
@@ -1122,7 +1165,7 @@ async def teach_start(payload: TeachStart, request: Request = None):
     hit = await run_in_threadpool(t.cached, payload.lesson_id, payload.board_lang)
     if hit:
         return {"ok": True, "cached": True, "script": hit}
-    if not API_KEY:
+    if not (API_KEY or CLASS_OR_KEY):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     # preparing a new lesson uses one of the student's questions; every later student gets it free
     rid = payload.request_id or uuid.uuid4().hex
@@ -1189,7 +1232,7 @@ async def lesson_audio_make(lesson_id: str, background: BackgroundTasks, lang: s
     # open with no code; a few lessons a day per connection (Gemini's free limit is shared by the whole platform)
     if not request.headers.get("x-nabil-admin"):
         _exam_quota(request, "voice", int(os.getenv("NABIL_VOICE_LESSONS_PER_DAY", "6")))
-    if not API_KEY:
+    if not (API_KEY or CLASS_OR_KEY):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     # free first: on a paid Gemini key the voice would cost money, so it needs the admin's explicit switch
     if accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LESSON_AUDIO_PAID", "") != "1":
@@ -1254,7 +1297,7 @@ async def _start_auto_voice() -> None:
 @app.post("/api/admin/lesson-audio-all")
 async def lesson_audio_all(background: BackgroundTasks, grades: str = "9,12", subject: str = "math", lang: str = "en", request: Request = None):
     """Every lesson of these grades (default: grade 9 and grade 12 maths), one after the other, within the free limit."""
-    if not API_KEY:
+    if not (API_KEY or CLASS_OR_KEY):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     if accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LESSON_AUDIO_PAID", "") != "1":
         raise HTTPException(status_code=403, detail="المفتاح صار مدفوع: توليد الصوت متوقف إلا بموافقة صريحة (NABIL_LESSON_AUDIO_PAID=1).")
