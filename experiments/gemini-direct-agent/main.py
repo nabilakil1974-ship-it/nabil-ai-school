@@ -317,8 +317,15 @@ async def _openrouter_exam(system: str, parts, *, json_mode: bool = True):
     content = []
     for part in parts:
         if isinstance(part, tuple):
-            mime, data = part
-            content.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"}})
+            mime, data = part[0], part[1]
+            filename = str(part[2]) if len(part) > 2 else "upload"
+            encoded = base64.b64encode(data).decode("ascii")
+            data_url = f"data:{mime};base64,{encoded}"
+            if mime == "application/pdf" or filename.lower().endswith(".pdf"):
+                # OpenRouter Chat Completions expects PDFs as a file content part, NOT image_url.
+                content.append({"type": "file", "file": {"filename": filename or "exam.pdf", "file_data": data_url}})
+            else:
+                content.append({"type": "image_url", "image_url": {"url": data_url}})
         else:
             content.append({"type": "text", "text": str(part)})
     model = os.getenv("NABIL_EXAM_OPENROUTER_MODEL", os.getenv("NABIL_CLASS_CHAT_MODEL", "google/" + MODEL)).strip()
@@ -570,6 +577,8 @@ async def exam_import(payload: ImportRequest, request: Request):
     owner = _exam_admin(request)
     if owner is not None:
         _exam_quota(request, "make", int(os.getenv("NABIL_EXAMS_PER_DAY", "15")))
+    if not payload.scheme_b64:
+        raise HTTPException(status_code=400, detail="ارفع ملف أسس التصحيح أيضاً. ما رح أنشئ أسساً بديلة عن الملف الأصلي.")
     if not (API_KEY or CLASS_OR_KEY):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     try:
