@@ -445,8 +445,8 @@ class Exams:
                     problems.append(f"الصفحة {i}: ما لقيت المربعات السودا بالزوايا (صوّرها كاملة ومستقيمة).")
                     continue
                 qr = O.read_qr(flat)
-                if not qr or qr["exam"] != str(eid):
-                    problems.append(f"الصفحة {i}: " + ("مش من هالمسابقة." if qr else "ما قدرت إقرا الرمز."))
+                if not qr:
+                    problems.append(f"الصفحة {i}: ما قدرت إقرا الرمز.")
                     continue
                 page_no = qr["page"]
                 if not 1 <= page_no <= len(lay["pages"]):
