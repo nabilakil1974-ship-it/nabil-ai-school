@@ -520,7 +520,7 @@ async def exam_make(payload: ExamRequest, request: Request):
     owner = _exam_admin(request)
     if owner is not None:
         _exam_quota(request, "make", int(os.getenv("NABIL_EXAMS_PER_DAY", "15")))
-    if not (API_KEY or CLASS_OR_KEY):
+    if not (API_KEY or CLASS_OR_KEY or _EXAM_CODE_KEY.get()):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     items = [library.lesson(i) for i in payload.lesson_ids]
     items = [i for i in items if i]
@@ -595,7 +595,7 @@ async def exam_import(payload: ImportRequest, request: Request):
         _exam_quota(request, "make", int(os.getenv("NABIL_EXAMS_PER_DAY", "15")))
     if not payload.scheme_b64:
         raise HTTPException(status_code=400, detail="ارفع ملف أسس التصحيح أيضاً. ما رح أنشئ أسساً بديلة عن الملف الأصلي.")
-    if not (API_KEY or CLASS_OR_KEY):
+    if not (API_KEY or CLASS_OR_KEY or _EXAM_CODE_KEY.get()):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     try:
         paper = (payload.paper_type, _b64.b64decode(payload.paper_b64.split(",")[-1]), payload.paper_name)
@@ -732,7 +732,7 @@ async def exam_grade(eid: int, request: Request):
     data = await request.body()
     if not data or len(data) > 60 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="ابعت ملف PDF (حتى 60 MB).")
-    if not (API_KEY or CLASS_OR_KEY):
+    if not (API_KEY or CLASS_OR_KEY or _EXAM_CODE_KEY.get()):
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     name = request.headers.get("x-file-name", "scan.pdf")
     hold = None
