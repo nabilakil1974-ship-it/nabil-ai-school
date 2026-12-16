@@ -31,6 +31,12 @@ td input{width:62px;min-height:34px;padding:2px 4px;text-align:center}.rv{backgr
 </head>
 <body>
 <h1>🎓 الأستاذ نبيل — مسابقات الأستاذ</h1>
+<div class="box" id="codeBox">
+ <h2>🔐 تفعيل الدخول إلى المسابقات</h2>
+ <p class="msg">أدخل نفس كود اشتراكك في NABIL AI. ما في كود جديد للمسابقات؛ رح نستخدم المفتاح والرصيد المرتبطين بكودك نفسه.</p>
+ <div class="grid"><input id="activationCode" type="text" autocomplete="off" placeholder="NBL-XXXX-XXXX" aria-label="كود اشتراك NABIL AI"><button class="main" id="activateCode">تفعيل الكود نفسه</button></div>
+ <div class="msg" id="activationMsg" aria-live="polite"></div>
+</div>
 </div>
 <div id="app">
  <div class="big"><button class="main" id="goMake">📝 اعمل لي مسابقة</button><button class="main" id="goGrade">✅ صلّح مسابقة</button><button class="main" id="goExt">📥 مسابقة خارجية</button></div>
@@ -102,6 +108,25 @@ if (qp.has('code_session') || qp.has('session')) history.replaceState(null, '', 
 let dev = ''; try { dev = localStorage.getItem('nabil.teacher') || ''; } catch (e) {}
 if (!/^[a-f0-9]{32}$/.test(dev)) { dev = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('nabil.teacher', dev); } catch (e) {} }
 let LIB = [];
+async function activateCode() {
+  const code = $('activationCode').value.trim();
+  const m = $('activationMsg');
+  if (!code) { m.textContent = 'اكتب كود اشتراكك أولاً.'; return; }
+  m.textContent = 'عم نتحقق من الكود…';
+  try {
+    const r = await fetch('/api/student/code/activate', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({code})});
+    const j = await r.json();
+    if (!r.ok || !j.session) throw new Error((j && j.detail) || 'الكود غير صالح.');
+    codeSession = j.session;
+    try { sessionStorage.setItem('nabil.code.session', codeSession); } catch (e) {}
+    $('activationCode').value = '';
+    m.textContent = '✅ تم تفعيل كودك نفسه. عم نفتح خدمات المسابقات…';
+    m.className = 'msg ok';
+    await loadList();
+  } catch (e) { m.textContent = e.message || 'تعذّر التفعيل. جرّب مرة ثانية.'; m.className = 'msg no'; }
+}
+$('activateCode').onclick = activateCode;
+$('activationCode').addEventListener('keydown', e => { if (e.key === 'Enter') activateCode(); });
 async function call(path, body, raw) {
   const headers = tok ? {'X-Nabil-Admin': tok} : {'X-Nabil-Teacher': dev};
    if (codeSession) headers['X-Nabil-Code-Session'] = codeSession;
