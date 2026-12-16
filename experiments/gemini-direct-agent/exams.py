@@ -235,9 +235,9 @@ def _doc_parts(mime: str, data: bytes, name: str) -> List[Any]:
                 lines.append(" | ".join(c.text for c in row.cells))
         return ["\n".join(x for x in lines if x.strip())[:60000]]
     if n.endswith(".pdf") or mime == "application/pdf":
-        return [("application/pdf", data)]
+        return [("application/pdf", data, name or "exam.pdf")]
     if (mime or "").startswith("image/"):
-        return [(mime, data)]
+        return [(mime, data, name or "exam-image")]
     raise ExamError("نوع الملف مش مدعوم: ابعت PDF أو Word (docx) أو صورة.")
 
 
@@ -324,7 +324,7 @@ class Exams:
         if scheme:
             parts += ["THE MARKING SCHEME (أسس التصحيح) written by the teacher:"] + _doc_parts(*scheme)
         else:
-            parts.append("No marking scheme was given: write one yourself, step by step, and set \"scheme_written_by_nabil\": true.")
+            raise ExamError("ارفع ملف أسس التصحيح مع المسابقة؛ لا يمكن استيرادها من دون السلم الأصلي.")
         last: Exception = ExamError("no attempt")
         tin = tout = 0
         for attempt in range(2):
