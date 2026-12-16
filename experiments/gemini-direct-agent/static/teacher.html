@@ -93,12 +93,19 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const SUBJ = {math:'رياضيات', mathematics:'رياضيات', physics:'فيزياء', chemistry:'كيمياء', biology:'علوم حياة', science:'علوم', arabic:'لغة عربية', french:'لغة فرنسية', english:'لغة إنكليزية', history:'تاريخ', geography:'جغرافيا', civics:'تربية وطنية', economics:'اقتصاد', sociology:'اجتماع', philosophy:'فلسفة', it:'معلوماتية'};
 let tok = ''; try { sessionStorage.removeItem('nabil.admin'); } catch (e) {}
 const am = location.hash.match(/admin=([^&]+)/); if (am) tok = decodeURIComponent(am[1]);
+// The platform opens this page with the already-activated customer's session; keep it in this tab only.
+const qp = new URLSearchParams(location.search);
+let codeSession = qp.get('code_session') || qp.get('session') || '';
+try { if (codeSession) sessionStorage.setItem('nabil.code.session', codeSession); else codeSession = sessionStorage.getItem('nabil.code.session') || ''; } catch (e) {}
+if (qp.has('code_session') || qp.has('session')) history.replaceState(null, '', location.pathname + location.hash);
 // no code: this device's own key; it sees only the exams made on it
 let dev = ''; try { dev = localStorage.getItem('nabil.teacher') || ''; } catch (e) {}
 if (!/^[a-f0-9]{32}$/.test(dev)) { dev = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('nabil.teacher', dev); } catch (e) {} }
 let LIB = [];
 async function call(path, body, raw) {
-  const o = {method: (body || raw) ? 'POST' : 'GET', headers: tok ? {'X-Nabil-Admin': tok} : {'X-Nabil-Teacher': dev}};
+  const headers = tok ? {'X-Nabil-Admin': tok} : {'X-Nabil-Teacher': dev};
+   if (codeSession) headers['X-Nabil-Code-Session'] = codeSession;
+   const o = {method: (body || raw) ? 'POST' : 'GET', headers};
   if (raw) { o.body = raw.data; o.headers['Content-Type'] = raw.type || 'application/octet-stream'; o.headers['X-File-Name'] = encodeURIComponent(raw.name || 'scan.pdf'); }
   else if (body) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
   let r; try { r = await fetch(path, o); } catch (e) { throw new Error('ما في اتصال بالمنصة هلّق. تأكد من الإنترنت وجرّب كمان مرة.'); }
