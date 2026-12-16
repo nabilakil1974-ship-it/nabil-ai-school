@@ -76,7 +76,7 @@ td input{width:62px;min-height:34px;padding:2px 4px;text-align:center}.rv{backgr
    <div><label for="xklass">الشعبة</label><input id="xklass" placeholder="مثلاً: 7B"></div>
   </div>
   <label for="xpaper">ملف المسابقة (الأسئلة) — من التلفون فيك تختار كذا صورة، صفحة بصفحة بالترتيب</label><input id="xpaper" type="file" multiple accept="application/pdf,image/*,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-  <label for="xscheme">ملف أسس التصحيح (إذا ما رفعتو، نبيل بيكتبو وإنت بتراجعو)</label><input id="xscheme" type="file" accept="application/pdf,image/*,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+  <label for="xscheme">ملف أسس التصحيح (إلزامي — لازم ترفعه مع المسابقة)</label><input id="xscheme" type="file" required accept="application/pdf,image/*,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
   <label for="xsheet">ورقة الإجابة</label>
   <select id="xsheet"><option value="lined0">أسطر للكل — عدد الصفحات حسب طول المسابقة (تلقائي)</option><option value="lined">صفحتين</option><option value="lined3">3 صفحات</option><option value="lined4">4 صفحات</option><option value="boxes">ورقة لكل طالب، مربّع لكل تمرين</option></select>
   <label for="xstuds">الطلاب (اختياري) — كل سطر: الرقم والاسم</label><textarea id="xstuds"></textarea>
@@ -156,6 +156,7 @@ $('doExt').onclick = async () => {
   const all = [...$('xpaper').files], p = all[0], s = $('xscheme').files[0], m = $('xm');
   if (all.length > 12) { m.className = 'msg no'; m.textContent = 'أكتر شي 12 صورة.'; return; }
   if (!p) { m.className = 'msg no'; m.textContent = 'اختار ملف المسابقة.'; return; }
+  if (!s) { m.className = 'msg no'; m.textContent = 'ارفع ملف أسس التصحيح أيضاً؛ ما رح أؤلف سلماً بديلاً.'; return; }
   if (p.size > 25e6 || (s && s.size > 25e6)) { m.className = 'msg no'; m.textContent = 'الملف كبير كتير (أكتر من 25 ميغا).'; return; }
   m.className = 'msg'; m.textContent = 'عم إقرا المسابقة وأسس التصحيح… (دقيقة أو دقيقتين)'; $('doExt').disabled = true;
   try {
