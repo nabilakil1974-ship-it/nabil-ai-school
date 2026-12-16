@@ -835,7 +835,7 @@ def _reserve_usd(message: str, history: list) -> float:
 
 @app.post("/api/chat/stream")
 async def chat_stream(payload: MessageRequest, request: Request = None):
-    if not (API_KEY or CLASS_OR_KEY):
+    if not API_KEY:
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     request_id = payload.request_id or uuid.uuid4().hex
     quota = None
@@ -1116,7 +1116,7 @@ async def _student(request: Request):
 
 async def _metered(student, request_id: str, call):
     """One AI call taken from the student's daily questions: reserve, call, settle with the real tokens (refund on failure)."""
-    if not (API_KEY or CLASS_OR_KEY):
+    if not API_KEY:
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     rid = request_id or uuid.uuid4().hex
     if REQUIRE_LOGIN:
@@ -1165,7 +1165,7 @@ async def teach_start(payload: TeachStart, request: Request = None):
     hit = await run_in_threadpool(t.cached, payload.lesson_id, payload.board_lang)
     if hit:
         return {"ok": True, "cached": True, "script": hit}
-    if not (API_KEY or CLASS_OR_KEY):
+    if not API_KEY:
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     # preparing a new lesson uses one of the student's questions; every later student gets it free
     rid = payload.request_id or uuid.uuid4().hex
@@ -1232,7 +1232,7 @@ async def lesson_audio_make(lesson_id: str, background: BackgroundTasks, lang: s
     # open with no code; a few lessons a day per connection (Gemini's free limit is shared by the whole platform)
     if not request.headers.get("x-nabil-admin"):
         _exam_quota(request, "voice", int(os.getenv("NABIL_VOICE_LESSONS_PER_DAY", "6")))
-    if not (API_KEY or CLASS_OR_KEY):
+    if not API_KEY:
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     # free first: on a paid Gemini key the voice would cost money, so it needs the admin's explicit switch
     if accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LESSON_AUDIO_PAID", "") != "1":
@@ -1297,7 +1297,7 @@ async def _start_auto_voice() -> None:
 @app.post("/api/admin/lesson-audio-all")
 async def lesson_audio_all(background: BackgroundTasks, grades: str = "9,12", subject: str = "math", lang: str = "en", request: Request = None):
     """Every lesson of these grades (default: grade 9 and grade 12 maths), one after the other, within the free limit."""
-    if not (API_KEY or CLASS_OR_KEY):
+    if not API_KEY:
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     if accounts.BILLING_MODE == "paid" and os.getenv("NABIL_LESSON_AUDIO_PAID", "") != "1":
         raise HTTPException(status_code=403, detail="المفتاح صار مدفوع: توليد الصوت متوقف إلا بموافقة صريحة (NABIL_LESSON_AUDIO_PAID=1).")
