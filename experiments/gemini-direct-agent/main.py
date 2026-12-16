@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hmac
 import json
 import math
@@ -26,6 +27,8 @@ API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 # class on (60 minutes at a time, with his PIN). Everything else always stays on the free key.
 CLASS_KEY = os.getenv("GEMINI_CLASS_KEY", "").strip()           # a paid Google key (optional)
 CLASS_OR_KEY = os.getenv("OPENROUTER_CLASS_KEY", "").strip()    # or an OpenRouter key: the class voice is paid from its credit
+# Set per request from the customer's activated code; ContextVar keeps concurrent customers' keys isolated.
+_EXAM_CODE_KEY = contextvars.ContextVar("nabil_exam_code_key", default=None)
 CLASS_PIN = os.getenv("NABIL_CLASS_PIN", "").strip()
 _CLASS = {"until": 0.0, "used": 0, "token": ""}   # token: only the teacher's own device (which got it) speaks on the paid voice
 CLASS_MAX_ANSWERS = int(os.getenv("NABIL_CLASS_MAX_ANSWERS", "80"))   # a class pays for at most this many spoken answers
@@ -311,8 +314,13 @@ _exams = None
 
 
 async def _openrouter_exam(system: str, parts, *, json_mode: bool = True):
-    """Exam generation/import via the service's existing OpenRouter class key."""
+    """Exam AI uses the active customer's own activation-code key; admin-only requests may use the service key."""
     import base64
+    exam_key = _EXAM_CODE_KEY.get()
+    if exam_key is None:
+        exam_key = CLASS_OR_KEY
+    if not exam_key:
+        raise RuntimeError("No active OpenRouter key for this exam request")
     import httpx
     content = []
     for part in parts:
@@ -341,7 +349,7 @@ async def _openrouter_exam(system: str, parts, *, json_mode: bool = True):
     async with httpx.AsyncClient(timeout=180) as client:
         response = await client.post(
             "https://openrouter.ai/api/v1/chat/completions",
-            headers={"Authorization": f"Bearer {CLASS_OR_KEY}", "Content-Type": "application/json",
+            headers={"Authorization": f"Bearer {exam_key}", "Content-Type": "application/json",
                      "HTTP-Referer": "https://nabil-openrouter-ali.onrender.com", "X-Title": "NABIL AI exams"},
             json=payload)
     if response.status_code != 200:
@@ -357,6 +365,11 @@ async def _openrouter_exam(system: str, parts, *, json_mode: bool = True):
 
 
 async def _gemini_vision(system: str, parts):
+    code_key = _EXAM_CODE_KEY.get()
+    if code_key is not None:
+        if not code_key:
+            raise RuntimeError("Activation code has no active AI key")
+        return await _openrouter_exam(system, parts)
     if not API_KEY and CLASS_OR_KEY:
         return await _openrouter_exam(system, parts)
     client = genai.Client(api_key=gkey())
@@ -377,9 +390,10 @@ GRADE_PAID_ON = os.getenv("NABIL_GRADE_PAID", "on").strip().lower() not in ("off
 
 
 async def _grade_vision(system: str, parts):
-    """Marking the students' handwriting. Paid OpenRouter model only when NABIL_GRADE_OPENROUTER_MODEL is set (the teacher's
-    choice); otherwise the stronger free Gemini model, falling back to the usual one if it is not available."""
-    if GRADE_PAID_ON and CLASS_OR_KEY:
+    """Mark handwriting with the active customer's own code key; never borrow another customer's or the service key."""
+    code_key = _EXAM_CODE_KEY.get()
+    grade_key = code_key if code_key is not None else CLASS_OR_KEY
+    if (GRADE_PAID_ON or code_key is not None) and grade_key:
         import base64 as _b, httpx
         content = [{"type": "image_url", "image_url": {"url": f"data:{p[0]};base64,{_b.b64encode(p[1]).decode()}"}} if isinstance(p, tuple)
                    else {"type": "text", "text": p} for p in parts]
@@ -387,7 +401,7 @@ async def _grade_vision(system: str, parts):
             try:
                 async with httpx.AsyncClient(timeout=240) as c:
                     r = await c.post("https://openrouter.ai/api/v1/chat/completions",
-                                     headers={"Authorization": f"Bearer {CLASS_OR_KEY}", "X-Title": "NABIL AI grading"},
+                                     headers={"Authorization": f"Bearer {grade_key}", "X-Title": "NABIL AI grading"},
                                      json={"model": model, "temperature": 0.1, "max_tokens": 20000,
                                            "messages": [{"role": "system", "content": system + " Output ONLY the JSON object."},
                                                         {"role": "user", "content": content}]})
@@ -402,6 +416,8 @@ async def _grade_vision(system: str, parts):
                 logger.error("paid grading %s %s: %s", model, r.status_code, r.text[:200])
             except Exception as exc:
                 logger.error("paid grading %s failed: %s", model, exc)
+    if code_key is not None:
+        raise RuntimeError("Grading failed with this activation code's OpenRouter key; refusing a shared-key fallback")
     try:
         client = genai.Client(api_key=gkey())
         ps = [types.Part.from_bytes(data=p[1], mime_type=p[0]) if isinstance(p, tuple) else types.Part.from_text(text=p) for p in parts]
@@ -1024,6 +1040,8 @@ async def _gemini_json(system: str, prompt: str):
     try:
         return await _gemini_json_only(system, prompt)
     except Exception as exc:
+        if _EXAM_CODE_KEY.get() is not None:
+            raise
         if not deepseek.enabled():
             raise
         logger.error("Gemini JSON failed (%s); trying the DeepSeek backup", type(exc).__name__)
@@ -1040,6 +1058,11 @@ def _transient(exc: Exception) -> bool:
 
 
 async def _gemini_json_only(system: str, prompt: str):
+    code_key = _EXAM_CODE_KEY.get()
+    if code_key is not None:
+        if not code_key:
+            raise RuntimeError("Activation code has no active AI key")
+        return await _openrouter_exam(system, [prompt])
     if not API_KEY and CLASS_OR_KEY:
         return await _openrouter_exam(system, [prompt])
     client = genai.Client(api_key=gkey())
@@ -1088,6 +1111,42 @@ def _code_key(request) -> str:
         return openrouter_student_keys._cipher().decrypt(r.key_encrypted.encode()).decode()
     except Exception:
         return ""
+
+
+def _exam_code_key(request) -> str:
+    """Resolve the active activation-code key for exam AI, independently of wallet middleware state."""
+    session = request.headers.get("x-nabil-code-session", "") if request is not None else ""
+    if not session:
+        return ""
+    try:
+        row = openrouter_student_keys.row_by_session(session)
+        if row is None or row.status != "active" or not row.key_encrypted:
+            return ""
+        return openrouter_student_keys._cipher().decrypt(row.key_encrypted.encode()).decode()
+    except Exception:
+        return ""
+
+
+class _ExamCodeKeyMW(_BHM):
+    """Bind each exam request to its own activated code key; ContextVar is safe across concurrent users."""
+    async def dispatch(self, request, call_next):
+        path = request.url.path
+        is_exam_ai = (path in ("/api/exams", "/api/exams/import") or
+                      (path.startswith("/api/exams/") and path.endswith("/grade")))
+        session = request.headers.get("x-nabil-code-session", "")
+        if not is_exam_ai or not session:
+            return await call_next(request)
+        key = _exam_code_key(request)
+        if not key:
+            return _JR(status_code=401, content={"detail": "كود التفعيل غير صالح أو لا يملك مفتاحاً نشطاً. أعد تفعيل الكود."})
+        token = _EXAM_CODE_KEY.set(key)
+        try:
+            return await call_next(request)
+        finally:
+            _EXAM_CODE_KEY.reset(token)
+
+
+app.add_middleware(_ExamCodeKeyMW)
 
 
 def _coded(request) -> bool:
