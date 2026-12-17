@@ -4,6 +4,10 @@ import os
 import sys
 import unittest
 import zipfile
+from unittest.mock import patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
@@ -13,6 +17,7 @@ import accounts
 import auth_routes
 import openrouter_student_keys as osk
 import wallet
+import httpx
 
 
 class PowerPointDurabilityTests(unittest.TestCase):
@@ -80,6 +85,114 @@ class PowerPointDurabilityTests(unittest.TestCase):
             "files": [{"file_id": "cfile_test"}]}]}]})
         self.assertEqual(cid, "container_test")
         self.assertEqual(fid, "cfile_test")
+
+
+    def test_mocked_end_to_end_generate_save_retry_download_and_library(self):
+        session = "test-session-token-for-powerpoint"
+        with osk._engine().begin() as conn:
+            conn.execute(osk._sessions.insert().values(
+                code_id=self.code_id, session_hash=osk._sha(session), created_at=osk._now()
+            ))
+
+        pptx = io.BytesIO()
+        with zipfile.ZipFile(pptx, "w") as archive:
+            archive.writestr("ppt/presentation.xml", "<presentation/>")
+            archive.writestr("ppt/slides/slide1.xml", "<slide/>")
+            archive.writestr("ppt/media/image1.png", b"fake-image")
+        pptx_bytes = pptx.getvalue()
+
+        class ApiResponse:
+            status_code = 200
+            def __init__(self, body):
+                self.body = body
+            def json(self):
+                return self.body
+
+        async def fake_openrouter(method, path, key, **kwargs):
+            if path == "/models":
+                return ApiResponse({"data": [{"id": "fake/model", "pricing": {
+                    "prompt": "0.0000001", "completion": "0.000001"
+                }}]})
+            if path == "/key":
+                return ApiResponse({"data": {"usage": 0.02}})
+            raise AssertionError("Unexpected OpenRouter endpoint: " + path)
+
+        class FakeHttpResponse:
+            def __init__(self, content=b"", body=None):
+                self.content, self.body = content, body or {}
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return self.body
+
+        class FakeAsyncClient:
+            post_calls = 0
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *args):
+                return False
+            async def post(self, *args, **kwargs):
+                type(self).post_calls += 1
+                return FakeHttpResponse(body={
+                    "usage": {"cost": 0.02},
+                    "output": [{"content": [{"container_id": "container_test",
+                        "files": [{"file_id": "cfile_test"}]}]}]
+                })
+            async def get(self, *args, **kwargs):
+                return FakeHttpResponse(content=pptx_bytes)
+
+        class FakeCipher:
+            def decrypt(self, value):
+                return b"fake-openrouter-key"
+
+        app = FastAPI()
+        app.include_router(osk.router)
+        request = {
+            "model": "fake/model", "title": "Plant Transport", "subject": "Biology",
+            "grade": "Grade 12 LS", "language": "English", "instructions": ""
+        }
+        headers = {"x-nabil-code-session": session}
+        with patch.object(osk, "_cipher", return_value=FakeCipher()), \\
+             patch.object(osk, "_openrouter", side_effect=fake_openrouter), \\
+             patch.object(httpx, "AsyncClient", FakeAsyncClient):
+            with TestClient(app) as client:
+                estimate = client.post("/api/student/code/powerpoint/estimate",
+                                        json=request, headers=headers)
+                self.assertEqual(estimate.status_code, 200, estimate.text)
+                op = "mock-e2e-powerpoint-op-0001"
+                generated = client.post("/api/student/code/powerpoint/generate",
+                    json={**request, "approved": True,
+                          "approved_estimate_usd": estimate.json()["estimated_usd"], "op": op},
+                    headers=headers)
+                self.assertEqual(generated.status_code, 200, generated.text)
+                job_id = generated.json()["job_id"]
+                status = client.get(f"/api/student/code/powerpoint/jobs/{job_id}", headers=headers)
+                self.assertEqual(status.status_code, 200, status.text)
+                self.assertEqual(status.json()["status"], "completed", status.text)
+                self.assertEqual(status.json()["slides"], 1)
+                self.assertEqual(status.json()["media"], 1)
+
+                # A retry with the same operation ID must return the saved job, not call OpenRouter again.
+                retry = client.post("/api/student/code/powerpoint/generate",
+                    json={**request, "approved": True,
+                          "approved_estimate_usd": estimate.json()["estimated_usd"], "op": op},
+                    headers=headers)
+                self.assertEqual(retry.status_code, 200, retry.text)
+                self.assertEqual(retry.json()["job_id"], job_id)
+                self.assertEqual(FakeAsyncClient.post_calls, 1)
+
+                # Saved files remain downloadable after the subscription is exhausted.
+                with osk._engine().begin() as conn:
+                    conn.execute(osk.update(osk._codes).where(osk._codes.c.id == self.code_id)
+                                 .values(status="exhausted"))
+                download = client.get(f"/api/student/code/powerpoint/jobs/{job_id}/download",
+                                      headers=headers)
+                self.assertEqual(download.status_code, 200, download.text)
+                self.assertEqual(download.content, pptx_bytes)
+                library = client.get("/api/student/code/powerpoint/library", headers=headers)
+                self.assertEqual(library.status_code, 200, library.text)
+                self.assertEqual(len(library.json()["items"]), 1)
+                self.assertEqual(library.json()["items"][0]["title"], "Plant Transport")
 
 
 if __name__ == "__main__":
