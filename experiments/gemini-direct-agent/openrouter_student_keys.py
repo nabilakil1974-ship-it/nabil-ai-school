@@ -80,7 +80,7 @@ _sessions = Table(
 PACKAGES: Dict[str, Dict[str, Any]] = {
     "PLUS": {"price": 10, "label": "NABIL PLUS", "services": ["lessons"]},
     "PRO": {"price": 20, "label": "NABIL PRO", "services": ["lessons", "ask", "voice"]},
-    "PREMIUM": {"price": 30, "label": "NABIL PREMIUM", "services": ["lessons", "ask", "voice", "exams", "images", "live"]},
+    "PREMIUM": {"price": 30, "label": "NABIL PREMIUM", "services": ["lessons", "ask", "voice", "exams", "images", "live", "prep"]},
     # a teacher's wallet: lesson preparation, exams and grading, the school timetable, plus everything a student has
     "TEACHER": {"price": 0, "label": "NABIL TEACHER", "services": ["lessons", "ask", "voice", "exams", "images", "live", "prep", "timetable"]},
 }
