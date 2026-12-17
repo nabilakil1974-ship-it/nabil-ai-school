@@ -523,7 +523,7 @@ def _build_root_html() -> str:
     )
     # Make the new PowerPoint Studio discoverable from the main student/teacher page.
     scripts += (
-        '<a id="nabilPowerPointShortcut" href="/powerpoint" '
+        '<a id="nabilPowerPointShortcut" href="https://nabil-powerpoint-studio-lite.onrender.com/powerpoint" '
         'aria-label="استوديو PowerPoint الاحترافي">🎞️ استوديو PowerPoint</a>'
         '<style>'
         '#nabilPowerPointShortcut{position:fixed;left:16px;bottom:22px;z-index:99998;'
