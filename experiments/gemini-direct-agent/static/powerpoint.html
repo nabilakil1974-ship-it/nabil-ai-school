@@ -93,24 +93,57 @@ $("estimateBtn").addEventListener("click",async()=>{
  }catch(e){status(e.message);}finally{busy(false);}
 });
 $("cancelBtn").addEventListener("click",()=>{$("estimate").style.display="none";approved=null;lastEstimate=null;status("تم إلغاء الموافقة. لم يبدأ إنشاء العرض.");});
+async function watchJob(jobId){
+ $("createBtn").disabled=true;$("estimateBtn").disabled=true;
+ status("تم حفظ طلبك. نبيل يعمل على إعداد العرض في الخلفية؛ يمكنك ترك الصفحة والعودة لاحقاً.");
+ while(true){
+  const {data}=await api("/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId));
+  if(data.status==="completed"){
+   const r=await fetch(API+"/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId)+"/download",
+    {headers:{"x-nabil-code-session":codeSession},cache:"no-store"});
+   if(!r.ok)throw Error("اكتمل التوليد لكن تعذّر تنزيل الملف. أعد فتح الاستوديو وحاول التنزيل مجدداً.");
+   const blob=await r.blob();if(!blob.size)throw Error("الملف المحفوظ فارغ؛ لم نعتبره تسليماً ناجحاً.");
+   const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="NABIL_AI_Professional_Lesson.pptx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   localStorage.removeItem("nabilPptxPending");localStorage.removeItem("nabilPptxJob");
+   await refreshBalance("اكتمل العرض. المتبقي: "+Number(data.balance_percent_left||0).toFixed(0)+"% من رصيد اشتراكك.");
+   status("اكتمل إنشاء العرض وحُفظ الملف. الشرائح: "+data.slides+" · الوسائط المضمّنة: "+data.media+" · الخصم: $"+Number(data.charged_usd||0).toFixed(3)+". المتبقي: "+Number(data.balance_percent_left||0).toFixed(0)+"%.");
+   $("estimateBtn").disabled=false;return;
+  }
+  if(data.status==="failed"){
+   localStorage.removeItem("nabilPptxPending");localStorage.removeItem("nabilPptxJob");
+   await refreshBalance("تعذّر إكمال العرض؛ تم تحرير الحجز عند تسجيل الفشل.");
+   status(data.message+"\n"+(data.error||"تحقّق من السبب قبل بدء طلب جديد."));
+   $("estimateBtn").disabled=false;return;
+  }
+  status(data.message+" ("+Number(data.progress||0)+"%)\nيمكنك إغلاق الصفحة؛ سيبقى رقم الطلب محفوظاً للعودة إليه.");
+  await new Promise(resolve=>setTimeout(resolve,3500));
+ }
+}
+async function resumePending(){
+ let raw="";try{raw=localStorage.getItem("nabilPptxPending")||"";}catch(_){}
+ if(!raw)return;
+ let p;try{p=JSON.parse(raw);}catch(_){localStorage.removeItem("nabilPptxPending");return;}
+ if(!p||!p.op)return;
+ try{
+  const {data}=await api("/api/student/code/powerpoint/generate",p);
+  localStorage.setItem("nabilPptxJob",data.job_id);
+  await watchJob(data.job_id);
+ }catch(e){status(e.message+"\nلم نرسل طلباً جديداً تلقائياً. راجع الرصيد قبل أي محاولة أخرى.");}
+}
 $("createBtn").addEventListener("click",async()=>{
  if(!approved||!lastEstimate||!ready)return;
  busy(true);$("estimate").style.display="none";
- const startedAt=Date.now();
- const elapsed=()=>{const sec=Math.floor((Date.now()-startedAt)/1000);return String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");};
- status("بدأ نبيل الآن إعداد عرض PowerPoint الخاص بك.\nالوقت التقديري: نحو 5–10 دقائق، وقد يصل إلى 15 دقيقة بحسب حجم العرض.\nالوقت المنقضي: 00:00\nاترك هذه الصفحة مفتوحة، ولا تضغط على إنشاء مرة ثانية أو توافق على تكلفة جديدة.");
- const ticker=setInterval(()=>status("نبيل يعمل الآن على إعداد عرض PowerPoint الخاص بك…\nالوقت التقديري: نحو 5–10 دقائق، وقد يصل إلى 15 دقيقة بحسب حجم العرض.\nالوقت المنقضي: "+elapsed()+"\nقد يستغرق إعداد الشرائح والرسومات وقتاً إضافياً. اترك الصفحة مفتوحة ولا تبدأ طلباً جديداً."),1000);
+ const op=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():(Date.now()+"-"+Math.random().toString(36).slice(2));
+ const p={...approved,approved:true,approved_estimate_usd:lastEstimate.estimated_usd,op};
  try{
-  const op=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():(Date.now()+"-"+Math.random().toString(36).slice(2));
-  const p={...approved,approved:true,approved_estimate_usd:lastEstimate.estimated_usd,op};
-  const {response:r}=await api("/api/student/code/powerpoint/generate",p);
-  const blob=await r.blob();if(!blob.size)throw Error("لم يصل ملف قابل للتنزيل.");
-  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="NABIL_AI_Professional_Lesson.pptx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-  const charged=Number(r.headers.get("X-Nabil-Charged-USD")||0),pct=Number(r.headers.get("X-Nabil-Balance-Percent-Left")||0),before=Number(lastEstimate.balance_left_usd||0),deductionPct=before>0?100*charged/before:0;
-  await refreshBalance("اكتمل الطلب. المتبقي الآن: "+pct+"% من رصيد اشتراكك.");
-  status("اكتمل إنشاء العرض وتنزيله. الشرائح: "+r.headers.get("X-Nabil-Slides")+" · الوسائط المضمّنة: "+r.headers.get("X-Nabil-Embedded-Media")+" · الخصم من رصيد اشتراكك: "+deductionPct.toFixed(1)+"%. المتبقي: "+pct+"%.");
- }catch(e){await refreshBalance();status(e.message+"\nلم يكتمل الإنشاء. تحقّق من نسبة رصيد اشتراكك قبل إعادة المحاولة.");}finally{clearInterval(ticker);busy(false);approved=null;lastEstimate=null;}
+  // Persist the exact idempotency key and approved request before sending it.
+  localStorage.setItem("nabilPptxPending",JSON.stringify(p));
+  const {data}=await api("/api/student/code/powerpoint/generate",p);
+  localStorage.setItem("nabilPptxJob",data.job_id);
+  await watchJob(data.job_id);
+ }catch(e){status(e.message+"\nاحتفظنا بمعرّف الطلب لمنع الخصم المكرر. افحص الرصيد قبل إعادة المحاولة.");}
+ finally{busy(false);approved=null;lastEstimate=null;}
 });
-requestStudentSession();
+requestStudentSession().then(()=>{if(ready)resumePending();});
 })();
 </script></body></html>
