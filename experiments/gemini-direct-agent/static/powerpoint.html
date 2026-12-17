@@ -104,7 +104,7 @@ $("estimateBtn").addEventListener("click",async()=>{
 $("cancelBtn").addEventListener("click",()=>{$("estimate").style.display="none";approved=null;lastEstimate=null;status("تم إلغاء الموافقة. لم يبدأ إنشاء العرض.");});
 async function watchJob(jobId){
  $("createBtn").disabled=true;$("estimateBtn").disabled=true;
- status("تم حفظ طلبك. نبيل يعمل على إعداد العرض في الخلفية؛ يمكنك ترك الصفحة والعودة لاحقاً.");
+ status("تم حفظ طلبك. نبيل يعمل على إعداد العرض في الخلفية. على الاستضافة المجانية، أبقِ الاستوديو مفتوحاً حتى الاكتمال؛ قد يتوقف التنفيذ إذا دخلت الخدمة في السكون.");
  while(true){
   const {data}=await api("/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId));
   if(data.status==="completed"){
@@ -124,7 +124,7 @@ async function watchJob(jobId){
    status(data.message+"\n"+(data.error||"تحقّق من السبب قبل بدء طلب جديد."));
    $("estimateBtn").disabled=!balance||balance.status!=="active";return;
   }
-  status(data.message+" ("+Number(data.progress||0)+"%)\nيمكنك إغلاق الصفحة؛ سيبقى رقم الطلب محفوظاً للعودة إليه.");
+  status(data.message+" ("+Number(data.progress||0)+"%)\nلضمان استمرار التنفيذ على الاستضافة المجانية، أبقِ هذه الصفحة مفتوحة حتى اكتمال العرض.");
   await new Promise(resolve=>setTimeout(resolve,3500));
  }
 }
