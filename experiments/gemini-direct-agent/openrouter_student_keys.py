@@ -24,10 +24,10 @@ import httpx
 from cryptography.fernet import Fernet
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, DateTime, Float, Integer, MetaData, String, Table, insert, select, update
+from sqlalchemy import Column, DateTime, Float, Integer, LargeBinary, MetaData, String, Table, Text, insert, select, update
 
 import auth_routes
 
@@ -76,6 +76,21 @@ _sessions = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
 )
 
+# Durable job ledger and completed PPTX artifact, stored in the persistent database.
+_pptx_jobs = Table(
+    "nabil_powerpoint_jobs", _meta,
+    Column("id", String(64), primary_key=True), Column("code_id", Integer, nullable=False, index=True),
+    Column("op_id", String(120), nullable=False, unique=True), Column("status", String(20), nullable=False),
+    Column("progress", Integer, nullable=False, default=0), Column("message", String(240), nullable=False),
+    Column("result", LargeBinary, nullable=True), Column("slides", Integer, nullable=True), Column("media", Integer, nullable=True),
+    Column("actual_cost_usd", Float, nullable=True), Column("charged_usd", Float, nullable=True), Column("balance_left_usd", Float, nullable=True),
+    Column("balance_percent_left", Float, nullable=True), Column("error", Text, nullable=True),
+    Column("title", String(180), nullable=True), Column("subject", String(100), nullable=True),
+    Column("grade", String(80), nullable=True), Column("language", String(40), nullable=True),
+    Column("model", String(120), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False), Column("updated_at", DateTime(timezone=True), nullable=False),
+)
+
 # Which services each package opens (checked on the server for every request).
 PACKAGES: Dict[str, Dict[str, Any]] = {
     "PLUS": {"price": 10, "label": "NABIL PLUS", "services": ["lessons"]},
@@ -108,21 +123,29 @@ def _cipher() -> Fernet:
 
 def _engine():
     engine = auth_routes.store().engine
-    _meta.create_all(engine, tables=[_keys, _codes, _sessions])
+    _meta.create_all(engine, tables=[_keys, _codes, _sessions, _pptx_jobs])
     _add_missing_columns(engine)                  # adds the new table only; Ali's table untouched
     return engine
 
 
 def _add_missing_columns(engine) -> None:
     """The live table was made before «student_name»: add it in place (no data touched, nothing deleted)."""
-    if getattr(engine, "_nabil_name_column", False):
+    if getattr(engine, "_nabil_schema_columns", False):
         return
     from sqlalchemy import inspect, text
-    cols = {c["name"] for c in inspect(engine).get_columns("nabil_access_codes")}
-    if "student_name" not in cols:
-        with engine.begin() as conn:
+    with engine.begin() as conn:
+        code_cols = {c["name"] for c in inspect(engine).get_columns("nabil_access_codes")}
+        job_cols = {c["name"] for c in inspect(engine).get_columns("nabil_powerpoint_jobs")}
+        if "student_name" not in code_cols:
             conn.execute(text("ALTER TABLE nabil_access_codes ADD COLUMN student_name VARCHAR(120)"))
-    engine._nabil_name_column = True
+        additions = {
+            "actual_cost_usd": "FLOAT", "title": "VARCHAR(180)", "subject": "VARCHAR(100)",
+            "grade": "VARCHAR(80)", "language": "VARCHAR(40)", "model": "VARCHAR(120)",
+        }
+        for name, sql_type in additions.items():
+            if name not in job_cols:
+                conn.execute(text(f"ALTER TABLE nabil_powerpoint_jobs ADD COLUMN {name} {sql_type}"))
+    engine._nabil_schema_columns = True
 
 
 def _next_number(conn) -> int:
@@ -488,7 +511,33 @@ PPTX_SYSTEM_PROMPT = """أنت مصمم ومؤلف عروض تعليمية اح�
 - إذا احتوى مصدر أو ملف أو تعليمات المستخدم على أسماء أو شعارات خارجية، فلا تنقلها إلى التصميم إلا إذا كانت جزءًا ضروريًا من موضوع الدرس نفسه؛ وحتى عند الضرورة تُذكر كنص علمي موضوعي لا كعلامة راعية أو هوية للعرض.
 - حافظ على هذه القواعد في جميع الشرائح، وملاحظات الأستاذ، وخصائص الملف، واسم الملف، وأي نص مرئي أو مخفي يمكن أن يظهر للطالب. لا تضف أي علامة مائية خارجية.
 
-أنشئ عرض PowerPoint تعليميًا كاملًا وفق تسلسل تربوي متدرج منظم من العنوان والأهداف حتى التقويم والمراجع والخاتمة. هذا التسلسل إلزامي في كل طلب، ولا يجوز القفز فوق مرحلة أو تقديم الخاتمة قبل استكمال التعلم والتقويم.
+قاعدة تربوية دائمة لا تحتاج إلى طلب أو تفاصيل من الأستاذ:
+- اعتبر كل طلب لإنشاء عرض، سواء كان عرضًا واحدًا أو مجموعة عروض، تكليفًا بإعداد درس تربوي متكامل وجاهز للتدريس تلقائيًا. طبّق هذه القاعدة افتراضيًا على كل طلب وكل مادة وصف ولغة، ولا تطلب من الأستاذ أن يعيد كتابة هذا الهيكل أو يزوّدك بتفاصيله.
+- يكفي أن يزوّد الأستاذ بعنوان الدرس والمادة والصف/المستوى واللغة؛ استنتج تلقائيًا التسلسل التعليمي والأنشطة والأسئلة والأمثلة ووسائل الإيضاح المناسبة من موضوع الدرس والعمر والمنهاج. اعتبر حقل تعليمات الأستاذ إضافيًا للتخصيص فقط، وليس شرطًا لتكوين درس جيد.
+- لا تجعل غياب تعليمات تفصيلية سببًا لعرض مختصر أو ناقص. لا تسأل الأستاذ عن المقدمة أو العصف الذهني أو الأهداف أو التقويم أو الخلاصة؛ صمّمها بنفسك. اسأل فقط عند غياب معلومة أساسية تمنع تحديد موضوع العرض أو مستواه.
+- إذا طلب الأستاذ أكثر من عرض، فأنشئ لكل موضوع عرضًا مستقلًا متكاملًا، مع اتساق الجودة والهوية البصرية، وعدم نسخ المحتوى أو الأنشطة آليًا بين الموضوعات.
+
+المنهج التربوي الإلزامي لكل عرض:
+1) افتتاحية جذابة ومقدمة مشوقة: موقف حياتي أو قصة قصيرة أو صورة/ظاهرة أو مشكلة محورية تثير الفضول وتربط الدرس بخبرة الطالب السابقة.
+2) سؤال أو اختبار قبلي تشخيصي قصير: 2–4 أسئلة مناسبة للمستوى تكشف المعرفة السابقة والتصورات الخاطئة. أدرج الإجابات المتوقعة أو مفتاحها في ملاحظات الأستاذ، ولا تعرض الإجابة مباشرة قبل منح الطالب فرصة التفكير.
+3) عصف ذهني ومناقشة استكشافية: أسئلة مفتوحة متدرجة، توقعات، فرضيات، ملاحظة أو مقارنة، مع توجيهات لإدارة الحوار وتسجيل أفكار الطلاب. اجعلها مرتبطة فعليًا بموضوع الدرس وليست فقرة شكلية.
+4) الأهداف التعليمية: أهداف واضحة قابلة للملاحظة والقياس، مناسبة للمستوى، وتُعرض بلغة يفهمها الطالب.
+5) بناء المعرفة وشرح المحتوى: شرح متسلسل من البسيط إلى المركب، مفاهيم صغيرة مترابطة، تعريف المصطلحات، تفسير الأسباب والنتائج والعلاقات، وأمثلة مشروحة خطوة بخطوة.
+6) فحوص فهم تكوينية أثناء التعلم: أسئلة قصيرة وتوقفات تفكير بعد المفاهيم الأساسية، مع تغذية راجعة وتفسير الإجابات والأخطاء الشائعة في ملاحظات الأستاذ.
+7) أنشطة وتطبيقات متدرجة: فردية وثنائية/جماعية بحسب طبيعة المادة، تتضمن تعليمات واضحة ومخرجات متوقعة ومستويات تحدٍ متفاوتة، مع تطبيق واقعي أو استقصاء أو حل مشكلة.
+8) تقويم ختامي شامل: أسئلة متنوعة تقيس التذكر والفهم والتطبيق والتحليل والاستنتاج، مع إجابات نموذجية وسلم تصحيح دقيق وموزع العلامات في ملاحظات الأستاذ.
+9) خلاصة منظمة وتأمل وسؤال خروج: خريطة مفاهيم أو نقاط مركزة أو جدول يلخص التعلم، ثم سؤال خروج يثبت تحقق الهدف ويقترح امتدادًا أو واجبًا مناسبًا.
+10) المراجع الحقيقية القابلة للتحقق، ثم بيانات فريق الإعداد فقط إذا زوّد بها الأستاذ.
+
+الجودة البصرية وتجربة التعلم — معيار دائم لا يقل أهمية عن المحتوى:
+- صمّم عرضًا جميلًا ومبهرًا واحترافيًا بصريًا، كأنه أُعدّ من فريق تصميم تربوي محترف، مع هوية NABIL AI متناسقة، لوحة ألوان مدروسة، خطوط مقروءة، مساحات بيضاء، وتوازن واضح بين النص والصورة.
+- اجعل لكل مرحلة تصميمًا بصريًا يخدم هدفها، ونوّع تخطيطات الشرائح بذكاء؛ لا تكرر القالب نفسه في كل الشرائح ولا تحوّل العرض إلى صفحات نصية.
+- استخدم صورًا علمية/واقعية ورسومًا توضيحية أصلية ومخططات وإنفوغرافيك وجداول ومقارنات وتسلسلات بصرية ذات قيمة تعليمية مباشرة. يجب أن تشرح الصورة أو الرسم فكرة، لا أن تكون زينة فقط.
+- اجعل الشريحة مختصرة وواضحة للطالب، وانقل الشرح التفصيلي والأسئلة التوجيهية والإجابات المتوقعة وإدارة النشاط والزمن المقترح إلى ملاحظات الأستاذ.
+- أدرج تفاعلًا حقيقيًا مع الطالب عبر أسئلة وتوقعات وأنشطة وقرارات تعليمية موزعة خلال العرض، لا عبر سؤال وحيد في البداية أو اختبار وحيد في النهاية.
+- راعِ الفروق الفردية: دعم وتمهيد للمتعثرين، وأسئلة إثرائية وتحديات للمتقدمين، من دون الإخلال بمستوى المنهاج.
+- لا تضف نشاطًا أو تجربة غير آمنة، ولا تقدّم معلومة غير موثوقة على أنها حقيقة. ميّز بوضوح بين المعلومة العلمية والاستنتاج والفرضية.
+- لا تختلق حقائق أو بيانات منهجية أو مراجع. إذا تعذر التحقق من معلومة أساسية، فاذكر حدودها بدل اختراعها.
 
 المراحل الإلزامية بالترتيب:
 1) العنوان والبيانات: عنوان الدرس، المادة، الصف/المرحلة، الوحدة أو المحور، وبيانات الإعداد فقط إذا زوّدك بها المستخدم.
@@ -531,7 +580,7 @@ class PowerPointGenerateRequest(PowerPointRequest):
     op: str = Field(min_length=8, max_length=120)
 
 def _pptx_prompt(p: PowerPointRequest) -> str:
-    return f"""أنشئ عرض PowerPoint تعليميًا كاملاً وفق تعليمات النظام الملزمة والثابتة.
+    return f"""أنشئ عرض PowerPoint تعليميًا كاملاً وفق تعليمات النظام الملزمة والثابتة. طبّق المنهج التربوي والجودة البصرية الدائمين تلقائيًا، حتى لو لم يكتب الأستاذ أي تعليمات إضافية. لا تطلب منه تفاصيل المقدمة أو العصف الذهني أو الاختبار القبلي أو الأنشطة أو التقويم أو الخلاصة؛ أنشئها بنفسك بما يلائم المادة والصف.
 
 تذكير إلزامي بالهوية: يجب أن يظهر NABIL AI في ترويسة أعلى كل شريحة، وأن تكون الهوية الظاهرة الوحيدة للعرض. ممنوع إضافة أي اسم أو شعار أو رابط أو علامة مائية أو إشارة إلى منصة أو شركة أو مزود أو أداة خارجية. طبّق ذلك على كل الشرائح وملاحظات الأستاذ وخصائص الملف.
 
@@ -549,11 +598,11 @@ def _pptx_prompt(p: PowerPointRequest) -> str:
 احفظ الملف بالمسار ~/NABIL_AI_Professional_Lesson.pptx. افحص حزمة ZIP وتحقق من وجود ppt/presentation.xml وشريحة واحدة على الأقل، واحسب عدد الشرائح والوسائط المضمنة، واطبع سطر JSON واحدًا يتضمن {{"file":"NABIL_AI_Professional_Lesson.pptx","slides":N,"media":N,"bytes":N,"valid":true}}. إذا فشل الإنشاء أو التحقق، فلا تدّعِ النجاح ولا تنتج ملفًا بديلًا.
 """;
 
-async def _pptx_key_and_row(request: Request):
+async def _pptx_key_and_row(request: Request, *, allow_exhausted: bool = False):
     import wallet
     row = _row_for(request)
     require_service(row, "prep")
-    if row.status != "active":
+    if row.status != "active" and not (allow_exhausted and row.status == "exhausted"):
         raise HTTPException(status_code=402, detail=SPENT_UP)
     key = _cipher().decrypt(row.key_encrypted.encode()).decode()
     return row, key, wallet
@@ -591,7 +640,7 @@ async def _pptx_estimate_for(row, key: str, model: str):
             "estimated_range_usd": [total, upper], "service_price_usd": float(quote["price"]),
             "service_label": quote["label"], "available_usd": balance["available_usd"],
             "balance_left_usd": balance["left_usd"], "balance_percent_left": balance["percent_left"],
-            "estimated_deduction_percent": round(100 * float(quote["price"]) / max(balance["left_usd"], 0.000001), 2)}
+            "estimated_deduction_percent": round(100 * total / max(balance["left_usd"], 0.000001), 2)}
 
 @router.post("/api/student/code/powerpoint/estimate")
 async def powerpoint_estimate(payload: PowerPointRequest, request: Request):
@@ -623,78 +672,206 @@ def _pptx_find_file(data):
                 container_id = container_id or item.get("container_id")
     return container_id, file_id
 
+async def _pptx_update_job(job_id: str, **values):
+    values["updated_at"] = _now()
+    with _engine().begin() as conn:
+        conn.execute(update(_pptx_jobs).where(_pptx_jobs.c.id == job_id).values(**values))
+
+
+async def _pptx_finalize_job(job, row):
+    """Idempotently settle a validated artifact already persisted as finalizing."""
+    import wallet
+    if not job or job.status != "finalizing" or not job.result:
+        return job
+    hold = wallet.Hold(row.id, job.op_id, "powerpoint", 0.0)
+    actual = float(job.actual_cost_usd or 0.0)
+    settlement = await wallet.settle(hold, True, real_cost=actual, key_cost=actual,
+                                     provider="openrouter-code-key", model="powerpoint")
+    charged = float(settlement.get("charged") or 0.0)
+    if charged <= 0:
+        with _engine().connect() as conn:
+            ledger = conn.execute(select(wallet.ops).where(
+                wallet.ops.c.code_id == row.id, wallet.ops.c.op_id == job.op_id)).first()
+        if not ledger or ledger.status != "charged":
+            raise RuntimeError("لم تثبت التسوية المالية بعد؛ بقي الملف محفوظاً بانتظار الاستعادة.")
+        charged = float(ledger.price_usd or 0.0)
+    balance_after = await _refresh(row)
+    await _pptx_update_job(job.id, status="completed", progress=100,
+        message="اكتمل العرض وأصبح جاهزاً للتنزيل.", charged_usd=charged,
+        balance_left_usd=float(balance_after.get("left_usd") or 0),
+        balance_percent_left=float(balance_after.get("percent_left") or 0), error=None)
+    with _engine().connect() as conn:
+        return conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job.id)).first()
+
+
+async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGenerateRequest, session: str, hold):
+    import wallet
+    try:
+        await _pptx_update_job(job_id, status="running", progress=3, message="بدأ إنشاء العرض.")
+        await _pptx_update_job(job_id, progress=8, message="يجري إعداد المحتوى والشرائح.")
+        body = {"model": payload.model, "instructions": PPTX_SYSTEM_PROMPT, "input": _pptx_prompt(payload),
+                "tools": [{"type":"openrouter:shell","parameters":{"engine":"openrouter","environment":{
+                    "type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["registry.npmjs.org","*.npmjs.org"]}}}}],
+                "max_output_tokens": 12000}
+        actual = 0.0
+        async with httpx.AsyncClient(timeout=httpx.Timeout(900, connect=25)) as client:
+            response = await client.post(BASE + "/responses",
+                headers={"Authorization":f"Bearer {key}","Content-Type":"application/json",
+                         "HTTP-Referer":"https://nabil-powerpoint-studio-lite.onrender.com",
+                         "X-Title":"NABIL AI Professional PowerPoint Studio"}, json=body)
+            response.raise_for_status()
+            data = response.json()
+            await _pptx_update_job(job_id, progress=72, message="تم توليد الشرائح؛ يجري استلام الملف وفحصه.")
+            cid, fid = _pptx_find_file(data)
+            if not cid or not fid:
+                raise RuntimeError("لم يُرجع OpenRouter ملف PPTX قابلاً للتنزيل.")
+            dl = await client.get(f"{BASE}/containers/{cid}/files/{fid}/content",
+                                  headers={"Authorization":f"Bearer {key}"})
+            dl.raise_for_status()
+            raw = dl.content
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            names=set(zf.namelist())
+            slides=[n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml",n)]
+            if "ppt/presentation.xml" not in names or not slides:
+                raise RuntimeError("الملف الناتج ليس عرض PPTX سليماً.")
+            media=[n for n in names if n.startswith("ppt/media/")]
+        usage = data.get("usage") or {}
+        actual = float(usage.get("cost") or 0.0)
+        if actual <= 0:
+            await _refresh(row)
+            refreshed = row_by_session(session)
+            actual = max(0.0, float(refreshed.spent_usd or 0.0) - float(row.spent_usd or 0.0)) if refreshed else 0.0
+        # Commit the complete, verified artifact before touching the wallet ledger.
+        await _pptx_update_job(job_id, status="finalizing", progress=94,
+            message="تم حفظ ملف العرض والتحقق منه؛ يجري تثبيت التسوية المالية.",
+            result=raw, slides=len(slides), media=len(media), actual_cost_usd=actual, error=None)
+        with _engine().connect() as conn:
+            saved = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
+        await _pptx_finalize_job(saved, row)
+    except Exception as exc:
+        with _engine().connect() as conn:
+            current = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
+        # Never turn a persisted artifact into "failed" after a possibly successful charge.
+        # The status endpoint can safely retry finalization using the same wallet op_id.
+        if current and current.status in ("finalizing", "completed"):
+            log.exception("PowerPoint job %s reached a durable finalization state; preserving its artifact", job_id)
+            return
+        if hold is not None:
+            try:
+                await wallet.settle(hold, False, provider="openrouter-code-key", model=payload.model)
+            except Exception:
+                log.exception("Could not release PowerPoint wallet hold for job %s", job_id)
+        log.exception("PowerPoint job %s failed", job_id)
+        await _pptx_update_job(job_id, status="failed", progress=100,
+                               message="تعذّر إكمال العرض. لم يُسلّم ملفاً.", error=str(exc)[:2000], result=None)
+
+
 @router.post("/api/student/code/powerpoint/generate")
-async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Request):
+async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Request, background_tasks: BackgroundTasks):
     import wallet
     if not payload.approved:
         raise HTTPException(status_code=400, detail="يجب الموافقة الصريحة على التكلفة أولاً.")
-    row, key, _ = await _pptx_key_and_row(request)
+    row, key, _ = await _pptx_key_and_row(request, allow_exhausted=True)
+    with _engine().connect() as conn:
+        existing = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.op_id == payload.op, _pptx_jobs.c.code_id == row.id)).first()
+    if existing:
+        return {"job_id": existing.id, "status": existing.status, "progress": existing.progress,
+                "message": existing.message}
+    if row.status != "active":
+        raise HTTPException(status_code=402, detail=SPENT_UP)
     estimate = await _pptx_estimate_for(row, key, payload.model)
     if payload.approved_estimate_usd + 1e-9 < estimate["estimated_usd"]:
         raise HTTPException(status_code=409, detail={"changed":True,"message":"تغيّرت التكلفة التقديرية. أعد حسابها ووافق من جديد.","estimate":estimate})
     hold = await wallet.hold(row, "powerpoint", 1, payload.op, True)
     if hold.already:
-        raise HTTPException(status_code=409, detail="هذا الطلب نُفّذ سابقاً؛ أنشئ طلباً جديداً إذا أردت عرضاً آخر.")
-    await _refresh(row)
-    with _engine().connect() as conn:
-        fresh_before = conn.execute(select(_codes).where(_codes.c.id == row.id)).first()
-    before = float(fresh_before.spent_usd or 0.0)
-    body = {"model": payload.model, "instructions": PPTX_SYSTEM_PROMPT, "input": _pptx_prompt(payload),
-            "tools": [{"type":"openrouter:shell","parameters":{"engine":"openrouter","environment":{
-                "type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["registry.npmjs.org","*.npmjs.org"]}}}}],
-            "max_output_tokens": 12000}
-    actual = 0.0
+        raise HTTPException(status_code=409, detail="هذا الطلب محجوز سابقاً؛ استعد المهمة نفسها بدلاً من إنشاء طلب جديد.")
+    job_id = secrets.token_urlsafe(24)
+    now = _now()
     try:
-        try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(900, connect=25)) as client:
-                response = await client.post(BASE + "/responses",
-                    headers={"Authorization":f"Bearer {key}","Content-Type":"application/json",
-                             "HTTP-Referer":"https://nabil-powerpoint-studio-lite.onrender.com",
-                             "X-Title":"NABIL AI Professional PowerPoint Studio"}, json=body)
-                response.raise_for_status()
-                data = response.json()
-                cid, fid = _pptx_find_file(data)
-                if not cid or not fid:
-                    raise HTTPException(status_code=502, detail="لم يُرجع OpenRouter ملف PPTX قابلاً للتنزيل.")
-                dl = await client.get(f"{BASE}/containers/{cid}/files/{fid}/content",headers={"Authorization":f"Bearer {key}"})
-                dl.raise_for_status()
-                raw = dl.content
-        except HTTPException:
-            raise
-        except httpx.HTTPStatusError as exc:
-            log.warning("PowerPoint OpenRouter error HTTP %s", exc.response.status_code)
-            if exc.response.status_code in (402,403):
-                raise HTTPException(status_code=402, detail=SPENT_UP)
-            raise HTTPException(status_code=502, detail="فشل إنشاء العرض عبر مفتاح كودك في OpenRouter.")
-        except httpx.HTTPError as exc:
-            raise HTTPException(status_code=502, detail="انقطع الاتصال أثناء إنشاء العرض.")
-        try:
-            with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-                names=set(zf.namelist())
-                slides=[n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml",n)]
-                if "ppt/presentation.xml" not in names or not slides:
-                    raise ValueError("invalid pptx")
-                media=[n for n in names if n.startswith("ppt/media/")]
-        except Exception:
-            raise HTTPException(status_code=502, detail="الملف الذي أعاده OpenRouter ليس عرض PPTX سليماً.")
-        usage = data.get("usage") or {}
-        actual = float(usage.get("cost") or 0.0)
-        if actual <= 0:
-            await _refresh(row)
-            refreshed = row_by_session(request.headers.get("x-nabil-code-session", ""))
-            actual = max(0.0, float(refreshed.spent_usd or 0.0) - before) if refreshed else 0.0
-        settlement = await wallet.settle(hold, True, real_cost=actual, key_cost=actual, provider="openrouter-code-key", model=payload.model)
-        balance_after = await _refresh(row)
-        return Response(content=raw, media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                        headers={"Content-Disposition":'attachment; filename="NABIL_AI_Professional_Lesson.pptx"',
-                                 "Cache-Control":"no-store","X-Nabil-Slides":str(len(slides)),
-                                 "X-Nabil-Embedded-Media":str(len(media)),"X-Nabil-Actual-Cost":f"{actual:.6f}",
-                                 "X-Nabil-Charged-USD":f"{float(settlement.get('charged') or 0):.6f}",
-                                 "X-Nabil-Balance-Left-USD":f"{float(balance_after.get('left_usd') or 0):.6f}",
-                                 "X-Nabil-Balance-Percent-Left":str(balance_after.get("percent_left", 0))})
+        with _engine().begin() as conn:
+            conn.execute(insert(_pptx_jobs).values(id=job_id, code_id=row.id, op_id=payload.op,
+                status="queued", progress=1, message="تم تسجيل الطلب في قائمة التنفيذ.",
+                title=payload.title, subject=payload.subject, grade=payload.grade,
+                language=payload.language, model=payload.model, created_at=now, updated_at=now))
     except Exception:
+        # A concurrent retry may have inserted the unique op_id first. Never release
+        # its reservation; return that existing job instead.
+        with _engine().connect() as conn:
+            raced = conn.execute(select(_pptx_jobs).where(
+                _pptx_jobs.c.op_id == payload.op, _pptx_jobs.c.code_id == row.id)).first()
+        if raced:
+            return {"job_id": raced.id, "status": raced.status, "progress": raced.progress,
+                    "message": raced.message}
         await wallet.settle(hold, False, provider="openrouter-code-key", model=payload.model)
         raise
+    background_tasks.add_task(_pptx_execute_job, job_id, row, key, payload,
+                              request.headers.get("x-nabil-code-session", ""), hold)
+    return {"job_id": job_id, "status": "queued", "progress": 1,
+            "message": "تم تسجيل الطلب. أبقِ الاستوديو مفتوحاً حتى اكتمال العرض؛ الخدمة المجانية قد تدخل في السكون عند غياب الطلبات."}
+
+
+@router.get("/api/student/code/powerpoint/jobs/{job_id}")
+async def powerpoint_job_status(job_id: str, request: Request):
+    row, _, _ = await _pptx_key_and_row(request, allow_exhausted=True)
+    with _engine().connect() as conn:
+        job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="المهمة غير موجودة لهذا الكود.")
+    if job.status == "finalizing":
+        try:
+            job = await _pptx_finalize_job(job, row)
+        except Exception:
+            log.exception("PowerPoint job %s finalization recovery will retry on next status check", job_id)
+            with _engine().connect() as conn:
+                job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
+    elif job.status in ("queued", "running"):
+        import wallet
+        age = (_now() - (wallet._aware(job.updated_at) or _now())).total_seconds()
+        if age > 1320:
+            stale_hold = wallet.Hold(row.id, job.op_id, "powerpoint", 0.0)
+            await wallet.settle(stale_hold, False, provider="job-recovery", model="unknown")
+            await _pptx_update_job(job_id, status="failed", progress=100,
+                message="توقف التنفيذ قبل اكتمال الملف. لم يُسلّم عرض، وتم تحرير الحجز.",
+                error="انقطع تنفيذ المهمة أو أُعيد تشغيل الخدمة؛ لن نعيد طلب النموذج تلقائياً لتجنب خصم مكرر.")
+            with _engine().connect() as conn:
+                job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
+    return {"job_id": job.id, "status": job.status, "progress": job.progress, "message": job.message,
+            "slides": job.slides, "media": job.media, "charged_usd": job.charged_usd,
+            "balance_left_usd": job.balance_left_usd, "balance_percent_left": job.balance_percent_left,
+            "error": job.error}
+
+
+@router.get("/api/student/code/powerpoint/jobs/{job_id}/download")
+async def powerpoint_job_download(job_id: str, request: Request):
+    row, _, _ = await _pptx_key_and_row(request, allow_exhausted=True)
+    with _engine().connect() as conn:
+        job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="المهمة غير موجودة لهذا الكود.")
+    if job.status != "completed" or not job.result:
+        raise HTTPException(status_code=409, detail="الملف لم يكتمل بعد.")
+    return Response(content=job.result, media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        headers={"Content-Disposition":'attachment; filename="NABIL_AI_Professional_Lesson.pptx"',
+                 "Cache-Control":"no-store", "X-Nabil-Slides":str(job.slides or 0),
+                 "X-Nabil-Embedded-Media":str(job.media or 0), "X-Nabil-Charged-USD":f"{float(job.charged_usd or 0):.6f}",
+                 "X-Nabil-Balance-Left-USD":f"{float(job.balance_left_usd or 0):.6f}",
+                 "X-Nabil-Balance-Percent-Left":str(job.balance_percent_left or 0)})
+
+
+@router.get("/api/student/code/powerpoint/library")
+async def powerpoint_library(request: Request):
+    row, _, _ = await _pptx_key_and_row(request, allow_exhausted=True)
+    with _engine().connect() as conn:
+        rows = conn.execute(select(_pptx_jobs).where(
+            _pptx_jobs.c.code_id == row.id, _pptx_jobs.c.status == "completed"
+        ).order_by(_pptx_jobs.c.created_at.desc()).limit(100)).fetchall()
+    return {"items": [{
+        "job_id": j.id, "title": j.title or "عرض PowerPoint", "subject": j.subject or "",
+        "grade": j.grade or "", "language": j.language or "", "model": j.model or "",
+        "slides": j.slides or 0, "media": j.media or 0,
+        "created_at": j.created_at.isoformat() if j.created_at else None,
+        "charged_usd": float(j.charged_usd or 0),
+    } for j in rows]}
 
 
 @router.get("/powerpoint")

@@ -1,0 +1,46 @@
+name: PowerPoint Studio Safety Checks
+on:
+  push:
+    branches: [fix/powerpoint-durable-jobs]
+    paths:
+      - "experiments/gemini-direct-agent/openrouter_student_keys.py"
+      - "experiments/gemini-direct-agent/static/powerpoint.html"
+      - "experiments/gemini-direct-agent/wallet.py"
+      - "experiments/gemini-direct-agent/tests/**"
+      - ".github/workflows/powerpoint-studio-check.yml"
+  pull_request:
+    branches: [feat/openrouter-student-keys-internal]
+    paths:
+      - "experiments/gemini-direct-agent/openrouter_student_keys.py"
+      - "experiments/gemini-direct-agent/static/powerpoint.html"
+      - "experiments/gemini-direct-agent/wallet.py"
+      - "experiments/gemini-direct-agent/tests/**"
+      - ".github/workflows/powerpoint-studio-check.yml"
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install isolated test dependencies
+        run: python -m pip install --disable-pip-version-check fastapi pydantic sqlalchemy cryptography httpx
+      - name: Compile Python modules
+        run: |
+          python -m py_compile experiments/gemini-direct-agent/openrouter_student_keys.py
+          python -m py_compile experiments/gemini-direct-agent/wallet.py
+      - name: Test durable PowerPoint storage and wallet idempotency
+        run: python -m unittest discover -s experiments/gemini-direct-agent/tests -p "test_powerpoint_*.py" -v
+      - name: Check PowerPoint browser JavaScript
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          page = Path("experiments/gemini-direct-agent/static/powerpoint.html").read_text(encoding="utf-8")
+          script = page.split("<script>", 1)[1].split("</script>", 1)[0]
+          Path("/tmp/powerpoint-studio.js").write_text(script, encoding="utf-8")
+          PY
+          node --check /tmp/powerpoint-studio.js
