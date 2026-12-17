@@ -51,8 +51,8 @@ def _estimate(model, key, title, subject, grade, language, instructions):
     pricing = item.get("pricing") or {}
     prompt = float(pricing.get("prompt") or 0)
     completion = float(pricing.get("completion") or 0)
-    # Allow for lesson research, slide generation and a correction pass.
-    input_tokens, output_tokens = 9000, 11000
+    # Allow for curriculum-ordered lesson research, visual slide generation and a correction pass.
+    input_tokens, output_tokens = 10500, 14000
     model_cost = input_tokens * prompt + output_tokens * completion
     shell_cost = 120 * 0.0001
     estimate = round(model_cost + shell_cost, 4)
@@ -118,21 +118,50 @@ def _find_output_file(data):
     return container_id, file_id
 
 
+CRDP_SYSTEM_PROMPT = """أنت مصمم ومؤلف عروض تعليمية احترافية للمدارس. أنشئ عرض PowerPoint تعليميًا كاملًا وفق التسلسل البنائي المتدرج المتوافق مع منهجية التخطيط التعليمي للمركز التربوي للبحوث والإنماء (CRDP). هذا التسلسل إلزامي في كل طلب إنشاء، ولا يجوز القفز فوق مرحلة أو تقديم الخاتمة قبل استكمال التعلم والتقويم.
+
+المراحل الإلزامية بالترتيب:
+1) العنوان والبيانات: عنوان الدرس، المادة، الصف/المرحلة، الوحدة أو المحور، وبيانات الإعداد فقط إذا زوّدك بها المستخدم.
+2) الأهداف التعليمية: أهداف واضحة قابلة للملاحظة والقياس، تبدأ بأفعال إجرائية مناسبة للمستوى.
+3) التمهيد والعصف الذهني: سؤال محفّز أو موقف واقعي أو صورة/مشكلة تستدعي خبرة المتعلم السابقة وتكشف تصوّراته الأولية.
+4) عرض المحتوى وشرحه: شرح متسلسل من البسيط إلى المركب، وتقسيم المحتوى إلى مفاهيم صغيرة مترابطة، وتعريف المصطلحات، وتوضيح العلاقات والأسباب والنتائج دون قفزات.
+5) المفاهيم والمهارات والقواعد: إبراز المبادئ أو القواعد أو المهارات الأساسية مع أمثلة محلولة خطوة بخطوة وتفسير سبب كل خطوة.
+6) الأنشطة والتطبيق العملي: أنشطة متدرجة ومناسبة للصف، مثل الاختيار أو الإكمال أو المطابقة أو التصنيف أو حل المسائل، مع تعليمات واضحة ومخرجات متوقعة.
+7) التطبيق المقارن أو التفاعلي: ربط التعلم بالحياة أو بموقف جديد، أو المقارنة والاستقصاء والعمل التعاوني، مع سؤال للتفسير أو الاستنتاج.
+8) التقويم الختامي: أسئلة متنوعة تقيس التذكر والفهم والتطبيق والتحليل والاستنتاج، مع إجابات نموذجية أو مفتاح تصحيح في ملاحظات الأستاذ.
+9) المراجع وفريق العمل والخاتمة: مراجع حقيقية قابلة للتحقق فقط، وأسماء فريق الإعداد/المراجعة/التصميم إذا قدمها المستخدم، ثم خلاصة موجزة وسؤال خروج. لا تخترع أسماء أو مصادر أو روابط.
+
+قواعد التنفيذ:
+- حافظ على ترتيب المراحل التسع في كل عرض. لا تحذف مرحلة ولا تخفِها بدمج مبهم، ولا تختصر الشرح إلى عناوين عامة.
+- خطط داخليًا لتوزيع المحتوى على المراحل التسع قبل إنشاء الشرائح.
+- لكل شريحة عنوان واضح ومحتوى بصري موجز وملاحظات أستاذ مفيدة تشمل الشرح الإضافي والأسئلة التوجيهية والإجابات المتوقعة والزمن المقترح عند الحاجة.
+- انقل التفاصيل التربوية الطويلة إلى ملاحظات الأستاذ، ولا تزدحم الشرائح بالنصوص.
+- لا تختلق حقائق أو بيانات منهجية أو مراجع. اكتب [غير محدد] عند غياب معلومة أساسية.
+- استخدم رسومات ومخططات وصورًا ذات قيمة تعليمية فعلية، لا صورًا زخرفية عامة، وضمّن الوسائط داخل PPTX.
+- اجعل النصوص والأشكال قابلة للتحرير قدر الإمكان، وراعِ RTL للعربية وLTR للإنجليزية والفرنسية.
+- حافظ على الدقة العلمية والملاءمة العمرية والتدرج المعرفي.
+- لا تدّعِ أن العرض معتمد رسميًا من CRDP؛ المطلوب اتباع تسلسل تربوي متوافق مع المراحل المحددة لا انتحال اعتماد رسمي.
+""";
+
+
 def _pptx_prompt(p):
-    return f"""Create a complete, premium-quality, editable PowerPoint presentation for a real teacher.
-Lesson title: {p.title}
-Subject: {p.subject}
-Grade/level: {p.grade}
-Presentation language: {p.language}
-Teacher instructions: {p.instructions or "Use sound curriculum-appropriate teaching choices."}
+    return f"""أنشئ عرض PowerPoint تعليميًا كاملاً واحترافيًا وفق تعليمات النظام الملزمة.
 
-You are the presentation author and producer. Create the final .pptx file yourself inside the OpenRouter hosted Linux shell.
-Use PptxGenJS (JavaScript) as the authoring library. Do NOT use python-pptx. If PptxGenJS is unavailable, install it only if the shell permits; otherwise stop and report failure.
-The deck must be a complete lesson, not an outline: title/engaging hook, measurable objectives, prerequisite activation, sequenced explanation from simple to complex, accurate worked examples, meaningful diagrams/visuals/charts, guided activity, independent practice, formative assessment with answer key, summary/exit ticket, and teacher speaker notes with timing and expected answers.
-Use varied layouts, intentional typography, strong contrast, consistent but non-repetitive visual identity, meaningful diagrams and custom vector visuals (SVG) embedded in slides. Respect right-to-left Arabic layout when language is Arabic and left-to-right for English/French. Keep text and shapes editable; embed all visual assets in the PPTX. Do not use placeholder text, generic filler, or repeated template slides. Target 16–24 polished slides unless the topic genuinely needs fewer.
-Write exactly ~/NABIL_AI_Professional_Lesson.pptx. Then inspect the ZIP package, verify ppt/presentation.xml and at least one slide, count slides and embedded media, and print one JSON line containing {"file":"NABIL_AI_Professional_Lesson.pptx","slides":N,"media":N,"bytes":N,"valid":true}. If generation or verification fails, do not claim success and do not produce a substitute file.
-The final response should identify the generated file and its container file id so the application can download it."""
+بيانات الطلب:
+عنوان الدرس: {p.title}
+المادة: {p.subject}
+الصف/المستوى: {p.grade}
+لغة العرض: {p.language}
+تعليمات الأستاذ الإضافية: {p.instructions or "اختر أمثلة وأنشطة مناسبة للمستوى والمنهاج."}
 
+أنت مؤلف العرض ومنتجه. أنشئ ملف PPTX النهائي بنفسك داخل OpenRouter hosted Linux shell.
+استخدم PptxGenJS (JavaScript) لإنشاء الشرائح. لا تستخدم python-pptx. إذا لم تكن PptxGenJS متاحة، ثبّتها فقط إذا سمحت بيئة shell؛ وإلا أبلغ عن الفشل.
+يجب أن يكون العرض درسًا مكتملًا لا مخططًا مختصرًا، ويغطي المراحل التسع بالترتيب المحدد في تعليمات النظام. استهدف 16–24 شريحة مصممة بعناية، وزد أو قلّل العدد فقط إذا اقتضت طبيعة الموضوع.
+استخدم تخطيطات متنوعة وخطوطًا واضحة وتباينًا قويًا وهوية بصرية متناسقة ورسومات تعليمية أصلية ومخططات ورسوم SVG مضمنة. لا تستخدم شرائح مكررة أو نصوصًا حشوية أو عناصر نائبة. احترم اتجاه الكتابة RTL للعربية وLTR للإنجليزية والفرنسية. أضف ملاحظات الأستاذ إلى الشرائح.
+أدرج المراجع الفعلية القابلة للتحقق فقط. لا تخترع مرجعًا أو رابطًا أو اسم فريق.
+
+احفظ الملف بالمسار ~/NABIL_AI_Professional_Lesson.pptx. بعد الإنشاء افحص حزمة ZIP، وتحقق من وجود ppt/presentation.xml وشريحة واحدة على الأقل، واحسب عدد الشرائح والوسائط المضمنة، واطبع سطر JSON واحدًا يتضمن {"file":"NABIL_AI_Professional_Lesson.pptx","slides":N,"media":N,"bytes":N,"valid":true}. إذا فشل الإنشاء أو التحقق، فلا تدّعِ النجاح ولا تنتج ملفًا بديلًا.
+يجب أن يحدد الرد النهائي الملف المنشأ ومعرّف ملف الحاوية ليتمكن التطبيق من تنزيله."""
 
 @router.post("/api/powerpoint/generate")
 def generate(payload: GenerateRequest):
@@ -142,7 +171,7 @@ def generate(payload: GenerateRequest):
                          payload.grade, payload.language, payload.instructions)
     if payload.approved_estimate_usd < estimate["estimated_usd"]:
         raise HTTPException(409, "التكلفة المقدّرة تغيّرت؛ أعد عرض التقدير ووافق عليه قبل المتابعة.")
-    body = {"model": payload.model, "input": _pptx_prompt(payload),
+    body = {"model": payload.model, "instructions": CRDP_SYSTEM_PROMPT, "input": _pptx_prompt(payload),
             "tools": [{
                 "type": "openrouter:shell",
                 "parameters": {
