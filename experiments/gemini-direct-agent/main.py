@@ -105,7 +105,7 @@ _BILLED = {("POST", "/api/exams"): "exam_make", ("POST", "/api/exams/import"): "
 class _WalletMW(_BHM):
     async def dispatch(self, request, call_next):
         service = _BILLED.get((request.method, request.url.path))
-        if not service or wallet.bypass(request) or class_device(request):
+        if not service or wallet.bypass(request):
             return await call_next(request)
         body = await request.body()
         try:
@@ -243,7 +243,7 @@ async def tts_route(t: str, v: str = "rami", request: Request = None):
         ck = _code_key(request)                            # a paying code: Nabil's good voice on the code's own OpenRouter key
         if ck:
             request.state.code_key_used = True
-        return await _gemini_voice(t, paid=class_device(request) or bool(ck), or_key=ck)
+        return await _gemini_voice(t, paid=class_device(request) or bool(ck), or_key=ck, class_session=class_device(request))
     try:
         audio = await tts.synth(t, v)
     except Exception as exc:
@@ -256,7 +256,7 @@ _GEM_CACHE: dict = {}
 _GEM_OFF = {"day": ""}
 
 
-async def _gemini_voice(t: str, paid: bool = False, or_key: str = ""):
+async def _gemini_voice(t: str, paid: bool = False, or_key: str = "", class_session: bool = False):
     """A whole answer of the live Nabil read by Gemini's voice — free daily share only. When Google's free limit is used up
     (or the key is a paid one without the admin's switch) it answers 503 and the page reads it with Rami."""
     today = accounts.now().date().isoformat()
@@ -275,7 +275,7 @@ async def _gemini_voice(t: str, paid: bool = False, or_key: str = ""):
     if key not in _GEM_CACHE:
         try:
             if or_key:
-                if paid:
+                if class_session:
                     _CLASS["used"] += 1
                 pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(or_key, text), timeout=35)
             elif paid and CLASS_OR_KEY:
@@ -1661,7 +1661,8 @@ async def class_try(payload: ClassReq, request: Request):
     if not student_key:
         raise HTTPException(status_code=401, detail="فعّل كود الطالب أولاً.")
     await class_mode(ClassReq(pin=payload.pin, on=True, minutes=max(5, int((_CLASS["until"] - __import__("time").time()) // 60) or 60)), request)
-    return await _gemini_voice("أهلا وسهلا يا شباب، أنا الأستاذ نبيل، ويلّا نبلّش الحصة.", paid=True, or_key=student_key)
+    request.state.code_key_used = True
+    return await _gemini_voice("أهلا وسهلا يا شباب، أنا الأستاذ نبيل، ويلّا نبلّش الحصة.", paid=True, or_key=student_key, class_session=True)
 
 
 @app.get("/api/class-mode")
