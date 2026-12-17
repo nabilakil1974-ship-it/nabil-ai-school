@@ -48,7 +48,7 @@ const val=id=>$(id).value.trim();
 const MODEL_ID="anthropic/claude-sonnet-4.5";
 function status(t){$("status").textContent=t}
 function busy(on){$("estimateBtn").disabled=on;if(on)$("createBtn").disabled=true;}
-function errorText(d){const x=d&&d.detail;const raw=typeof x==="string"?x:(x&&typeof x==="object"?(x.message||JSON.stringify(x)):"تعذّر إتمام الطلب.");return /openrouter|claude|deepseek|gemini|anthropic/i.test(raw)?"تعذّر إكمال هذه الخطوة حالياً. لم يكتمل إنشاء العرض. يمكنك إبلاغ الأستاذ نبيل ليتحقق من الطلب قبل إعادة المحاولة.":raw;}
+function errorText(d){const x=d&&d.detail;const raw=typeof x==="string"?x:(x&&typeof x==="object"?(x.message||JSON.stringify(x)):"تعذّر إتمام الطلب.");return /openrouter|claude|deepseek|gemini|anthropic/i.test(raw)?"لم يكتمل إنشاء العرض، ولذلك لم تُخصم تكلفة إنشاء PowerPoint من رصيدك. يمكنك إبلاغ الأستاذ نبيل ليتحقق من سبب التعثّر قبل إعادة المحاولة.":raw;}
 async function api(path,body){
  const r=await fetch(API+path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","x-nabil-code-session":codeSession},body:body?JSON.stringify(body):undefined,cache:"no-store"});
  const d=await r.json().catch(()=>({}));
