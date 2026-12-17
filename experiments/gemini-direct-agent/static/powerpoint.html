@@ -62,7 +62,7 @@ async function requestStudentSession(){
  try{
   const {data}=await api("/api/student/code/balance");
   if(data.status!=="active")throw Error("كود اشتراكك غير نشط أو نفد رصيده.");
-  if(!Array.isArray(data.services)||!data.services.includes("prep"))throw Error("هذه الميزة متاحة لكود NABIL TEACHER الذي يتضمن أدوات التحضير.");
+  if(!Array.isArray(data.services)||!data.services.includes("prep"))throw Error("هذه الميزة متاحة لكود NABIL PREMIUM أو NABIL TEACHER.");
   ready=true;
   status("تم التحقق من كودك بنجاح. أدخل مواصفات الدرس لحساب التكلفة.");
   $("estimateBtn").disabled=false;
