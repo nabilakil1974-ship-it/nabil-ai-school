@@ -102,14 +102,12 @@ async function requestStudentSession(){
   if(!Array.isArray(data.services)||!data.services.includes("prep"))throw Error("هذه الميزة متاحة لكود NABIL PREMIUM أو NABIL TEACHER.");
   showBalance(data);
   if(data.status!=="active"){
-   let pendingJob="",pendingRequest="";
-   try{pendingJob=localStorage.getItem("nabilPptxJob")||"";pendingRequest=localStorage.getItem("nabilPptxPending")||"";}catch(_){}
-   if(data.status==="exhausted"&&(pendingJob||pendingRequest)){
+   if(data.status==="exhausted"){
     ready=true;$("estimateBtn").disabled=true;
-    status("انتهى رصيد الكود، لكن سنستعيد طلب العرض السابق فقط؛ لن نبدأ أي طلب مدفوع جديد.");
+    status("انتهى رصيد الكود. يمكنك تصفح مكتبة عروضك وتنزيل ملفاتك السابقة، لكن لا يمكن إنشاء عرض جديد.");
     return;
    }
-   throw Error("كود اشتراكك غير نشط أو نفد رصيده.");
+   throw Error("كود اشتراكك غير نشط.");
   }
   ready=true;
   status("تم التحقق من كودك بنجاح. أدخل مواصفات الدرس لحساب التكلفة.");
