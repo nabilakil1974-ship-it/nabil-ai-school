@@ -240,7 +240,10 @@ SAMPLE_AR = ("يا أبطال، اليوم رح نتعرّف على المجمو
 async def tts_route(t: str, v: str = "rami", request: Request = None):
     await _student_or_admin(request)
     if v == "gemini":
-        ck = _code_key(request)                            # a paying code: Nabil's good voice on the code's own OpenRouter key
+        code_session = request.headers.get("x-nabil-code-session", "") if request is not None else ""
+        ck = _code_key(request)                            # a code session uses only that student's own OpenRouter key
+        if code_session and not ck:
+            raise HTTPException(status_code=401, detail="كود الطالب غير صالح أو لا يملك مفتاح OpenRouter نشطاً. أعد تفعيل الكود.")
         if ck:
             request.state.code_key_used = True
         return await _gemini_voice(t, paid=class_device(request) or bool(ck), or_key=ck, class_session=class_device(request))
@@ -869,7 +872,10 @@ def _reserve_usd(message: str, history: list) -> float:
 @app.post("/api/chat/stream")
 async def chat_stream(payload: MessageRequest, request: Request = None):
     # Resolve the paid routes before requiring the platform's Gemini key.
+    code_session = request.headers.get("x-nabil-code-session", "") if request is not None else ""
     code_key = _code_key(request)
+    if code_session and not code_key:
+        raise HTTPException(status_code=401, detail="كود الطالب غير صالح أو لا يملك مفتاح OpenRouter نشطاً. أعد تفعيل الكود.")
     in_class = (class_device(request) and bool(CLASS_OR_KEY)) or bool(code_key)
     if not API_KEY and not in_class:
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
@@ -1118,8 +1124,8 @@ def image_quota() -> "images.ImageQuota":
 
 
 def _code_key(request) -> str:
-    """The OpenRouter key of the activation code behind this request (wallet on, code active), else ""."""
-    if request is None or not wallet.enabled():
+    """Resolve only the active OpenRouter key belonging to this exact activation-code session."""
+    if request is None:
         return ""
     try:
         r = openrouter_student_keys.row_by_session(request.headers.get("x-nabil-code-session", ""))
@@ -1167,11 +1173,12 @@ app.add_middleware(_ExamCodeKeyMW)
 
 
 def _coded(request) -> bool:
-    """A student/teacher with an activation code while the wallet is on: they pay per use, so no account and no guest limit."""
-    if request is None or not wallet.enabled():
+    """A valid activated student code with its own active OpenRouter key needs no separate account login."""
+    if request is None:
         return False
     try:
-        return openrouter_student_keys.row_by_session(request.headers.get("x-nabil-code-session", "")) is not None
+        r = openrouter_student_keys.row_by_session(request.headers.get("x-nabil-code-session", ""))
+        return bool(r is not None and r.status == "active" and r.key_encrypted)
     except Exception:
         return False
 
