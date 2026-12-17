@@ -96,6 +96,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
             conn.execute(osk._sessions.insert().values(
                 code_id=self.code_id, session_hash=osk._sha(session), created_at=osk._now()
             ))
+        self.assertIsNotNone(osk.row_by_session(session), "test session must resolve before HTTP request")
 
         pptx = io.BytesIO()
         with zipfile.ZipFile(pptx, "w") as archive:
