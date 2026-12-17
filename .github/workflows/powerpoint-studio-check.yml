@@ -1,0 +1,32 @@
+name: PowerPoint Studio Safety Checks
+on:
+  pull_request:
+    branches: [feat/openrouter-student-keys-internal]
+    paths:
+      - "experiments/gemini-direct-agent/openrouter_student_keys.py"
+      - "experiments/gemini-direct-agent/static/powerpoint.html"
+      - ".github/workflows/powerpoint-studio-check.yml"
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Compile Python modules
+        run: |
+          python -m py_compile experiments/gemini-direct-agent/openrouter_student_keys.py
+          python -m py_compile experiments/gemini-direct-agent/wallet.py
+      - name: Check PowerPoint browser JavaScript
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          page = Path("experiments/gemini-direct-agent/static/powerpoint.html").read_text(encoding="utf-8")
+          script = page.split("<script>", 1)[1].split("</script>", 1)[0]
+          Path("/tmp/powerpoint-studio.js").write_text(script, encoding="utf-8")
+          PY
+          node --check /tmp/powerpoint-studio.js
