@@ -142,7 +142,7 @@ class _WalletMW(_BHM):
 
 app.add_middleware(_WalletMW)
 # CORS outermost, so the platform can read the wallet's answers too (price to approve, balance used up).
-app.add_middleware(_CORS, allow_origins=[o.strip() for o in os.getenv("NABIL_CODE_ORIGINS", "https://nabil-ai-tutor-preview.onrender.com").split(",") if o.strip()],
+app.add_middleware(_CORS, allow_origins=list(dict.fromkeys([o.strip() for o in os.getenv("NABIL_CODE_ORIGINS", "https://nabil-ai-tutor-preview.onrender.com").split(",") if o.strip()] + ["https://nabil-powerpoint-studio-lite.onrender.com"])),
                    allow_methods=["GET", "POST"], allow_headers=["content-type", "x-nabil-code-session", "x-nabil-op", "x-nabil-approve"])
 
 
