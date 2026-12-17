@@ -1,10 +1,18 @@
 name: PowerPoint Studio Safety Checks
 on:
+  push:
+    branches: [fix/powerpoint-durable-jobs]
+    paths:
+      - "experiments/gemini-direct-agent/openrouter_student_keys.py"
+      - "experiments/gemini-direct-agent/static/powerpoint.html"
+      - "experiments/gemini-direct-agent/wallet.py"
+      - ".github/workflows/powerpoint-studio-check.yml"
   pull_request:
     branches: [feat/openrouter-student-keys-internal]
     paths:
       - "experiments/gemini-direct-agent/openrouter_student_keys.py"
       - "experiments/gemini-direct-agent/static/powerpoint.html"
+      - "experiments/gemini-direct-agent/wallet.py"
       - ".github/workflows/powerpoint-studio-check.yml"
 jobs:
   syntax:
