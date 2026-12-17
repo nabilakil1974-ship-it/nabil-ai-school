@@ -523,7 +523,7 @@ def _build_root_html() -> str:
     )
     # Make the new PowerPoint Studio discoverable from the main student/teacher page.
     scripts += (
-        '<a id="nabilPowerPointShortcut" target="_blank" href="https://nabil-powerpoint-studio-lite.onrender.com/powerpoint" '
+        '<a id="nabilPowerPointShortcut" target="_blank" href="https://nabil-openrouter-ali.onrender.com/powerpoint" '
         'aria-label="استوديو PowerPoint الاحترافي">🎞️ استوديو PowerPoint</a>'
         '<style>'
         '#nabilPowerPointShortcut{position:fixed;left:16px;bottom:22px;z-index:99998;'
@@ -534,13 +534,6 @@ def _build_root_html() -> str:
         '@media(max-width:600px){#nabilPowerPointShortcut{left:10px;bottom:104px;'
         'font-size:12px;padding:9px 12px}}'
         '</style>'
-        '<script id="nabilPowerPointSessionBridge">'
-        'window.addEventListener("message",function(ev){'
-        'if(ev.origin!=="https://nabil-powerpoint-studio-lite.onrender.com"||!ev.data||ev.data.type!=="NABIL_PPTX_SESSION_REQUEST")return;'
-        'var session="";try{session=localStorage.getItem("nabilCodeSession")||"";}catch(_){ }'
-        'if(ev.source)ev.source.postMessage({type:"NABIL_PPTX_SESSION",session:session},ev.origin);'
-        '});'
-        '</script>'
     )
     boundary = html.lower().rfind("</body>")
     if boundary < 0:
