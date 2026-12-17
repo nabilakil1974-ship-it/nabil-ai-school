@@ -719,8 +719,8 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
             current = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
         # Never turn a persisted artifact into "failed" after a possibly successful charge.
         # The status endpoint can safely retry finalization using the same wallet op_id.
-        if current and current.status == "finalizing":
-            log.exception("PowerPoint job %s awaits idempotent finalization recovery", job_id)
+        if current and current.status in ("finalizing", "completed"):
+            log.exception("PowerPoint job %s reached a durable finalization state; preserving its artifact", job_id)
             return
         if hold is not None:
             try:
