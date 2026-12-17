@@ -1168,6 +1168,20 @@ function showQuota(q){
 }
 async function refreshAccount(){
  try{
+  // An active activation-code session is the student's login.
+  let codeSession='';try{codeSession=localStorage.getItem('nabilCodeSession')||''}catch(_){}
+  if(codeSession){
+   try{
+    const cr=await fetch('/api/student/code/balance',{headers:{'x-nabil-code-session':codeSession},cache:'no-store'});
+    const cd=await cr.json().catch(()=>({}));
+    if(cr.ok&&cd.status==='active'){
+     hideLogin();$('quotaWho').textContent='كود الطالب مفعّل';$('quota').hidden=true;return;
+    }
+    if(cr.status===401||cr.status===403||cd.status==='exhausted'){
+     try{localStorage.removeItem('nabilCodeSession');localStorage.removeItem('nabilGateOk')}catch(_){}
+    }
+   }catch(_){}
+  }
   const r=await fetch('/api/me',{credentials:'same-origin'});
   if(r.status===401){showLogin(false);return}
   const me=await r.json();
