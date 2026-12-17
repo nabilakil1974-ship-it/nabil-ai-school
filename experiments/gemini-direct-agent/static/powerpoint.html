@@ -66,10 +66,19 @@ async function requestStudentSession(){
  if(!codeSession){status("فعّل كود اشتراكك أولاً من صفحة تفعيل الكود، ثم افتح الاستوديو من جديد.");return;}
  try{
   const {data}=await api("/api/student/code/balance");
-  if(data.status!=="active")throw Error("كود اشتراكك غير نشط أو نفد رصيده.");
   if(!Array.isArray(data.services)||!data.services.includes("prep"))throw Error("هذه الميزة متاحة لكود NABIL PREMIUM أو NABIL TEACHER.");
-  ready=true;
   showBalance(data);
+  if(data.status!=="active"){
+   let pendingJob="",pendingRequest="";
+   try{pendingJob=localStorage.getItem("nabilPptxJob")||"";pendingRequest=localStorage.getItem("nabilPptxPending")||"";}catch(_){}
+   if(data.status==="exhausted"&&(pendingJob||pendingRequest)){
+    ready=true;$("estimateBtn").disabled=true;
+    status("انتهى رصيد الكود، لكن سنستعيد طلب العرض السابق فقط؛ لن نبدأ أي طلب مدفوع جديد.");
+    return;
+   }
+   throw Error("كود اشتراكك غير نشط أو نفد رصيده.");
+  }
+  ready=true;
   status("تم التحقق من كودك بنجاح. أدخل مواصفات الدرس لحساب التكلفة.");
   $("estimateBtn").disabled=false;
  }catch(e){codeSession="";ready=false;status(e.message);}
@@ -105,22 +114,24 @@ async function watchJob(jobId){
    const blob=await r.blob();if(!blob.size)throw Error("الملف المحفوظ فارغ؛ لم نعتبره تسليماً ناجحاً.");
    const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="NABIL_AI_Professional_Lesson.pptx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
    localStorage.removeItem("nabilPptxPending");localStorage.removeItem("nabilPptxJob");
-   await refreshBalance("اكتمل العرض. المتبقي: "+Number(data.balance_percent_left||0).toFixed(0)+"% من رصيد اشتراكك.");
+   const balance=await refreshBalance("اكتمل العرض. المتبقي: "+Number(data.balance_percent_left||0).toFixed(0)+"% من رصيد اشتراكك.");
    status("اكتمل إنشاء العرض وحُفظ الملف. الشرائح: "+data.slides+" · الوسائط المضمّنة: "+data.media+" · الخصم: $"+Number(data.charged_usd||0).toFixed(3)+". المتبقي: "+Number(data.balance_percent_left||0).toFixed(0)+"%.");
-   $("estimateBtn").disabled=false;return;
+   $("estimateBtn").disabled=!balance||balance.status!=="active";return;
   }
   if(data.status==="failed"){
    localStorage.removeItem("nabilPptxPending");localStorage.removeItem("nabilPptxJob");
-   await refreshBalance("تعذّر إكمال العرض؛ تم تحرير الحجز عند تسجيل الفشل.");
+   const balance=await refreshBalance("تعذّر إكمال العرض؛ تم تحرير الحجز عند تسجيل الفشل.");
    status(data.message+"\n"+(data.error||"تحقّق من السبب قبل بدء طلب جديد."));
-   $("estimateBtn").disabled=false;return;
+   $("estimateBtn").disabled=!balance||balance.status!=="active";return;
   }
   status(data.message+" ("+Number(data.progress||0)+"%)\nيمكنك إغلاق الصفحة؛ سيبقى رقم الطلب محفوظاً للعودة إليه.");
   await new Promise(resolve=>setTimeout(resolve,3500));
  }
 }
 async function resumePending(){
- let raw="";try{raw=localStorage.getItem("nabilPptxPending")||"";}catch(_){}
+ let raw="",jobId="";
+ try{raw=localStorage.getItem("nabilPptxPending")||"";jobId=localStorage.getItem("nabilPptxJob")||"";}catch(_){}
+ if(jobId){try{await watchJob(jobId);}catch(e){status(e.message+"\nيمكنك العودة لاحقاً لمتابعة الملف المحفوظ.");}return;}
  if(!raw)return;
  let p;try{p=JSON.parse(raw);}catch(_){localStorage.removeItem("nabilPptxPending");return;}
  if(!p||!p.op)return;
