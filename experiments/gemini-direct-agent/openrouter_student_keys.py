@@ -10,8 +10,13 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import io
+import json
+import logging
 import os
+import re
 import secrets
+import zipfile
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
@@ -20,7 +25,7 @@ from cryptography.fernet import Fernet
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import Column, DateTime, Float, Integer, MetaData, String, Table, insert, select, update
 
@@ -467,3 +472,198 @@ async def ask(payload: AskRequest, request: Request):
 async def code_page():
     """The student's page: type the code once, see what is left, ask Nabil."""
     return FileResponse(Path(__file__).resolve().parent / "static" / "code.html")
+
+
+# ---------------- professional PowerPoint: the activated code's own OpenRouter key ----------------
+PPTX_SYSTEM_PROMPT = """أنت مصمم ومؤلف عروض تعليمية احترافية للمدارس. أنشئ عرض PowerPoint تعليميًا كاملًا وفق التسلسل البنائي المتدرج المتوافق مع منهجية التخطيط التعليمي للمركز التربوي للبحوث والإنماء (CRDP). هذا التسلسل إلزامي في كل طلب، ولا يجوز القفز فوق مرحلة أو تقديم الخاتمة قبل استكمال التعلم والتقويم.
+
+المراحل الإلزامية بالترتيب:
+1) العنوان والبيانات: عنوان الدرس، المادة، الصف/المرحلة، الوحدة أو المحور، وبيانات الإعداد فقط إذا زوّدك بها المستخدم.
+2) الأهداف التعليمية: أهداف واضحة قابلة للملاحظة والقياس، تبدأ بأفعال إجرائية مناسبة للمستوى.
+3) التمهيد والعصف الذهني: سؤال محفّز أو موقف واقعي أو صورة/مشكلة تستدعي خبرة المتعلم السابقة وتكشف تصوّراته الأولية.
+4) عرض المحتوى وشرحه: شرح متسلسل من البسيط إلى المركب، وتقسيم المحتوى إلى مفاهيم صغيرة مترابطة، وتعريف المصطلحات، وتوضيح العلاقات والأسباب والنتائج دون قفزات.
+5) المفاهيم والمهارات والقواعد: إبراز المبادئ أو القواعد أو المهارات الأساسية مع أمثلة محلولة خطوة بخطوة وتفسير سبب كل خطوة.
+6) الأنشطة والتطبيق العملي: أنشطة متدرجة ومناسبة للصف، مثل الاختيار أو الإكمال أو المطابقة أو التصنيف أو حل المسائل، مع تعليمات واضحة ومخرجات متوقعة.
+7) التطبيق المقارن أو التفاعلي: ربط التعلم بالحياة أو بموقف جديد، أو المقارنة والاستقصاء والعمل التعاوني، مع سؤال للتفسير أو الاستنتاج.
+8) التقويم الختامي: أسئلة متنوعة تقيس التذكر والفهم والتطبيق والتحليل والاستنتاج، مع إجابات نموذجية أو مفتاح تصحيح في ملاحظات الأستاذ.
+9) المراجع وفريق العمل والخاتمة: مراجع حقيقية قابلة للتحقق فقط، وأسماء فريق الإعداد/المراجعة/التصميم إذا قدمها المستخدم، ثم خلاصة موجزة وسؤال خروج. لا تخترع أسماء أو مصادر أو روابط.
+
+قواعد التنفيذ:
+- حافظ على ترتيب المراحل التسع في كل عرض. لا تحذف مرحلة ولا تخفِها بدمج مبهم، ولا تختصر الشرح إلى عناوين عامة.
+- خطط داخليًا لتوزيع المحتوى على المراحل التسع قبل إنشاء الشرائح.
+- لكل شريحة عنوان واضح ومحتوى بصري موجز وملاحظات أستاذ مفيدة تشمل الشرح الإضافي والأسئلة التوجيهية والإجابات المتوقعة والزمن المقترح عند الحاجة.
+- انقل التفاصيل التربوية الطويلة إلى ملاحظات الأستاذ، ولا تزدحم الشرائح بالنصوص.
+- لا تختلق حقائق أو بيانات منهجية أو مراجع. اكتب [غير محدد] عند غياب معلومة أساسية.
+- استخدم رسومات ومخططات وصورًا ذات قيمة تعليمية فعلية، لا صورًا زخرفية عامة، وضمّن الوسائط داخل PPTX.
+- اجعل النصوص والأشكال قابلة للتحرير قدر الإمكان، وراعِ RTL للعربية وLTR للإنجليزية والفرنسية.
+- حافظ على الدقة العلمية والملاءمة العمرية والتدرج المعرفي.
+- لا تدّعِ أن العرض معتمد رسميًا من CRDP؛ المطلوب اتباع تسلسل تربوي متوافق مع المراحل المحددة لا انتحال اعتماد رسمي.
+""";
+
+class PowerPointRequest(BaseModel):
+    model: str = Field(default="anthropic/claude-sonnet-4.5", max_length=120)
+    title: str = Field(min_length=2, max_length=180)
+    subject: str = Field(min_length=2, max_length=100)
+    grade: str = Field(min_length=1, max_length=80)
+    language: str = Field(default="Arabic", max_length=40)
+    instructions: str = Field(default="", max_length=2500)
+
+class PowerPointGenerateRequest(PowerPointRequest):
+    approved: bool = False
+    approved_estimate_usd: float = Field(default=0, ge=0, le=100)
+    op: str = Field(min_length=8, max_length=120)
+
+def _pptx_prompt(p: PowerPointRequest) -> str:
+    return f"""أنشئ عرض PowerPoint تعليميًا كاملاً وفق تعليمات النظام الملزمة.
+
+عنوان الدرس: {p.title}
+المادة: {p.subject}
+الصف/المستوى: {p.grade}
+لغة العرض: {p.language}
+تعليمات الأستاذ: {p.instructions or "اختر أمثلة وأنشطة مناسبة للمستوى والمنهاج."}
+
+أنشئ ملف PPTX النهائي بنفسك داخل OpenRouter hosted Linux shell باستخدام PptxGenJS (JavaScript) فقط. لا تستخدم python-pptx. إذا لم تكن PptxGenJS متاحة، ثبّتها فقط إذا سمحت بيئة shell؛ وإلا أبلغ عن الفشل.
+يجب أن يكون العرض درسًا مكتملًا لا مخططًا مختصرًا، ويغطي المراحل التسع بالترتيب. استهدف 16–24 شريحة مصممة بعناية، وزد أو قلّل العدد فقط إذا اقتضت طبيعة الموضوع.
+استخدم تخطيطات متنوعة وخطوطًا واضحة وتباينًا قويًا وهوية بصرية متناسقة ورسومات تعليمية أصلية ومخططات ورسوم SVG مضمنة. لا تستخدم شرائح مكررة أو نصوصًا حشوية أو عناصر نائبة. احترم RTL للعربية وLTR للإنجليزية والفرنسية. أضف ملاحظات الأستاذ إلى الشرائح.
+أدرج المراجع الفعلية القابلة للتحقق فقط. لا تخترع مرجعًا أو رابطًا أو اسم فريق.
+
+احفظ الملف بالمسار ~/NABIL_AI_Professional_Lesson.pptx. افحص حزمة ZIP وتحقق من وجود ppt/presentation.xml وشريحة واحدة على الأقل، واحسب عدد الشرائح والوسائط المضمنة، واطبع سطر JSON واحدًا يتضمن {"file":"NABIL_AI_Professional_Lesson.pptx","slides":N,"media":N,"bytes":N,"valid":true}. إذا فشل الإنشاء أو التحقق، فلا تدّعِ النجاح ولا تنتج ملفًا بديلًا.
+""";
+
+async def _pptx_key_and_row(request: Request):
+    import wallet
+    row = _row_for(request)
+    require_service(row, "prep")
+    if row.status != "active":
+        raise HTTPException(status_code=402, detail=SPENT_UP)
+    key = _cipher().decrypt(row.key_encrypted.encode()).decode()
+    return row, key, wallet
+
+async def _pptx_estimate_for(row, key: str, model: str):
+    import wallet
+    try:
+        resp = await _openrouter("GET", "/models", key)
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="تعذّر الاتصال بـOpenRouter لحساب التكلفة.")
+    if resp.status_code != 200:
+        raise HTTPException(status_code=401 if resp.status_code in (401, 403) else 502,
+                            detail="مفتاح كودك غير صالح أو تعذّر جلب أسعار النموذج.")
+    models = resp.json().get("data", [])
+    item = next((x for x in models if x.get("id") == model), None)
+    if not item:
+        raise HTTPException(status_code=400, detail="النموذج المختار غير متاح على مفتاح كودك.")
+    pricing = item.get("pricing") or {}
+    try:
+        model_cost = 10500 * float(pricing.get("prompt") or 0) + 14000 * float(pricing.get("completion") or 0)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=502, detail="تعذّر قراءة تسعير النموذج.")
+    shell_cost = 120 * 0.0001
+    model_estimate = round(model_cost + shell_cost, 4)
+    quote = wallet.quote("powerpoint")
+    total = round(max(float(quote["price"]), model_estimate), 4)
+    upper = round(max(float(quote["price"]), model_estimate * 1.6 + 0.0001), 4)
+    await _refresh(row)
+    fresh = row_by_session(request_session := "") if False else None
+    balance = wallet.totals(row)
+    if float(balance.get("available_usd") or 0) + 1e-9 < total:
+        raise HTTPException(status_code=402, detail={"wallet":"low","message":"رصيد كودك لا يكفي للتكلفة التقديرية لهذا العرض. اشحن كودك أولاً.","estimated_usd":total})
+    return {"model": model, "estimated_openrouter_usd": model_estimate, "estimated_usd": total,
+            "estimated_range_usd": [total, upper], "service_price_usd": float(quote["price"]),
+            "service_label": quote["label"], "available_usd": balance["available_usd"]}
+
+@router.post("/api/student/code/powerpoint/estimate")
+async def powerpoint_estimate(payload: PowerPointRequest, request: Request):
+    row, key, _ = await _pptx_key_and_row(request)
+    return await _pptx_estimate_for(row, key, payload.model)
+
+def _pptx_find_file(data):
+    container_id = file_id = None
+    def walk(value):
+        if isinstance(value, dict):
+            yield value
+            for v in value.values():
+                yield from walk(v)
+        elif isinstance(value, list):
+            for v in value:
+                yield from walk(v)
+    for item in walk(data):
+        if isinstance(item.get("container_id"), str):
+            container_id = item["container_id"]
+        direct = item.get("file_id") or item.get("id")
+        if isinstance(direct, str) and direct.startswith("cfile_"):
+            file_id = direct
+        for f in item.get("files", []) if isinstance(item.get("files"), list) else []:
+            candidate = f if isinstance(f, str) else ((f.get("file_id") or f.get("id")) if isinstance(f, dict) else None)
+            if isinstance(candidate, str) and candidate.startswith("cfile_"):
+                file_id = candidate
+                if isinstance(f, dict):
+                    container_id = container_id or f.get("container_id")
+                container_id = container_id or item.get("container_id")
+    return container_id, file_id
+
+@router.post("/api/student/code/powerpoint/generate")
+async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Request):
+    import wallet
+    if not payload.approved:
+        raise HTTPException(status_code=400, detail="يجب الموافقة الصريحة على التكلفة أولاً.")
+    row, key, _ = await _pptx_key_and_row(request)
+    estimate = await _pptx_estimate_for(row, key, payload.model)
+    if payload.approved_estimate_usd + 1e-9 < estimate["estimated_usd"]:
+        raise HTTPException(status_code=409, detail={"changed":True,"message":"تغيّرت التكلفة التقديرية. أعد حسابها ووافق من جديد.","estimate":estimate})
+    hold = await wallet.hold(row, "powerpoint", 1, payload.op, True)
+    if hold.already:
+        raise HTTPException(status_code=409, detail="هذا الطلب نُفّذ سابقاً؛ أنشئ طلباً جديداً إذا أردت عرضاً آخر.")
+    before = float(row.spent_usd or 0.0)
+    body = {"model": payload.model, "instructions": PPTX_SYSTEM_PROMPT, "input": _pptx_prompt(payload),
+            "tools": [{"type":"openrouter:shell","parameters":{"engine":"openrouter","environment":{
+                "type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["registry.npmjs.org","*.npmjs.org"]}}}}],
+            "max_output_tokens": 12000}
+    actual = 0.0
+    try:
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(900, connect=25)) as client:
+                response = await client.post(BASE + "/responses",
+                    headers={"Authorization":f"Bearer {key}","Content-Type":"application/json",
+                             "HTTP-Referer":"https://nabil-powerpoint-studio-lite.onrender.com",
+                             "X-Title":"NABIL AI Professional PowerPoint Studio"}, json=body)
+                response.raise_for_status()
+                data = response.json()
+                cid, fid = _pptx_find_file(data)
+                if not cid or not fid:
+                    raise HTTPException(status_code=502, detail="لم يُرجع OpenRouter ملف PPTX قابلاً للتنزيل.")
+                dl = await client.get(f"{BASE}/containers/{cid}/files/{fid}/content",headers={"Authorization":f"Bearer {key}"})
+                dl.raise_for_status()
+                raw = dl.content
+        except HTTPException:
+            raise
+        except httpx.HTTPStatusError as exc:
+            log.warning("PowerPoint OpenRouter error HTTP %s", exc.response.status_code)
+            if exc.response.status_code in (402,403):
+                raise HTTPException(status_code=402, detail=SPENT_UP)
+            raise HTTPException(status_code=502, detail="فشل إنشاء العرض عبر مفتاح كودك في OpenRouter.")
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=502, detail="انقطع الاتصال أثناء إنشاء العرض.")
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+                names=set(zf.namelist())
+                slides=[n for n in names if re.fullmatch(r"ppt/slides/slide\\d+\\.xml",n)]
+                if "ppt/presentation.xml" not in names or not slides:
+                    raise ValueError("invalid pptx")
+                media=[n for n in names if n.startswith("ppt/media/")]
+        except Exception:
+            raise HTTPException(status_code=502, detail="الملف الذي أعاده OpenRouter ليس عرض PPTX سليماً.")
+        usage = data.get("usage") or {}
+        actual = float(usage.get("cost") or 0.0)
+        if actual <= 0:
+            await _refresh(row)
+            refreshed = row_by_session(request.headers.get("x-nabil-code-session", ""))
+            actual = max(0.0, float(refreshed.spent_usd or 0.0) - before) if refreshed else 0.0
+        await wallet.settle(hold, True, real_cost=actual, key_cost=actual, provider="openrouter-code-key", model=payload.model)
+        await _refresh(row)
+        return Response(content=raw, media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                        headers={"Content-Disposition":'attachment; filename="NABIL_AI_Professional_Lesson.pptx"',
+                                 "Cache-Control":"no-store","X-Nabil-Slides":str(len(slides)),
+                                 "X-Nabil-Embedded-Media":str(len(media)),"X-Nabil-Actual-Cost":f"{actual:.6f}"})
+    except Exception:
+        await wallet.settle(hold, False, provider="openrouter-code-key", model=payload.model)
+        raise
