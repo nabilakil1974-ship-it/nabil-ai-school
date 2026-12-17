@@ -38,6 +38,12 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <div id="estimate"><div>نسبة الخصم المتوقعة من رصيد اشتراكك: <strong id="cost"></strong></div><div class="hint" id="range"></div><div class="hint">لن يبدأ نبيل إعداد العرض قبل موافقتك الصريحة. يُحدّث رصيد اشتراكك بعد اكتمال الإنشاء وفق النتيجة الفعلية.</div><div class="actions"><button class="primary" id="createBtn">أوافق على نسبة الخصم — أنشئ العرض</button><button class="secondary" id="cancelBtn">إلغاء</button></div></div>
 <div id="balancePanel" style="margin-top:14px;padding:14px;border:1px solid #31566b;border-radius:12px;background:#081b29;display:none"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>رصيد اشتراكك</strong><strong id="balancePercent">—</strong></div><div style="height:9px;background:#20394b;border-radius:9px;overflow:hidden;margin:9px 0"><div id="balanceBar" style="height:100%;width:0;background:#36c5a0;transition:width .3s"></div></div><div id="balanceChange" class="hint" style="margin-top:7px"></div></div>
 <div id="status" role="status">بانتظار التحقق من كود NABIL AI النشط…</div>
+<section style="margin-top:24px;border-top:1px solid var(--line);padding-top:18px">
+<h2 style="font-size:21px;margin:0 0 6px">مكتبة عروضك المحفوظة</h2>
+<p class="hint">العروض التي اكتمل إنشاؤها تُحفظ هنا، ويمكن تنزيلها مجدداً دون إعادة توليدها أو خصم رصيد جديد.</p>
+<div class="field"><label for="librarySearch">ابحث في العروض المحفوظة</label><input id="librarySearch" placeholder="عنوان الدرس أو المادة أو الصف"></div>
+<div id="libraryStatus" class="hint">جارٍ تحميل المكتبة…</div><div id="libraryItems" style="display:grid;gap:10px;margin-top:10px"></div>
+</section>
 <p class="secure">تتم معالجة طلبك بأمان من خلال NABIL AI. لا تظهر في هذه الصفحة أي مفاتيح أو تفاصيل تقنية.</p>
 </section></main>
 <script>
@@ -59,6 +65,33 @@ async function api(path,body){
 
 function showBalance(d,changeText=""){if(!d||typeof d.percent_left!=="number")return;$("balancePanel").style.display="block";$("balancePercent").textContent=d.percent_left+"% متبقٍ";$("balanceBar").style.width=Math.max(0,Math.min(100,d.percent_left))+"%";$("balanceBar").style.background=d.percent_left<=10?"#e05252":d.percent_left<=30?"#e6a23c":"#36c5a0";$("balanceChange").textContent=changeText;}
 async function refreshBalance(changeText=""){try{const {data}=await api("/api/student/code/balance");showBalance(data,changeText);return data;}catch(_){return null;}}
+let libraryItems=[];
+function renderLibrary(){
+ const q=($("librarySearch").value||"").trim().toLocaleLowerCase();
+ const root=$("libraryItems");root.replaceChildren();
+ const rows=libraryItems.filter(x=>[x.title,x.subject,x.grade,x.language].join(" ").toLocaleLowerCase().includes(q));
+ if(!rows.length){$("libraryStatus").textContent=libraryItems.length?"لا توجد نتائج مطابقة.":"لا توجد عروض مكتملة محفوظة لهذا الكود بعد.";return;}
+ $("libraryStatus").textContent="العروض المحفوظة: "+rows.length;
+ for(const item of rows){
+  const card=document.createElement("article");card.style.cssText="border:1px solid var(--line);border-radius:12px;padding:12px;background:#0a2030";
+  const h=document.createElement("strong");h.textContent=item.title;card.appendChild(h);
+  const meta=document.createElement("div");meta.className="hint";meta.textContent=[item.subject,item.grade,item.language,item.slides+" شريحة",item.media+" وسائط",item.created_at?new Date(item.created_at).toLocaleDateString():""].filter(Boolean).join(" · ");card.appendChild(meta);
+  const btn=document.createElement("button");btn.className="secondary";btn.style.marginTop="9px";btn.textContent="تنزيل العرض المحفوظ";
+  btn.addEventListener("click",()=>downloadSaved(item.job_id,btn));card.appendChild(btn);root.appendChild(card);
+ }
+}
+async function loadLibrary(){
+ if(!codeSession)return;
+ try{const {data}=await api("/api/student/code/powerpoint/library");libraryItems=Array.isArray(data.items)?data.items:[];renderLibrary();}
+ catch(e){$("libraryStatus").textContent="تعذّر تحميل المكتبة: "+e.message;}
+}
+async function downloadSaved(jobId,button){
+ button.disabled=true;const old=button.textContent;button.textContent="جارٍ تجهيز التنزيل…";
+ try{const r=await fetch(API+"/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId)+"/download",{headers:{"x-nabil-code-session":codeSession},cache:"no-store"});if(!r.ok)throw Error("تعذّر تنزيل العرض المحفوظ.");const blob=await r.blob();if(!blob.size)throw Error("الملف المحفوظ فارغ.");const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="NABIL_AI_Saved_Lesson.pptx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);button.textContent="تم بدء التنزيل";}
+ catch(e){button.textContent=e.message;}
+ finally{button.disabled=false;if(button.textContent==="تم بدء التنزيل")setTimeout(()=>{button.textContent=old;},2500);}
+}
+$("librarySearch").addEventListener("input",renderLibrary);
 async function requestStudentSession(){
  try{
   codeSession=localStorage.getItem("nabilCodeSession")||"";
@@ -160,6 +193,6 @@ $("createBtn").addEventListener("click",async()=>{
   $("createBtn").disabled=true;
  }
 });
-requestStudentSession().then(()=>{if(ready)resumePending();});
+requestStudentSession().then(()=>{if(ready){loadLibrary();resumePending();}});
 })();
 </script></body></html>
