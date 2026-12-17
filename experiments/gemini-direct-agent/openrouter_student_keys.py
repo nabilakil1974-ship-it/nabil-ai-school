@@ -722,6 +722,14 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
                 status="queued", progress=1, message="تم تسجيل الطلب في قائمة التنفيذ.",
                 created_at=now, updated_at=now))
     except Exception:
+        # A concurrent retry may have inserted the unique op_id first. Never release
+        # its reservation; return that existing job instead.
+        with _engine().connect() as conn:
+            raced = conn.execute(select(_pptx_jobs).where(
+                _pptx_jobs.c.op_id == payload.op, _pptx_jobs.c.code_id == row.id)).first()
+        if raced:
+            return {"job_id": raced.id, "status": raced.status, "progress": raced.progress,
+                    "message": raced.message}
         await wallet.settle(hold, False, provider="openrouter-code-key", model=payload.model)
         raise
     background_tasks.add_task(_pptx_execute_job, job_id, row, key, payload,
