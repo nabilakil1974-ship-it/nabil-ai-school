@@ -52,6 +52,20 @@ class PowerPointDurabilityTests(unittest.TestCase):
         columns = {c["name"] for c in inspect(osk._engine()).get_columns("nabil_powerpoint_jobs")}
         self.assertTrue({"result", "status", "code_id", "op_id", "title", "subject", "grade", "language", "model"} <= columns)
 
+
+    def test_legacy_database_migration_adds_library_columns(self):
+        from sqlalchemy import create_engine, inspect, text
+        engine = create_engine("sqlite://")
+        with engine.begin() as conn:
+            conn.execute(text("CREATE TABLE nabil_access_codes (id INTEGER PRIMARY KEY)"))
+            conn.execute(text("CREATE TABLE nabil_powerpoint_jobs (id VARCHAR(64) PRIMARY KEY, status VARCHAR(20))"))
+        osk._add_missing_columns(engine)
+        code_columns = {c["name"] for c in inspect(engine).get_columns("nabil_access_codes")}
+        job_columns = {c["name"] for c in inspect(engine).get_columns("nabil_powerpoint_jobs")}
+        self.assertIn("student_name", code_columns)
+        self.assertTrue({"actual_cost_usd", "title", "subject", "grade", "language", "model"} <= job_columns)
+        engine.dispose()
+
     def test_wallet_success_charges_once_and_retries_are_idempotent(self):
         async def run():
             hold = await wallet.hold(self.row, "powerpoint", 1, "pptx-idempotency-test-0001", True)
