@@ -563,8 +563,9 @@ async def _pptx_estimate_for(row, key: str, model: str):
     total = round(max(float(quote["price"]), model_estimate), 4)
     upper = round(max(float(quote["price"]), model_estimate * 1.6 + 0.0001), 4)
     await _refresh(row)
-    fresh = row_by_session(request_session := "") if False else None
-    balance = wallet.totals(row)
+    with _engine().connect() as conn:
+        fresh = conn.execute(select(_codes).where(_codes.c.id == row.id)).first()
+    balance = wallet.totals(fresh)
     if float(balance.get("available_usd") or 0) + 1e-9 < total:
         raise HTTPException(status_code=402, detail={"wallet":"low","message":"رصيد كودك لا يكفي للتكلفة التقديرية لهذا العرض. اشحن كودك أولاً.","estimated_usd":total})
     return {"model": model, "estimated_openrouter_usd": model_estimate, "estimated_usd": total,
@@ -613,7 +614,7 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
     hold = await wallet.hold(row, "powerpoint", 1, payload.op, True)
     if hold.already:
         raise HTTPException(status_code=409, detail="هذا الطلب نُفّذ سابقاً؛ أنشئ طلباً جديداً إذا أردت عرضاً آخر.")
-    before = float(row.spent_usd or 0.0)
+    await _refresh(row)\n    with _engine().connect() as conn:\n        fresh_before = conn.execute(select(_codes).where(_codes.c.id == row.id)).first()\n    before = float(fresh_before.spent_usd or 0.0)
     body = {"model": payload.model, "instructions": PPTX_SYSTEM_PROMPT, "input": _pptx_prompt(payload),
             "tools": [{"type":"openrouter:shell","parameters":{"engine":"openrouter","environment":{
                 "type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["registry.npmjs.org","*.npmjs.org"]}}}}],
