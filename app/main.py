@@ -358,7 +358,7 @@ app.include_router(routes_lesson_factory.router, prefix="/api")
 app.include_router(routes_lesson_export.router, prefix="/api")
 app.include_router(routes_smart_labs.router, prefix="/api")
 app.include_router(routes_live_avatar.router, prefix="/api", tags=["live-avatar"])
-app.include_router(routes_timetable.router, prefix="/api")
+app.include_router(routes_timetable.router, prefix="/api")\napp.include_router(routes_powerpoint.router)
 
 # routes_admin already contains:
 # /admin
