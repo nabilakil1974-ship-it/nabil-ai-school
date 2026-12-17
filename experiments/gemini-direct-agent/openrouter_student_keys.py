@@ -614,7 +614,7 @@ async def _pptx_estimate_for(row, key: str, model: str):
             "estimated_range_usd": [total, upper], "service_price_usd": float(quote["price"]),
             "service_label": quote["label"], "available_usd": balance["available_usd"],
             "balance_left_usd": balance["left_usd"], "balance_percent_left": balance["percent_left"],
-            "estimated_deduction_percent": round(100 * float(quote["price"]) / max(balance["left_usd"], 0.000001), 2)}
+            "estimated_deduction_percent": round(100 * total / max(balance["left_usd"], 0.000001), 2)}
 
 @router.post("/api/student/code/powerpoint/estimate")
 async def powerpoint_estimate(payload: PowerPointRequest, request: Request):
