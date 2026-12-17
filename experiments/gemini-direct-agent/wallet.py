@@ -74,6 +74,7 @@ settings = Table(
 # `real`: our estimated real cost per pack when the paid route serves it (free Gemini: 0) — for the margin table.
 DEFAULT_PRICES: Dict[str, Dict[str, Any]] = {
     "lesson_prep":    {"label": "تحضير درس", "kind": "fixed", "price": 0.50, "per": 1, "unit": "تحضير", "need": "prep", "real": 0.016},
+    "powerpoint":     {"label": "إنشاء عرض PowerPoint احترافي", "kind": "fixed", "price": 0.50, "per": 1, "unit": "عرض", "need": "prep", "real": 0.02},
     "exam_make":      {"label": "مسابقة (أسئلة + أسس التصحيح)", "kind": "fixed", "price": 0.50, "per": 1, "unit": "مسابقة", "need": "exams", "real": 0.025},
     "exam_grade":     {"label": "تصحيح المسابقات", "kind": "fixed", "price": 0.75, "per": 3, "unit": "ورقة", "need": "exams", "real": 0.48},
     "timetable":      {"label": "جدول المدارس للحصص", "kind": "fixed", "price": 5.00, "per": 1, "unit": "جدول", "need": "timetable", "real": 0.05},
