@@ -47,7 +47,7 @@ const PLATFORM_ORIGIN="https://nabil-ai-tutor-preview.onrender.com";
 let codeSession="",approved=null,lastEstimate=null,ready=false;
 const val=id=>$(id).value.trim();
 function status(t){$("status").textContent=t}
-function busy(on){$("estimateBtn").disabled=on;$("createBtn").disabled=on}
+function busy(on){$("estimateBtn").disabled=on;if(on)$("createBtn").disabled=true;}
 function errorText(d){const x=d&&d.detail;return typeof x==="string"?x:(x&&typeof x==="object"?(x.message||JSON.stringify(x)):"تعذّر إتمام الطلب.")}
 async function api(path,body){
  const r=await fetch(API+path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","x-nabil-code-session":codeSession},body:body?JSON.stringify(body):undefined,cache:"no-store"});
