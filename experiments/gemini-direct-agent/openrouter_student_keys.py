@@ -409,7 +409,9 @@ async def _refresh(r) -> Dict[str, Any]:
             status = "exhausted"
             conn.execute(update(_codes).where(_codes.c.id == r.id).values(status=status))
     left = t["percent_left"]
-    return {"percent_left": left, "status": status, "stations": STATIONS, "package": r.package,
+    return {"percent_left": left, "limit_usd": t["limit_usd"], "spent_usd": t["spent_usd"],
+            "left_usd": t["left_usd"], "available_usd": t["available_usd"],
+            "status": status, "stations": STATIONS, "package": r.package,
             "label": PACKAGES[r.package]["label"], "services": PACKAGES[r.package]["services"]}
 
 
@@ -570,7 +572,9 @@ async def _pptx_estimate_for(row, key: str, model: str):
         raise HTTPException(status_code=402, detail={"wallet":"low","message":"رصيد كودك لا يكفي للتكلفة التقديرية لهذا العرض. اشحن كودك أولاً.","estimated_usd":total})
     return {"model": model, "estimated_openrouter_usd": model_estimate, "estimated_usd": total,
             "estimated_range_usd": [total, upper], "service_price_usd": float(quote["price"]),
-            "service_label": quote["label"], "available_usd": balance["available_usd"]}
+            "service_label": quote["label"], "available_usd": balance["available_usd"],
+            "balance_left_usd": balance["left_usd"], "balance_percent_left": balance["percent_left"],
+            "estimated_deduction_percent": round(100 * float(quote["price"]) / max(balance["left_usd"], 0.000001), 2)}
 
 @router.post("/api/student/code/powerpoint/estimate")
 async def powerpoint_estimate(payload: PowerPointRequest, request: Request):
@@ -662,12 +666,15 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
             await _refresh(row)
             refreshed = row_by_session(request.headers.get("x-nabil-code-session", ""))
             actual = max(0.0, float(refreshed.spent_usd or 0.0) - before) if refreshed else 0.0
-        await wallet.settle(hold, True, real_cost=actual, key_cost=actual, provider="openrouter-code-key", model=payload.model)
-        await _refresh(row)
+        settlement = await wallet.settle(hold, True, real_cost=actual, key_cost=actual, provider="openrouter-code-key", model=payload.model)
+        balance_after = await _refresh(row)
         return Response(content=raw, media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
                         headers={"Content-Disposition":'attachment; filename="NABIL_AI_Professional_Lesson.pptx"',
                                  "Cache-Control":"no-store","X-Nabil-Slides":str(len(slides)),
-                                 "X-Nabil-Embedded-Media":str(len(media)),"X-Nabil-Actual-Cost":f"{actual:.6f}"})
+                                 "X-Nabil-Embedded-Media":str(len(media)),"X-Nabil-Actual-Cost":f"{actual:.6f}",
+                                 "X-Nabil-Charged-USD":f"{float(settlement.get('charged') or 0):.6f}",
+                                 "X-Nabil-Balance-Left-USD":f"{float(balance_after.get('left_usd') or 0):.6f}",
+                                 "X-Nabil-Balance-Percent-Left":str(balance_after.get("percent_left", 0))})
     except Exception:
         await wallet.settle(hold, False, provider="openrouter-code-key", model=payload.model)
         raise
