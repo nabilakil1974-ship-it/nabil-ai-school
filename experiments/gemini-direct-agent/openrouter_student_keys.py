@@ -668,3 +668,9 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
     except Exception:
         await wallet.settle(hold, False, provider="openrouter-code-key", model=payload.model)
         raise
+
+
+@router.get("/powerpoint")
+async def powerpoint_studio_page():
+    """PowerPoint Studio shares the same origin as code activation, so it can use the active code session safely."""
+    return FileResponse(Path(__file__).resolve().parent / "static" / "powerpoint.html")
