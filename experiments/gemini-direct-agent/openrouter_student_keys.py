@@ -817,7 +817,7 @@ async def powerpoint_job_status(job_id: str, request: Request):
 
 @router.get("/api/student/code/powerpoint/jobs/{job_id}/download")
 async def powerpoint_job_download(job_id: str, request: Request):
-    row, _, _ = await _pptx_key_and_row(request)
+    row, _, _ = await _pptx_key_and_row(request, allow_exhausted=True)
     with _engine().connect() as conn:
         job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
     if not job:
