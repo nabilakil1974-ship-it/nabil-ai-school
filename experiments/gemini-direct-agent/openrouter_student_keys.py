@@ -85,6 +85,9 @@ _pptx_jobs = Table(
     Column("result", LargeBinary, nullable=True), Column("slides", Integer, nullable=True), Column("media", Integer, nullable=True),
     Column("actual_cost_usd", Float, nullable=True), Column("charged_usd", Float, nullable=True), Column("balance_left_usd", Float, nullable=True),
     Column("balance_percent_left", Float, nullable=True), Column("error", Text, nullable=True),
+    Column("title", String(180), nullable=True), Column("subject", String(100), nullable=True),
+    Column("grade", String(80), nullable=True), Column("language", String(40), nullable=True),
+    Column("model", String(120), nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False), Column("updated_at", DateTime(timezone=True), nullable=False),
 )
 
@@ -135,8 +138,13 @@ def _add_missing_columns(engine) -> None:
         job_cols = {c["name"] for c in inspect(engine).get_columns("nabil_powerpoint_jobs")}
         if "student_name" not in code_cols:
             conn.execute(text("ALTER TABLE nabil_access_codes ADD COLUMN student_name VARCHAR(120)"))
-        if "actual_cost_usd" not in job_cols:
-            conn.execute(text("ALTER TABLE nabil_powerpoint_jobs ADD COLUMN actual_cost_usd FLOAT"))
+        additions = {
+            "actual_cost_usd": "FLOAT", "title": "VARCHAR(180)", "subject": "VARCHAR(100)",
+            "grade": "VARCHAR(80)", "language": "VARCHAR(40)", "model": "VARCHAR(120)",
+        }
+        for name, sql_type in additions.items():
+            if name not in job_cols:
+                conn.execute(text(f"ALTER TABLE nabil_powerpoint_jobs ADD COLUMN {name} {sql_type}"))
     engine._nabil_schema_columns = True
 
 
@@ -757,7 +765,8 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
         with _engine().begin() as conn:
             conn.execute(insert(_pptx_jobs).values(id=job_id, code_id=row.id, op_id=payload.op,
                 status="queued", progress=1, message="تم تسجيل الطلب في قائمة التنفيذ.",
-                created_at=now, updated_at=now))
+                title=payload.title, subject=payload.subject, grade=payload.grade,
+                language=payload.language, model=payload.model, created_at=now, updated_at=now))
     except Exception:
         # A concurrent retry may have inserted the unique op_id first. Never release
         # its reservation; return that existing job instead.
@@ -821,6 +830,22 @@ async def powerpoint_job_download(job_id: str, request: Request):
                  "X-Nabil-Embedded-Media":str(job.media or 0), "X-Nabil-Charged-USD":f"{float(job.charged_usd or 0):.6f}",
                  "X-Nabil-Balance-Left-USD":f"{float(job.balance_left_usd or 0):.6f}",
                  "X-Nabil-Balance-Percent-Left":str(job.balance_percent_left or 0)})
+
+
+@router.get("/api/student/code/powerpoint/library")
+async def powerpoint_library(request: Request):
+    row, _, _ = await _pptx_key_and_row(request, allow_exhausted=True)
+    with _engine().connect() as conn:
+        rows = conn.execute(select(_pptx_jobs).where(
+            _pptx_jobs.c.code_id == row.id, _pptx_jobs.c.status == "completed"
+        ).order_by(_pptx_jobs.c.created_at.desc()).limit(100)).fetchall()
+    return {"items": [{
+        "job_id": j.id, "title": j.title or "عرض PowerPoint", "subject": j.subject or "",
+        "grade": j.grade or "", "language": j.language or "", "model": j.model or "",
+        "slides": j.slides or 0, "media": j.media or 0,
+        "created_at": j.created_at.isoformat() if j.created_at else None,
+        "charged_usd": float(j.charged_usd or 0),
+    } for j in rows]}
 
 
 @router.get("/powerpoint")
