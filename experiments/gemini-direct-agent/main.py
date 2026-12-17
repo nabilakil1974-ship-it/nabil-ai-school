@@ -860,7 +860,10 @@ def _reserve_usd(message: str, history: list) -> float:
 
 @app.post("/api/chat/stream")
 async def chat_stream(payload: MessageRequest, request: Request = None):
-    if not API_KEY:
+    # Resolve the paid routes before requiring the platform's Gemini key.
+    code_key = _code_key(request)
+    in_class = (class_device(request) and bool(CLASS_OR_KEY)) or bool(code_key)
+    if not API_KEY and not in_class:
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     request_id = payload.request_id or uuid.uuid4().hex
     quota = None
@@ -876,7 +879,7 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
         except accounts.QuotaError as exc:
             raise HTTPException(status_code=exc.code, detail={"kind": exc.kind, "message": exc.message})
 
-    client = genai.Client(api_key=gkey())
+    client = genai.Client(api_key=gkey()) if API_KEY else None
     contents = []
     for turn in payload.history[-8:]:
         contents.append(types.Content(
@@ -908,8 +911,6 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
 
     usage = {"in": 0, "out": 0, "tools": 0, "measured": True, "text": 0}
 
-    code_key = _code_key(request)                         # a paying code: the whole answer on the code's own OpenRouter key
-    in_class = (class_device(request) and bool(CLASS_OR_KEY)) or bool(code_key)
     if code_key:
         request.state.code_key_used = True
 
@@ -927,6 +928,10 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
                     return
             except Exception as exc:
                 logger.warning("class answer via OpenRouter failed (%s): %s", type(exc).__name__, str(exc)[:300])
+        if client is None:
+            yield ndjson({"type": "error", "text": "تعذر الاتصال بـ OpenRouter، ولم يُضبط مفتاح Gemini كمسار احتياطي."})
+            yield ndjson({"type": "done"})
+            return
         try:
             if quota:
                 yield ndjson({"type": "quota", **quota})
