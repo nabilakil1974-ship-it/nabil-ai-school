@@ -21,23 +21,23 @@ button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:600px){body{padding:12px}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.actions button{width:100%}}
 </style></head>
 <body><main>
-<div class="brand">NABIL AI · TEACHER TOOLS</div>
+<div class="brand">NABIL AI · استوديو العروض التعليمية</div>
 <h1>استوديو PowerPoint الاحترافي</h1>
-<p class="intro">اكتب مواصفات الدرس، وسيُنشئ OpenRouter العرض الكامل بصيغة PowerPoint قابلة للتعديل، مع الرسومات والصور المضمّنة وملاحظات الأستاذ.</p>
+<p class="intro">اكتب مواصفات الدرس، وسيُعدّ لك نبيل عرض PowerPoint تعليمياً متكاملاً وقابلاً للتعديل، مع الرسومات والصور وملاحظات الأستاذ.</p>
 <section class="panel">
-<p class="secure">يُستخدم تلقائياً مفتاح OpenRouter المرتبط بكود اشتراك NABIL AI النشط. لا نطلب منك إدخال المفتاح ولا نعرضه في الصفحة.</p>
+<p class="secure">يستخدم الاستوديو رصيد الخدمة المرتبط بكود اشتراك NABIL AI النشط. لا تحتاج إلى إدخال أي مفاتيح أو إعدادات تقنية.</p>
 <div class="grid">
 <div class="field wide"><label for="title">عنوان الدرس</label><input id="title" maxlength="180" placeholder="مثلاً: Functional Groups in Organic Chemistry" required></div>
 <div class="field"><label for="subject">المادة</label><input id="subject" maxlength="100" placeholder="Chemistry / Mathematics…" required></div>
 <div class="field"><label for="grade">الصف / المستوى</label><input id="grade" maxlength="80" placeholder="Grade 12 LS" required></div>
 <div class="field"><label for="language">لغة العرض</label><select id="language"><option>Arabic</option><option>English</option><option>French</option></select></div>
-<div class="field"><label for="model">نموذج OpenRouter</label><select id="model"><option value="anthropic/claude-sonnet-4.5">Claude Sonnet 4.5</option><option value="deepseek/deepseek-v4-pro-0813">DeepSeek V4 Pro</option></select></div>
+
 <div class="field wide"><label for="instructions">تعليمات إضافية (اختياري)</label><textarea id="instructions" maxlength="2500" placeholder="المحاور المطلوبة، المنهاج، عدد الأمثلة، أسلوب العرض…"></textarea></div>
 </div>
 <div class="actions"><button class="primary" id="estimateBtn">احسب التكلفة قبل الإنشاء</button></div>
-<div id="estimate"><div>التكلفة التقديرية: <strong id="cost"></strong></div><div class="hint" id="range"></div><div class="hint">لن يبدأ الإنشاء قبل موافقتك الصريحة. يُحتسب الاستخدام الفعلي لدى OpenRouter على مفتاحك.</div><div class="actions"><button class="primary" id="createBtn">أوافق على التكلفة — أنشئ العرض</button><button class="secondary" id="cancelBtn">إلغاء</button></div></div>
+<div id="estimate"><div>التكلفة التقديرية: <strong id="cost"></strong></div><div class="hint" id="range"></div><div class="hint">لن يبدأ نبيل إعداد العرض قبل موافقتك الصريحة على التكلفة. لن يُخصم المبلغ إلا وفق نتيجة التنفيذ الفعلية.</div><div class="actions"><button class="primary" id="createBtn">أوافق على التكلفة — أنشئ العرض</button><button class="secondary" id="cancelBtn">إلغاء</button></div></div>
 <div id="status" role="status">بانتظار التحقق من كود NABIL AI النشط…</div>
-<p class="secure">يُرسل طلبك إلى OpenRouter باستخدام مفتاح كودك المشفّر على الخادم فقط. لا يظهر المفتاح في المتصفح ولا يُستخدم مفتاح مركزي للمنصة.</p>
+<p class="secure">تتم معالجة طلبك بأمان من خلال NABIL AI. لا تظهر في هذه الصفحة أي مفاتيح أو تفاصيل تقنية.</p>
 </section></main>
 <script>
 (()=>{
@@ -45,9 +45,10 @@ const $=id=>document.getElementById(id);
 const API="";
 let codeSession="",approved=null,lastEstimate=null,ready=false;
 const val=id=>$(id).value.trim();
+const MODEL_ID="anthropic/claude-sonnet-4.5";
 function status(t){$("status").textContent=t}
 function busy(on){$("estimateBtn").disabled=on;if(on)$("createBtn").disabled=true;}
-function errorText(d){const x=d&&d.detail;return typeof x==="string"?x:(x&&typeof x==="object"?(x.message||JSON.stringify(x)):"تعذّر إتمام الطلب.")}
+function errorText(d){const x=d&&d.detail;const raw=typeof x==="string"?x:(x&&typeof x==="object"?(x.message||JSON.stringify(x)):"تعذّر إتمام الطلب.");return /openrouter|claude|deepseek|gemini|anthropic/i.test(raw)?"تعذّر إكمال هذه الخطوة حالياً. لم يكتمل إنشاء العرض. يمكنك إبلاغ الأستاذ نبيل ليتحقق من الطلب قبل إعادة المحاولة.":raw;}
 async function api(path,body){
  const r=await fetch(API+path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","x-nabil-code-session":codeSession},body:body?JSON.stringify(body):undefined,cache:"no-store"});
  const d=await r.json().catch(()=>({}));
@@ -68,7 +69,7 @@ async function requestStudentSession(){
   $("estimateBtn").disabled=false;
  }catch(e){codeSession="";ready=false;status(e.message);}
 }
-function payload(){return {model:val("model"),title:val("title"),subject:val("subject"),grade:val("grade"),language:val("language"),instructions:val("instructions")};}
+function payload(){return {model:MODEL_ID,title:val("title"),subject:val("subject"),grade:val("grade"),language:val("language"),instructions:val("instructions")};}
 $("estimateBtn").disabled=true;
 $("createBtn").disabled=true;
 $("estimateBtn").addEventListener("click",async()=>{
@@ -80,7 +81,7 @@ $("estimateBtn").addEventListener("click",async()=>{
   const {data}=await api("/api/student/code/powerpoint/estimate",p);
   lastEstimate=data;approved=p;
   $("cost").textContent="$"+Number(data.estimated_usd).toFixed(4);
-  $("range").textContent="النطاق التقديري: $"+Number(data.estimated_range_usd[0]).toFixed(4)+" – $"+Number(data.estimated_range_usd[1]).toFixed(4)+" · "+data.model+" · السعر الأدنى للخدمة $"+Number(data.service_price_usd).toFixed(2);
+  $("range").textContent="النطاق التقديري: $"+Number(data.estimated_range_usd[0]).toFixed(4)+" – $"+Number(data.estimated_range_usd[1]).toFixed(4)+" · يشمل الحد الأدنى للخدمة $"+Number(data.service_price_usd).toFixed(2);
   $("estimate").style.display="block";
   status("راجع التكلفة. لن يبدأ إنشاء العرض قبل موافقتك الصريحة.");
   $("createBtn").disabled=false;
@@ -89,7 +90,11 @@ $("estimateBtn").addEventListener("click",async()=>{
 $("cancelBtn").addEventListener("click",()=>{$("estimate").style.display="none";approved=null;lastEstimate=null;status("تم إلغاء الموافقة. لم يبدأ إنشاء العرض.");});
 $("createBtn").addEventListener("click",async()=>{
  if(!approved||!lastEstimate||!ready)return;
- busy(true);$("estimate").style.display="none";status("تمت الموافقة. يجري إنشاء ملف PowerPoint على مفتاح كودك… قد يستغرق عدة دقائق.");
+ busy(true);$("estimate").style.display="none";
+ const startedAt=Date.now();
+ const elapsed=()=>{const sec=Math.floor((Date.now()-startedAt)/1000);return String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");};
+ status("بدأ نبيل الآن إعداد عرض PowerPoint الخاص بك.\nالوقت التقديري: نحو 5–10 دقائق، وقد يصل إلى 15 دقيقة بحسب حجم العرض.\nالوقت المنقضي: 00:00\nاترك هذه الصفحة مفتوحة، ولا تضغط على إنشاء مرة ثانية أو توافق على تكلفة جديدة.");
+ const ticker=setInterval(()=>status("نبيل يعمل الآن على إعداد عرض PowerPoint الخاص بك…\nالوقت التقديري: نحو 5–10 دقائق، وقد يصل إلى 15 دقيقة بحسب حجم العرض.\nالوقت المنقضي: "+elapsed()+"\nقد يستغرق إعداد الشرائح والرسومات وقتاً إضافياً. اترك الصفحة مفتوحة ولا تبدأ طلباً جديداً."),1000);
  try{
   const op=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():(Date.now()+"-"+Math.random().toString(36).slice(2));
   const p={...approved,approved:true,approved_estimate_usd:lastEstimate.estimated_usd,op};
@@ -98,7 +103,7 @@ $("createBtn").addEventListener("click",async()=>{
   const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="NABIL_AI_Professional_Lesson.pptx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
   const actual=Number(r.headers.get("X-Nabil-Actual-Cost")||0);
   status("اكتمل إنشاء العرض وتنزيله. الشرائح: "+r.headers.get("X-Nabil-Slides")+" · الوسائط المضمّنة: "+r.headers.get("X-Nabil-Embedded-Media")+" · استهلاك مفتاحك الفعلي: $"+actual.toFixed(4)+".");
- }catch(e){status(e.message);}finally{busy(false);approved=null;lastEstimate=null;}
+ }catch(e){status(e.message);}finally{clearInterval(ticker);busy(false);approved=null;lastEstimate=null;}
 });
 requestStudentSession();
 })();
