@@ -10,7 +10,7 @@ button{font:800 19px system-ui,Tahoma;width:100%;min-height:52px;border:0;border
 <h1>🎓 وضع الحصة</h1>
 <p>خلال الحصة نبيل بيحكي بصوته الكامل ومن الرصيد المدفوع.<br>الصوت المدفوع بس عالجهاز اللي بيفتح المنصة من الزر الأخضر. الطلاب بيضلّوا عالمجاني.<br>بعد ساعة، أو بعد 80 جواب بالصوت، بترجع عالمجاني لحالها.</p>
 <div id="st">…</div>
-<input id="pin" type="password" inputmode="numeric" placeholder="رمز الحصة" autocomplete="off">
+<input id="pin" type="password" inputmode="numeric" value="7011" placeholder="رمز الحصة" autocomplete="off">
 <button id="go">▶ بلّش الحصة (ساعة)</button>
 <button id="stop">■ خلصت الحصة</button>
 <a id="open" style="display:none;margin:6px 0;padding:14px;border-radius:14px;background:#2ecc71;color:#06250f;font-weight:800;text-decoration:none">📲 افتح المنصة بوضع الحصة (هالجهاز بس)</a>
@@ -33,5 +33,5 @@ $('try').onclick=function(){set(true,tryVoice)};function tryVoice(){$('msg').tex
  .then(function(r){if(!r.ok)return r.json().then(function(d){throw new Error(typeof d.detail==='string'?d.detail:'')});return r.blob()})
  .then(function(b){load();var a=new Audio(URL.createObjectURL(b));a.play().then(function(){$('msg').textContent='✅ الصوت شغّال'}).catch(function(){$('msg').textContent='✅ الصوت جاهز — اكبس كمان مرة إذا ما سمعت'})})
  .catch(function(e){$('msg').textContent='❌ الصوت ما اشتغل'+(e.message&&e.message.indexOf('voice')<0?': '+e.message:'. خبّرني.')})}
-$('go').onclick=function(){set(true)};$('stop').onclick=function(){set(false)};load();setInterval(load,30000);
+$('go').onclick=function(){set(true)};$('stop').onclick=function(){set(false)};load();set(true);setInterval(load,30000);
 </script></body></html>
