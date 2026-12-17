@@ -25,7 +25,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <h1>استوديو PowerPoint الاحترافي</h1>
 <p class="intro">اكتب مواصفات الدرس، وسيُنشئ OpenRouter العرض الكامل بصيغة PowerPoint قابلة للتعديل، مع الرسومات والصور المضمّنة وملاحظات الأستاذ.</p>
 <section class="panel">
-<div class="field wide"><label for="key">مفتاح OpenRouter الخاص بك</label><input id="key" type="password" autocomplete="off" placeholder="sk-or-v1-…" required><small>يُستخدم لهذا الطلب فقط، ولا يُحفظ في المنصة أو المتصفح.</small></div>
+<p class="secure">يُستخدم تلقائياً مفتاح OpenRouter المرتبط بكود اشتراك NABIL AI النشط. لا نطلب منك إدخال المفتاح ولا نعرضه في الصفحة.</p>
 <div class="grid">
 <div class="field wide"><label for="title">عنوان الدرس</label><input id="title" maxlength="180" placeholder="مثلاً: Functional Groups in Organic Chemistry" required></div>
 <div class="field"><label for="subject">المادة</label><input id="subject" maxlength="100" placeholder="Chemistry / Mathematics…" required></div>
@@ -36,33 +36,75 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </div>
 <div class="actions"><button class="primary" id="estimateBtn">احسب التكلفة قبل الإنشاء</button></div>
 <div id="estimate"><div>التكلفة التقديرية: <strong id="cost"></strong></div><div class="hint" id="range"></div><div class="hint">لن يبدأ الإنشاء قبل موافقتك الصريحة. يُحتسب الاستخدام الفعلي لدى OpenRouter على مفتاحك.</div><div class="actions"><button class="primary" id="createBtn">أوافق على التكلفة — أنشئ العرض</button><button class="secondary" id="cancelBtn">إلغاء</button></div></div>
-<div id="status" role="status">أدخل مفتاحك ومواصفات الدرس لحساب التكلفة أولاً.</div>
-<p class="secure">مفتاحك لا يُخزّن في قاعدة بيانات NABIL AI ولا يُرسل إلى أي مزوّد آخر. لا يوجد تحويل تلقائي إلى نموذج أو مزوّد بديل.</p>
+<div id="status" role="status">بانتظار التحقق من كود NABIL AI النشط…</div>
+<p class="secure">يُرسل طلبك إلى OpenRouter باستخدام مفتاح كودك المشفّر على الخادم فقط. لا يظهر المفتاح في المتصفح ولا يُستخدم مفتاح مركزي للمنصة.</p>
 </section></main>
 <script>
 (()=>{
-const $=id=>document.getElementById(id);let approved=null;let lastEstimate=null;
+const $=id=>document.getElementById(id);
+const API="https://nabil-openrouter-ali.onrender.com";
+const PLATFORM_ORIGIN="https://nabil-ai-tutor-preview.onrender.com";
+let codeSession="",approved=null,lastEstimate=null,ready=false;
 const val=id=>$(id).value.trim();
-function payload(){return {api_key:val('key'),model:val('model'),title:val('title'),subject:val('subject'),grade:val('grade'),language:val('language'),instructions:val('instructions')}}
-function status(t){$('status').textContent=t}
-function busy(on){$('estimateBtn').disabled=on;$('createBtn').disabled=on}
-$('estimateBtn').addEventListener('click',async()=>{
- const p=payload();if(!p.api_key||!p.title||!p.subject||!p.grade){status('أكمل مفتاح OpenRouter وعنوان الدرس والمادة والصف.');return}
- busy(true);$('estimate').style.display='none';status('جارٍ جلب سعر النموذج وحساب تقدير التكلفة…');
- try{const r=await fetch('/api/powerpoint/estimate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});const d=await r.json();if(!r.ok)throw Error(d.detail||'تعذّر حساب التكلفة.');
- lastEstimate=d;approved=p;$('cost').textContent='$'+Number(d.estimated_usd).toFixed(4);$('range').textContent='النطاق التقديري: $'+d.estimated_range_usd[0].toFixed(4)+' – $'+d.estimated_range_usd[1].toFixed(4)+' · '+d.model;$('estimate').style.display='block';status('راجع التكلفة. لن يتم إرسال طلب الإنشاء إلا بعد الضغط على زر الموافقة.');
- }catch(e){status(e.message)}finally{busy(false)}
+function status(t){$("status").textContent=t}
+function busy(on){$("estimateBtn").disabled=on;$("createBtn").disabled=on}
+function errorText(d){const x=d&&d.detail;return typeof x==="string"?x:(x&&typeof x==="object"?(x.message||JSON.stringify(x)):"تعذّر إتمام الطلب.")}
+async function api(path,body){
+ const r=await fetch(API+path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","x-nabil-code-session":codeSession},body:body?JSON.stringify(body):undefined,cache:"no-store"});
+ const d=await r.json().catch(()=>({}));
+ if(!r.ok)throw Error(errorText(d));
+ return {data:d,response:r};
+}
+function requestStudentSession(){
+ if(!window.opener){status("افتح هذا الاستوديو من زر PowerPoint داخل منصة NABIL AI بعد تفعيل كود اشتراكك.");return;}
+ status("جارٍ التحقق من كود اشتراكك وربطه بالاستوديو…");
+ window.addEventListener("message",async ev=>{
+  if(ev.origin!==PLATFORM_ORIGIN||ev.source!==window.opener||!ev.data||ev.data.type!=="NABIL_PPTX_SESSION")return;
+  if(typeof ev.data.session!=="string"||!ev.data.session){status("لم نعثر على كود اشتراك نشط. فعّل كودك داخل NABIL AI ثم أعد فتح الاستوديو.");return;}
+  codeSession=ev.data.session;
+  try{
+   const {data}=await api("/api/student/code/balance");
+   if(data.status!=="active")throw Error("كود اشتراكك غير نشط أو نفد رصيده.");
+   if(!Array.isArray(data.services)||!data.services.includes("prep"))throw Error("هذه الميزة متاحة لكود NABIL TEACHER الذي يتضمن أدوات التحضير.");
+   ready=true;
+   status("تم التحقق من كودك بنجاح. أدخل مواصفات الدرس لحساب التكلفة.");
+   $("estimateBtn").disabled=false;
+  }catch(e){codeSession="";ready=false;status(e.message);}
+ });
+ window.opener.postMessage({type:"NABIL_PPTX_SESSION_REQUEST"} ,PLATFORM_ORIGIN);
+}
+function payload(){return {model:val("model"),title:val("title"),subject:val("subject"),grade:val("grade"),language:val("language"),instructions:val("instructions")};}
+$("estimateBtn").disabled=true;
+$("createBtn").disabled=true;
+$("estimateBtn").addEventListener("click",async()=>{
+ const p=payload();
+ if(!ready){status("فعّل كود اشتراكك من منصة NABIL AI أولاً.");return;}
+ if(!p.title||!p.subject||!p.grade){status("أكمل عنوان الدرس والمادة والصف.");return;}
+ busy(true);$("estimate").style.display="none";status("جارٍ حساب التكلفة على مفتاح كودك…");
+ try{
+  const {data}=await api("/api/student/code/powerpoint/estimate",p);
+  lastEstimate=data;approved=p;
+  $("cost").textContent="$"+Number(data.estimated_usd).toFixed(4);
+  $("range").textContent="النطاق التقديري: $"+Number(data.estimated_range_usd[0]).toFixed(4)+" – $"+Number(data.estimated_range_usd[1]).toFixed(4)+" · "+data.model+" · السعر الأدنى للخدمة $"+Number(data.service_price_usd).toFixed(2);
+  $("estimate").style.display="block";
+  status("راجع التكلفة. لن يبدأ إنشاء العرض قبل موافقتك الصريحة.");
+  $("createBtn").disabled=false;
+ }catch(e){status(e.message);}finally{busy(false);}
 });
-$('cancelBtn').addEventListener('click',()=>{$('estimate').style.display='none';approved=null;lastEstimate=null;status('تم إلغاء الموافقة. لم يبدأ إنشاء العرض.')});
-$('createBtn').addEventListener('click',async()=>{
- if(!approved||!lastEstimate)return;
- busy(true);$('estimate').style.display='none';status('أُرسلت موافقتك. يقوم OpenRouter الآن بإنشاء ملف PowerPoint… قد يستغرق ذلك عدة دقائق.');
- try{const p={...approved,approved:true,approved_estimate_usd:lastEstimate.estimated_usd};const r=await fetch('/api/powerpoint/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
- if(!r.ok){let d={};try{d=await r.json()}catch{}throw Error(d.detail||'فشل إنشاء العرض.')}
- const blob=await r.blob();if(!blob.size)throw Error('لم يصل ملف قابل للتنزيل.');
- const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='NABIL_AI_Professional_Lesson.pptx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
- status('اكتمل إنشاء العرض وتنزيله. عدد الشرائح: '+r.headers.get('X-Nabil-Slides')+' · الوسائط المضمّنة: '+r.headers.get('X-Nabil-Embedded-Media')+'. افتح ملف PPTX في PowerPoint لمراجعته وتعديله.');
- }catch(e){status(e.message)}finally{busy(false);approved=null;lastEstimate=null;$('key').value=''}
+$("cancelBtn").addEventListener("click",()=>{$("estimate").style.display="none";approved=null;lastEstimate=null;status("تم إلغاء الموافقة. لم يبدأ إنشاء العرض.");});
+$("createBtn").addEventListener("click",async()=>{
+ if(!approved||!lastEstimate||!ready)return;
+ busy(true);$("estimate").style.display="none";status("تمت الموافقة. يجري إنشاء ملف PowerPoint على مفتاح كودك… قد يستغرق عدة دقائق.");
+ try{
+  const op=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():(Date.now()+"-"+Math.random().toString(36).slice(2));
+  const p={...approved,approved:true,approved_estimate_usd:lastEstimate.estimated_usd,op};
+  const {response:r}=await api("/api/student/code/powerpoint/generate",p);
+  const blob=await r.blob();if(!blob.size)throw Error("لم يصل ملف قابل للتنزيل.");
+  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="NABIL_AI_Professional_Lesson.pptx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  const actual=Number(r.headers.get("X-Nabil-Actual-Cost")||0);
+  status("اكتمل إنشاء العرض وتنزيله. الشرائح: "+r.headers.get("X-Nabil-Slides")+" · الوسائط المضمّنة: "+r.headers.get("X-Nabil-Embedded-Media")+" · استهلاك مفتاحك الفعلي: $"+actual.toFixed(4)+".");
+ }catch(e){status(e.message);}finally{busy(false);approved=null;lastEstimate=null;}
 });
+requestStudentSession();
 })();
 </script></body></html>
