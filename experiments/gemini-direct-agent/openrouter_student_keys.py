@@ -527,7 +527,7 @@ def _pptx_prompt(p: PowerPointRequest) -> str:
 استخدم تخطيطات متنوعة وخطوطًا واضحة وتباينًا قويًا وهوية بصرية متناسقة ورسومات تعليمية أصلية ومخططات ورسوم SVG مضمنة. لا تستخدم شرائح مكررة أو نصوصًا حشوية أو عناصر نائبة. احترم RTL للعربية وLTR للإنجليزية والفرنسية. أضف ملاحظات الأستاذ إلى الشرائح.
 أدرج المراجع الفعلية القابلة للتحقق فقط. لا تخترع مرجعًا أو رابطًا أو اسم فريق.
 
-احفظ الملف بالمسار ~/NABIL_AI_Professional_Lesson.pptx. افحص حزمة ZIP وتحقق من وجود ppt/presentation.xml وشريحة واحدة على الأقل، واحسب عدد الشرائح والوسائط المضمنة، واطبع سطر JSON واحدًا يتضمن {"file":"NABIL_AI_Professional_Lesson.pptx","slides":N,"media":N,"bytes":N,"valid":true}. إذا فشل الإنشاء أو التحقق، فلا تدّعِ النجاح ولا تنتج ملفًا بديلًا.
+احفظ الملف بالمسار ~/NABIL_AI_Professional_Lesson.pptx. افحص حزمة ZIP وتحقق من وجود ppt/presentation.xml وشريحة واحدة على الأقل، واحسب عدد الشرائح والوسائط المضمنة، واطبع سطر JSON واحدًا يتضمن {{"file":"NABIL_AI_Professional_Lesson.pptx","slides":N,"media":N,"bytes":N,"valid":true}}. إذا فشل الإنشاء أو التحقق، فلا تدّعِ النجاح ولا تنتج ملفًا بديلًا.
 """;
 
 async def _pptx_key_and_row(request: Request):
