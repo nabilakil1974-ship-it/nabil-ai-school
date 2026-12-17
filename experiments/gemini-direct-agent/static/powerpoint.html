@@ -153,7 +153,12 @@ $("createBtn").addEventListener("click",async()=>{
   localStorage.setItem("nabilPptxJob",data.job_id);
   await watchJob(data.job_id);
  }catch(e){status(e.message+"\nاحتفظنا بمعرّف الطلب لمنع الخصم المكرر. افحص الرصيد قبل إعادة المحاولة.");}
- finally{busy(false);approved=null;lastEstimate=null;}
+ finally{
+  approved=null;lastEstimate=null;
+  const balance=await refreshBalance();
+  $("estimateBtn").disabled=!ready||!balance||balance.status!=="active";
+  $("createBtn").disabled=true;
+ }
 });
 requestStudentSession().then(()=>{if(ready)resumePending();});
 })();
