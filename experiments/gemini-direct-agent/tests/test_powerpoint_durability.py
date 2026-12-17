@@ -2,6 +2,7 @@ import asyncio
 import io
 import os
 import sys
+import tempfile
 import unittest
 import zipfile
 from unittest.mock import patch
@@ -23,10 +24,12 @@ import httpx
 class PowerPointDurabilityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.store = accounts.Store(url="sqlite://")
+        cls.tempdir = tempfile.TemporaryDirectory()
+        cls.store = accounts.Store(url="sqlite:///" + str(Path(cls.tempdir.name) / "test.db"))
         auth_routes.use_store(cls.store)
         osk._engine()
         wallet._engine()
+        cls.addClassCleanup(cls.tempdir.cleanup)
 
     def setUp(self):
         with osk._engine().begin() as conn:
