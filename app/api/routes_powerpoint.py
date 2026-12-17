@@ -99,19 +99,21 @@ def _find_output_file(data):
     for item in _walk(data):
         if isinstance(item.get("container_id"), str):
             container_id = item["container_id"]
-        if isinstance(item.get("id"), str) and item["id"].startswith("cfile_"):
-            file_id = item["id"]
-        # OpenRouter documents shell-created file ids as a list on each
-        # shell result. Accept both the documented string form and object
-        # wrappers so a harmless response-shape variation cannot hide a file.
+        direct_id = item.get("file_id") or item.get("id")
+        if isinstance(direct_id, str) and direct_id.startswith("cfile_"):
+            file_id = direct_id
+        # OpenRouter's documented container_file_citation uses file_id,
+        # not id. Accept both forms and preserve its associated container id.
         files = item.get("files", [])
         if isinstance(files, list):
             for f in files:
                 candidate = f if isinstance(f, str) else (
-                    f.get("id") if isinstance(f, dict) else None
+                    (f.get("file_id") or f.get("id")) if isinstance(f, dict) else None
                 )
                 if isinstance(candidate, str) and candidate.startswith("cfile_"):
                     file_id = candidate
+                    if isinstance(f, dict):
+                        container_id = container_id or f.get("container_id")
                     container_id = container_id or item.get("container_id")
     return container_id, file_id
 
@@ -141,7 +143,19 @@ def generate(payload: GenerateRequest):
     if payload.approved_estimate_usd < estimate["estimated_usd"]:
         raise HTTPException(409, "التكلفة المقدّرة تغيّرت؛ أعد عرض التقدير ووافق عليه قبل المتابعة.")
     body = {"model": payload.model, "input": _pptx_prompt(payload),
-            "tools": [{"type": "openrouter:shell", "parameters": {"engine": "openrouter"}}],
+            "tools": [{
+                "type": "openrouter:shell",
+                "parameters": {
+                    "engine": "openrouter",
+                    "environment": {
+                        "type": "container_auto",
+                        "network_policy": {
+                            "type": "allowlist",
+                            "allowed_domains": ["registry.npmjs.org", "*.npmjs.org"]
+                        }
+                    }
+                }
+            }],
             "max_output_tokens": 12000}
     try:
         with httpx.Client(timeout=httpx.Timeout(900, connect=25)) as client:
