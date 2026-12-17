@@ -614,7 +614,10 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
     hold = await wallet.hold(row, "powerpoint", 1, payload.op, True)
     if hold.already:
         raise HTTPException(status_code=409, detail="هذا الطلب نُفّذ سابقاً؛ أنشئ طلباً جديداً إذا أردت عرضاً آخر.")
-    await _refresh(row)\n    with _engine().connect() as conn:\n        fresh_before = conn.execute(select(_codes).where(_codes.c.id == row.id)).first()\n    before = float(fresh_before.spent_usd or 0.0)
+    await _refresh(row)
+    with _engine().connect() as conn:
+        fresh_before = conn.execute(select(_codes).where(_codes.c.id == row.id)).first()
+    before = float(fresh_before.spent_usd or 0.0)
     body = {"model": payload.model, "instructions": PPTX_SYSTEM_PROMPT, "input": _pptx_prompt(payload),
             "tools": [{"type":"openrouter:shell","parameters":{"engine":"openrouter","environment":{
                 "type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["registry.npmjs.org","*.npmjs.org"]}}}}],
