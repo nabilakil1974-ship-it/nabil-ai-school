@@ -101,10 +101,18 @@ def _find_output_file(data):
             container_id = item["container_id"]
         if isinstance(item.get("id"), str) and item["id"].startswith("cfile_"):
             file_id = item["id"]
-        for f in item.get("files", []) if isinstance(item.get("files"), list) else []:
-            if isinstance(f, dict) and str(f.get("id", "")).startswith("cfile_"):
-                file_id = f["id"]
-                container_id = container_id or item.get("container_id")
+        # OpenRouter documents shell-created file ids as a list on each
+        # shell result. Accept both the documented string form and object
+        # wrappers so a harmless response-shape variation cannot hide a file.
+        files = item.get("files", [])
+        if isinstance(files, list):
+            for f in files:
+                candidate = f if isinstance(f, str) else (
+                    f.get("id") if isinstance(f, dict) else None
+                )
+                if isinstance(candidate, str) and candidate.startswith("cfile_"):
+                    file_id = candidate
+                    container_id = container_id or item.get("container_id")
     return container_id, file_id
 
 
