@@ -737,12 +737,14 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
     import wallet
     if not payload.approved:
         raise HTTPException(status_code=400, detail="يجب الموافقة الصريحة على التكلفة أولاً.")
-    row, key, _ = await _pptx_key_and_row(request)
+    row, key, _ = await _pptx_key_and_row(request, allow_exhausted=True)
     with _engine().connect() as conn:
         existing = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.op_id == payload.op, _pptx_jobs.c.code_id == row.id)).first()
     if existing:
         return {"job_id": existing.id, "status": existing.status, "progress": existing.progress,
                 "message": existing.message}
+    if row.status != "active":
+        raise HTTPException(status_code=402, detail=SPENT_UP)
     estimate = await _pptx_estimate_for(row, key, payload.model)
     if payload.approved_estimate_usd + 1e-9 < estimate["estimated_usd"]:
         raise HTTPException(status_code=409, detail={"changed":True,"message":"تغيّرت التكلفة التقديرية. أعد حسابها ووافق من جديد.","estimate":estimate})
