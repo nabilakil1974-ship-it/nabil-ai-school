@@ -521,6 +521,20 @@ def _build_root_html() -> str:
         '<script src="/static/nabil_smart_lab_bridge_v1.js?v=3"></script>\n'
         '<script src="/static/nabil_student_entry_v1.js?v=1"></script>\n'
     )
+    # Make the new PowerPoint Studio discoverable from the main student/teacher page.
+    scripts += (
+        '<a id="nabilPowerPointShortcut" href="/powerpoint" '
+        'aria-label="استوديو PowerPoint الاحترافي">🎞️ استوديو PowerPoint</a>'
+        '<style>'
+        '#nabilPowerPointShortcut{position:fixed;left:16px;bottom:22px;z-index:99998;'
+        'display:inline-flex;align-items:center;gap:8px;padding:11px 16px;'
+        'border-radius:999px;background:#0b7892;color:#fff;text-decoration:none;'
+        'font:700 14px/1.3 system-ui,Tahoma,sans-serif;box-shadow:0 5px 20px #0005}'
+        '#nabilPowerPointShortcut:hover{background:#0a6078}'
+        '@media(max-width:600px){#nabilPowerPointShortcut{left:10px;bottom:104px;'
+        'font-size:12px;padding:9px 12px}}'
+        '</style>'
+    )
     boundary = html.lower().rfind("</body>")
     if boundary < 0:
         raise RuntimeError("NABIL chat page has no closing body tag")
