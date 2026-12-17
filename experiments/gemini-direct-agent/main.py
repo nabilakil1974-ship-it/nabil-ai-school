@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import hmac
+import hashlib
 import json
 import math
 import logging
@@ -30,13 +31,13 @@ CLASS_OR_KEY = os.getenv("OPENROUTER_CLASS_KEY", "").strip()    # or an OpenRout
 # Set per request from the customer's activated code; ContextVar keeps concurrent customers' keys isolated.
 _EXAM_CODE_KEY = contextvars.ContextVar("nabil_exam_code_key", default=None)
 CLASS_PIN = os.getenv("NABIL_CLASS_PIN", "").strip()
-_CLASS = {"until": 0.0, "used": 0, "token": ""}   # token: only the teacher's own device (which got it) speaks on the paid voice
+_CLASS = {"until": 0.0, "used": 0, "token": "", "session_hash": ""}   # temporary class session bound to the activating student code
 CLASS_MAX_ANSWERS = int(os.getenv("NABIL_CLASS_MAX_ANSWERS", "80"))   # a class pays for at most this many spoken answers
 
 
 def class_on() -> bool:
     import time as _t
-    return bool(CLASS_KEY or CLASS_OR_KEY) and _CLASS["until"] > _t.time() and _CLASS["used"] < CLASS_MAX_ANSWERS
+    return _CLASS["until"] > _t.time() and _CLASS["used"] < CLASS_MAX_ANSWERS
 
 
 def class_device(request) -> bool:
@@ -44,7 +45,10 @@ def class_device(request) -> bool:
     if request is None or not class_on():
         return False
     ct = request.headers.get("x-nabil-class", "") or request.query_params.get("ct", "")
-    return bool(ct) and hmac.compare_digest(ct, _CLASS["token"] or "-")
+    session = request.headers.get("x-nabil-code-session", "")
+    session_hash = hashlib.sha256(session.encode()).hexdigest() if session else ""
+    return (bool(ct) and hmac.compare_digest(ct, _CLASS["token"] or "-") and
+            bool(session_hash) and hmac.compare_digest(session_hash, _CLASS["session_hash"] or "-"))
 
 
 async def openrouter_answer(system: str, msgs: list, key: str = "") -> str:
@@ -261,18 +265,22 @@ async def _gemini_voice(t: str, paid: bool = False, or_key: str = ""):
         paid_blocked = False
     elif _GEM_OFF["day"] == today:
         raise HTTPException(status_code=503, detail="gemini voice off")
-    if not API_KEY or paid_blocked or os.getenv("NABIL_LIVE_GEMINI_VOICE", "1") == "0":
+    if (not or_key and not API_KEY) or paid_blocked or os.getenv("NABIL_LIVE_GEMINI_VOICE", "1") == "0":
         raise HTTPException(status_code=503, detail="gemini voice off")
     text = lesson_audio.spoken(t)[:1500]
     if not text:
         raise HTTPException(status_code=400, detail="empty")
-    key = lesson_audio.text_hash(text)
+    cache_scope = hashlib.sha256(or_key.encode()).hexdigest()[:16] if or_key else ("class" if paid else "free")
+    key = cache_scope + ":" + lesson_audio.text_hash(text)
     if key not in _GEM_CACHE:
         try:
-            if paid and (or_key or CLASS_OR_KEY):
-                if not or_key:
+            if or_key:
+                if paid:
                     _CLASS["used"] += 1
-                pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(or_key or CLASS_OR_KEY, text), timeout=35)
+                pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(or_key, text), timeout=35)
+            elif paid and CLASS_OR_KEY:
+                _CLASS["used"] += 1
+                pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(CLASS_OR_KEY, text), timeout=35)
             else:
                 pcm = await asyncio.wait_for(lesson_audio.gemini_pcm(CLASS_KEY if (paid and CLASS_KEY) else API_KEY, text), timeout=25)
         except Exception as exc:
@@ -928,6 +936,10 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
                     return
             except Exception as exc:
                 logger.warning("class answer via OpenRouter failed (%s): %s", type(exc).__name__, str(exc)[:300])
+        if code_key:
+            yield ndjson({"type": "error", "text": "تعذر الاتصال بـ OpenRouter عبر مفتاح كودك الشخصي. لم يتم استخدام مفتاح المنصة."})
+            yield ndjson({"type": "done"})
+            return
         if client is None:
             yield ndjson({"type": "error", "text": "تعذر الاتصال بـ OpenRouter، ولم يُضبط مفتاح Gemini كمسار احتياطي."})
             yield ndjson({"type": "done"})
@@ -1614,39 +1626,55 @@ class ClassReq(_BM):
 
 
 @app.post("/api/class-mode")
-async def class_mode(payload: ClassReq):
+async def class_mode(payload: ClassReq, request: Request):
     import time as _t
-    if not (CLASS_KEY or CLASS_OR_KEY):
-        raise HTTPException(status_code=503, detail="مفتاح الحصة مش محطوط برندر بعد.")
-    def _pin(x: str) -> str:          # Arabic digits (٤٣٢١ / ۴۳۲۱) and stray spaces count as the same PIN
+    student_key = _code_key(request)
+    if not student_key:
+        raise HTTPException(status_code=401, detail="فعّل كود الطالب الذي يحتوي على مفتاح OpenRouter أولاً.")
+    def _pin(x: str) -> str:
         return re.sub(r"\s+", "", (x or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")))
     if not CLASS_PIN or not hmac.compare_digest(_pin(payload.pin), _pin(CLASS_PIN)):
         raise HTTPException(status_code=403, detail="الرمز غلط.")
-    if payload.on and not class_on():
-        _CLASS["used"] = 0                                            # a new class starts with a fresh allowance
+    session = request.headers.get("x-nabil-code-session", "")
+    if not session:
+        raise HTTPException(status_code=401, detail="جلسة كود الطالب غير موجودة.")
+    session_hash = hashlib.sha256(session.encode()).hexdigest()
+    if payload.on and (not class_on() or not hmac.compare_digest(session_hash, _CLASS.get("session_hash", ""))):
+        _CLASS["used"] = 0
         _CLASS["token"] = uuid.uuid4().hex
+        _CLASS["session_hash"] = session_hash
     if not payload.on:
+        if not hmac.compare_digest(session_hash, _CLASS.get("session_hash", "")):
+            raise HTTPException(status_code=403, detail="هذه الحصة مفعّلة بكود طالب آخر.")
         _CLASS["token"] = ""
+        _CLASS["session_hash"] = ""
     _CLASS["until"] = _t.time() + max(5, min(120, payload.minutes)) * 60 if payload.on else 0.0
-    st = await class_status()
+    st = await class_status(request)
     if payload.on:
-        st["ct"] = _CLASS["token"]                                    # handed only to the device that typed the PIN
+        st["ct"] = _CLASS["token"]
     return st
 
 
 @app.post("/api/class-mode/try")
-async def class_try(payload: ClassReq):
-    """The teacher's «🔊 جرّب صوت نبيل» on /class: one short sentence in the class voice (PIN required, class must be on)."""
-    await class_mode(ClassReq(pin=payload.pin, on=True, minutes=max(5, int((_CLASS["until"] - __import__("time").time()) // 60) or 60)))
-    return await _gemini_voice("أهلا وسهلا يا شباب، أنا الأستاذ نبيل، ويلّا نبلّش الحصة.", paid=True)
+async def class_try(payload: ClassReq, request: Request):
+    student_key = _code_key(request)
+    if not student_key:
+        raise HTTPException(status_code=401, detail="فعّل كود الطالب أولاً.")
+    await class_mode(ClassReq(pin=payload.pin, on=True, minutes=max(5, int((_CLASS["until"] - __import__("time").time()) // 60) or 60)), request)
+    return await _gemini_voice("أهلا وسهلا يا شباب، أنا الأستاذ نبيل، ويلّا نبلّش الحصة.", paid=True, or_key=student_key)
 
 
 @app.get("/api/class-mode")
-async def class_status():
+async def class_status(request: Request):
     import time as _t
     left = max(0, int(_CLASS["until"] - _t.time())) if class_on() else 0
-    return {"ok": True, "configured": bool(CLASS_KEY or CLASS_OR_KEY), "on": left > 0, "minutes_left": (left + 59) // 60,
-            "answers_used": _CLASS["used"], "answers_max": CLASS_MAX_ANSWERS}
+    student_key = _code_key(request)
+    session = request.headers.get("x-nabil-code-session", "")
+    session_hash = hashlib.sha256(session.encode()).hexdigest() if session else ""
+    owned = bool(session_hash and hmac.compare_digest(session_hash, _CLASS.get("session_hash", "") or "-"))
+    return {"ok": True, "configured": bool(student_key), "on": bool(left > 0 and owned),
+            "minutes_left": (left + 59) // 60 if owned else 0,
+            "answers_used": _CLASS["used"] if owned else 0, "answers_max": CLASS_MAX_ANSWERS}
 
 
 @app.get("/class")
