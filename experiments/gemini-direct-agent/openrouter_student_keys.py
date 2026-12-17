@@ -772,7 +772,7 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
     background_tasks.add_task(_pptx_execute_job, job_id, row, key, payload,
                               request.headers.get("x-nabil-code-session", ""), hold)
     return {"job_id": job_id, "status": "queued", "progress": 1,
-            "message": "تم تسجيل الطلب. يمكنك إغلاق الصفحة والعودة لمتابعة النتيجة."}
+            "message": "تم تسجيل الطلب. أبقِ الاستوديو مفتوحاً حتى اكتمال العرض؛ الخدمة المجانية قد تدخل في السكون عند غياب الطلبات."}
 
 
 @router.get("/api/student/code/powerpoint/jobs/{job_id}")
