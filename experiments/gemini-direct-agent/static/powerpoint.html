@@ -36,6 +36,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </div>
 <div class="actions"><button class="primary" id="estimateBtn">احسب التكلفة قبل الإنشاء</button></div>
 <div id="estimate"><div>التكلفة التقديرية: <strong id="cost"></strong></div><div class="hint" id="range"></div><div class="hint">لن يبدأ نبيل إعداد العرض قبل موافقتك الصريحة على التكلفة. لن يُخصم المبلغ إلا وفق نتيجة التنفيذ الفعلية.</div><div class="actions"><button class="primary" id="createBtn">أوافق على التكلفة — أنشئ العرض</button><button class="secondary" id="cancelBtn">إلغاء</button></div></div>
+<div id="balancePanel" style="margin-top:14px;padding:14px;border:1px solid #31566b;border-radius:12px;background:#081b29;display:none"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>رصيد اشتراكك</strong><strong id="balancePercent">—</strong></div><div style="height:9px;background:#20394b;border-radius:9px;overflow:hidden;margin:9px 0"><div id="balanceBar" style="height:100%;width:0;background:#36c5a0;transition:width .3s"></div></div><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:#c8e1ed"><span>المتبقي: <b id="balanceLeft">—</b></span><span>المستخدم: <b id="balanceSpent">—</b></span></div><div id="balanceChange" class="hint" style="margin-top:7px"></div></div>
 <div id="status" role="status">بانتظار التحقق من كود NABIL AI النشط…</div>
 <p class="secure">تتم معالجة طلبك بأمان من خلال NABIL AI. لا تظهر في هذه الصفحة أي مفاتيح أو تفاصيل تقنية.</p>
 </section></main>
@@ -55,6 +56,9 @@ async function api(path,body){
  if(!r.ok)throw Error(errorText(d));
  return {data:d,response:r};
 }
+function money(v){return "$"+Number(v||0).toFixed(2);}
+function showBalance(d,changeText=""){if(!d||typeof d.percent_left!=="number")return;$("balancePanel").style.display="block";$("balancePercent").textContent=d.percent_left+"% متبقٍ";$("balanceBar").style.width=Math.max(0,Math.min(100,d.percent_left))+"%";$("balanceBar").style.background=d.percent_left<=10?"#e05252":d.percent_left<=30?"#e6a23c":"#36c5a0";$("balanceLeft").textContent=money(d.left_usd);$("balanceSpent").textContent=money(d.spent_usd);$("balanceChange").textContent=changeText;}
+async function refreshBalance(changeText=""){try{const {data}=await api("/api/student/code/balance");showBalance(data,changeText);return data;}catch(_){return null;}}
 async function requestStudentSession(){
  try{
   codeSession=localStorage.getItem("nabilCodeSession")||"";
@@ -65,6 +69,7 @@ async function requestStudentSession(){
   if(data.status!=="active")throw Error("كود اشتراكك غير نشط أو نفد رصيده.");
   if(!Array.isArray(data.services)||!data.services.includes("prep"))throw Error("هذه الميزة متاحة لكود NABIL PREMIUM أو NABIL TEACHER.");
   ready=true;
+  showBalance(data);
   status("تم التحقق من كودك بنجاح. أدخل مواصفات الدرس لحساب التكلفة.");
   $("estimateBtn").disabled=false;
  }catch(e){codeSession="";ready=false;status(e.message);}
@@ -81,7 +86,7 @@ $("estimateBtn").addEventListener("click",async()=>{
   const {data}=await api("/api/student/code/powerpoint/estimate",p);
   lastEstimate=data;approved=p;
   $("cost").textContent="$"+Number(data.estimated_usd).toFixed(4);
-  $("range").textContent="النطاق التقديري: $"+Number(data.estimated_range_usd[0]).toFixed(4)+" – $"+Number(data.estimated_range_usd[1]).toFixed(4)+" · يشمل الحد الأدنى للخدمة $"+Number(data.service_price_usd).toFixed(2);
+  $("range").textContent="النطاق التقديري: $"+Number(data.estimated_range_usd[0]).toFixed(4)+" – $"+Number(data.estimated_range_usd[1]).toFixed(4)+" · سعر الخدمة "+money(data.service_price_usd)+". المتبقي الآن: "+money(data.balance_left_usd)+" ("+data.balance_percent_left+"%). الخصم المتوقع: "+Number(data.estimated_deduction_percent||0).toFixed(2)+"% من رصيدك المتبقي؛ وبعد نجاح الإنشاء يُحدّث الرصيد تلقائياً.";
   $("estimate").style.display="block";
   status("راجع التكلفة. لن يبدأ إنشاء العرض قبل موافقتك الصريحة.");
   $("createBtn").disabled=false;
@@ -101,9 +106,10 @@ $("createBtn").addEventListener("click",async()=>{
   const {response:r}=await api("/api/student/code/powerpoint/generate",p);
   const blob=await r.blob();if(!blob.size)throw Error("لم يصل ملف قابل للتنزيل.");
   const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="NABIL_AI_Professional_Lesson.pptx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-  const actual=Number(r.headers.get("X-Nabil-Actual-Cost")||0);
-  status("اكتمل إنشاء العرض وتنزيله. الشرائح: "+r.headers.get("X-Nabil-Slides")+" · الوسائط المضمّنة: "+r.headers.get("X-Nabil-Embedded-Media")+" · استهلاك مفتاحك الفعلي: $"+actual.toFixed(4)+".");
- }catch(e){status(e.message);}finally{clearInterval(ticker);busy(false);approved=null;lastEstimate=null;}
+  const actual=Number(r.headers.get("X-Nabil-Actual-Cost")||0),charged=Number(r.headers.get("X-Nabil-Charged-USD")||0),left=Number(r.headers.get("X-Nabil-Balance-Left-USD")||0),pct=Number(r.headers.get("X-Nabil-Balance-Percent-Left")||0),before=Number(lastEstimate.balance_left_usd||0),deductionPct=before>0?100*charged/before:0;
+  await refreshBalance("تم الخصم بنجاح: "+money(charged)+" ("+deductionPct.toFixed(2)+"% من رصيدك قبل الطلب). المتبقي الآن: "+money(left)+" ("+pct+"%).");
+  status("اكتمل إنشاء العرض وتنزيله. الشرائح: "+r.headers.get("X-Nabil-Slides")+" · الوسائط المضمّنة: "+r.headers.get("X-Nabil-Embedded-Media")+" · المبلغ المخصوم: "+money(charged)+" ("+deductionPct.toFixed(2)+"%). الرصيد المتبقي: "+money(left)+" ("+pct+"%).");
+ }catch(e){await refreshBalance("لم يكتمل الإنشاء؛ لم يُخصم أي مبلغ. رصيدك لم يتغيّر.");status(e.message+"\nلم يكتمل الإنشاء، ولم يُخصم أي مبلغ من رصيدك.");}finally{clearInterval(ticker);busy(false);approved=null;lastEstimate=null;}
 });
 requestStudentSession();
 })();
