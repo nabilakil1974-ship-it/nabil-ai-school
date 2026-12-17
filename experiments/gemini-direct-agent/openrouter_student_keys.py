@@ -641,12 +641,10 @@ async def _pptx_update_job(job_id: str, **values):
         conn.execute(update(_pptx_jobs).where(_pptx_jobs.c.id == job_id).values(**values))
 
 
-async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGenerateRequest, session: str):
+async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGenerateRequest, session: str, hold):
     import wallet
-    hold = None
     try:
         await _pptx_update_job(job_id, status="running", progress=3, message="بدأ إنشاء العرض.")
-        hold = await wallet.hold(row, "powerpoint", 1, payload.op, True)
         await _pptx_update_job(job_id, progress=8, message="يجري إعداد المحتوى والشرائح.")
         body = {"model": payload.model, "instructions": PPTX_SYSTEM_PROMPT, "input": _pptx_prompt(payload),
                 "tools": [{"type":"openrouter:shell","parameters":{"engine":"openrouter","environment":{
@@ -727,7 +725,7 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
         await wallet.settle(hold, False, provider="openrouter-code-key", model=payload.model)
         raise
     background_tasks.add_task(_pptx_execute_job, job_id, row, key, payload,
-                              request.headers.get("x-nabil-code-session", ""))
+                              request.headers.get("x-nabil-code-session", ""), hold)
     return {"job_id": job_id, "status": "queued", "progress": 1,
             "message": "تم تسجيل الطلب. يمكنك إغلاق الصفحة والعودة لمتابعة النتيجة."}
 
