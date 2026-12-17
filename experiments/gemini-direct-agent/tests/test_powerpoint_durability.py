@@ -154,9 +154,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
             "grade": "Grade 12 LS", "language": "English", "instructions": ""
         }
         headers = {"x-nabil-code-session": session}
-        with patch.object(osk, "_cipher", return_value=FakeCipher()), \\
-             patch.object(osk, "_openrouter", side_effect=fake_openrouter), \\
-             patch.object(httpx, "AsyncClient", FakeAsyncClient):
+        with patch.object(osk, "_cipher", return_value=FakeCipher()), patch.object(osk, "_openrouter", side_effect=fake_openrouter), patch.object(httpx, "AsyncClient", FakeAsyncClient):
             with TestClient(app) as client:
                 estimate = client.post("/api/student/code/powerpoint/estimate",
                                         json=request, headers=headers)
