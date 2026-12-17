@@ -647,7 +647,7 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
         try:
             with zipfile.ZipFile(io.BytesIO(raw)) as zf:
                 names=set(zf.namelist())
-                slides=[n for n in names if re.fullmatch(r"ppt/slides/slide\\d+\\.xml",n)]
+                slides=[n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml",n)]
                 if "ppt/presentation.xml" not in names or not slides:
                     raise ValueError("invalid pptx")
                 media=[n for n in names if n.startswith("ppt/media/")]
