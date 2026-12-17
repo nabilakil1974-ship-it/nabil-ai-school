@@ -149,6 +149,7 @@ async function watchJob(jobId){
    localStorage.removeItem("nabilPptxPending");localStorage.removeItem("nabilPptxJob");
    const balance=await refreshBalance("اكتمل العرض. المتبقي: "+Number(data.balance_percent_left||0).toFixed(0)+"% من رصيد اشتراكك.");
    status("اكتمل إنشاء العرض وحُفظ الملف. الشرائح: "+data.slides+" · الوسائط المضمّنة: "+data.media+" · الخصم: $"+Number(data.charged_usd||0).toFixed(3)+". المتبقي: "+Number(data.balance_percent_left||0).toFixed(0)+"%.");
+   await loadLibrary();
    $("estimateBtn").disabled=!balance||balance.status!=="active";return;
   }
   if(data.status==="failed"){
