@@ -83,7 +83,7 @@ _pptx_jobs = Table(
     Column("op_id", String(120), nullable=False, unique=True), Column("status", String(20), nullable=False),
     Column("progress", Integer, nullable=False, default=0), Column("message", String(240), nullable=False),
     Column("result", LargeBinary, nullable=True), Column("slides", Integer, nullable=True), Column("media", Integer, nullable=True),
-    Column("charged_usd", Float, nullable=True), Column("balance_left_usd", Float, nullable=True),
+    Column("actual_cost_usd", Float, nullable=True), Column("charged_usd", Float, nullable=True), Column("balance_left_usd", Float, nullable=True),
     Column("balance_percent_left", Float, nullable=True), Column("error", Text, nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False), Column("updated_at", DateTime(timezone=True), nullable=False),
 )
@@ -127,14 +127,17 @@ def _engine():
 
 def _add_missing_columns(engine) -> None:
     """The live table was made before «student_name»: add it in place (no data touched, nothing deleted)."""
-    if getattr(engine, "_nabil_name_column", False):
+    if getattr(engine, "_nabil_schema_columns", False):
         return
     from sqlalchemy import inspect, text
-    cols = {c["name"] for c in inspect(engine).get_columns("nabil_access_codes")}
-    if "student_name" not in cols:
-        with engine.begin() as conn:
+    with engine.begin() as conn:
+        code_cols = {c["name"] for c in inspect(engine).get_columns("nabil_access_codes")}
+        job_cols = {c["name"] for c in inspect(engine).get_columns("nabil_powerpoint_jobs")}
+        if "student_name" not in code_cols:
             conn.execute(text("ALTER TABLE nabil_access_codes ADD COLUMN student_name VARCHAR(120)"))
-    engine._nabil_name_column = True
+        if "actual_cost_usd" not in job_cols:
+            conn.execute(text("ALTER TABLE nabil_powerpoint_jobs ADD COLUMN actual_cost_usd FLOAT"))
+    engine._nabil_schema_columns = True
 
 
 def _next_number(conn) -> int:
@@ -641,6 +644,32 @@ async def _pptx_update_job(job_id: str, **values):
         conn.execute(update(_pptx_jobs).where(_pptx_jobs.c.id == job_id).values(**values))
 
 
+async def _pptx_finalize_job(job, row):
+    """Idempotently settle a validated artifact already persisted as finalizing."""
+    import wallet
+    if not job or job.status != "finalizing" or not job.result:
+        return job
+    hold = wallet.Hold(row.id, job.op_id, "powerpoint", 0.0)
+    actual = float(job.actual_cost_usd or 0.0)
+    settlement = await wallet.settle(hold, True, real_cost=actual, key_cost=actual,
+                                     provider="openrouter-code-key", model="powerpoint")
+    charged = float(settlement.get("charged") or 0.0)
+    if charged <= 0:
+        with _engine().connect() as conn:
+            ledger = conn.execute(select(wallet.ops).where(
+                wallet.ops.c.code_id == row.id, wallet.ops.c.op_id == job.op_id)).first()
+        if not ledger or ledger.status != "charged":
+            raise RuntimeError("لم تثبت التسوية المالية بعد؛ بقي الملف محفوظاً بانتظار الاستعادة.")
+        charged = float(ledger.price_usd or 0.0)
+    balance_after = await _refresh(row)
+    await _pptx_update_job(job.id, status="completed", progress=100,
+        message="اكتمل العرض وأصبح جاهزاً للتنزيل.", charged_usd=charged,
+        balance_left_usd=float(balance_after.get("left_usd") or 0),
+        balance_percent_left=float(balance_after.get("percent_left") or 0), error=None)
+    with _engine().connect() as conn:
+        return conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job.id)).first()
+
+
 async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGenerateRequest, session: str, hold):
     import wallet
     try:
@@ -678,15 +707,21 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
             await _refresh(row)
             refreshed = row_by_session(session)
             actual = max(0.0, float(refreshed.spent_usd or 0.0) - float(row.spent_usd or 0.0)) if refreshed else 0.0
-        settlement = await wallet.settle(hold, True, real_cost=actual, key_cost=actual,
-                                         provider="openrouter-code-key", model=payload.model)
-        balance_after = await _refresh(row)
-        await _pptx_update_job(job_id, status="completed", progress=100, message="اكتمل العرض وأصبح جاهزاً للتنزيل.",
-                               result=raw, slides=len(slides), media=len(media),
-                               charged_usd=float(settlement.get("charged") or 0),
-                               balance_left_usd=float(balance_after.get("left_usd") or 0),
-                               balance_percent_left=float(balance_after.get("percent_left") or 0), error=None)
+        # Commit the complete, verified artifact before touching the wallet ledger.
+        await _pptx_update_job(job_id, status="finalizing", progress=94,
+            message="تم حفظ ملف العرض والتحقق منه؛ يجري تثبيت التسوية المالية.",
+            result=raw, slides=len(slides), media=len(media), actual_cost_usd=actual, error=None)
+        with _engine().connect() as conn:
+            saved = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
+        await _pptx_finalize_job(saved, row)
     except Exception as exc:
+        with _engine().connect() as conn:
+            current = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
+        # Never turn a persisted artifact into "failed" after a possibly successful charge.
+        # The status endpoint can safely retry finalization using the same wallet op_id.
+        if current and current.status == "finalizing":
+            log.exception("PowerPoint job %s awaits idempotent finalization recovery", job_id)
+            return
         if hold is not None:
             try:
                 await wallet.settle(hold, False, provider="openrouter-code-key", model=payload.model)
@@ -745,7 +780,14 @@ async def powerpoint_job_status(job_id: str, request: Request):
         job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
     if not job:
         raise HTTPException(status_code=404, detail="المهمة غير موجودة لهذا الكود.")
-    if job.status in ("queued", "running"):
+    if job.status == "finalizing":
+        try:
+            job = await _pptx_finalize_job(job, row)
+        except Exception:
+            log.exception("PowerPoint job %s finalization recovery will retry on next status check", job_id)
+            with _engine().connect() as conn:
+                job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
+    elif job.status in ("queued", "running"):
         import wallet
         age = (_now() - (wallet._aware(job.updated_at) or _now())).total_seconds()
         if age > 1320:
