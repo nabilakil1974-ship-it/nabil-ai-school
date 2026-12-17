@@ -564,11 +564,11 @@ def _pptx_prompt(p: PowerPointRequest) -> str:
 احفظ الملف بالمسار ~/NABIL_AI_Professional_Lesson.pptx. افحص حزمة ZIP وتحقق من وجود ppt/presentation.xml وشريحة واحدة على الأقل، واحسب عدد الشرائح والوسائط المضمنة، واطبع سطر JSON واحدًا يتضمن {{"file":"NABIL_AI_Professional_Lesson.pptx","slides":N,"media":N,"bytes":N,"valid":true}}. إذا فشل الإنشاء أو التحقق، فلا تدّعِ النجاح ولا تنتج ملفًا بديلًا.
 """;
 
-async def _pptx_key_and_row(request: Request):
+async def _pptx_key_and_row(request: Request, *, allow_exhausted: bool = False):
     import wallet
     row = _row_for(request)
     require_service(row, "prep")
-    if row.status != "active":
+    if row.status != "active" and not (allow_exhausted and row.status == "exhausted"):
         raise HTTPException(status_code=402, detail=SPENT_UP)
     key = _cipher().decrypt(row.key_encrypted.encode()).decode()
     return row, key, wallet
@@ -775,7 +775,7 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
 
 @router.get("/api/student/code/powerpoint/jobs/{job_id}")
 async def powerpoint_job_status(job_id: str, request: Request):
-    row, _, _ = await _pptx_key_and_row(request)
+    row, _, _ = await _pptx_key_and_row(request, allow_exhausted=True)
     with _engine().connect() as conn:
         job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
     if not job:
