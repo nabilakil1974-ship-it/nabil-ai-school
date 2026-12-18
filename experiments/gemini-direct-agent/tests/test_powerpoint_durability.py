@@ -266,5 +266,22 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(library.json()["items"][0]["title"], "Plant Transport")
 
 
+    def test_openrouter_total_timeout_is_recorded_and_stops_waiting(self):
+        async def slow_stream(job_id, key, body):
+            await asyncio.sleep(1)
+
+        async def run():
+            with patch.object(osk, "_pptx_stream_response_inner", slow_stream), \
+                 patch.object(osk, "PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS", 0.01):
+                with self.assertRaisesRegex(RuntimeError, "الحد الأقصى الكلي"):
+                    await osk._pptx_stream_response("timeout-test-job", "fake-key", {})
+            with osk._engine().connect() as conn:
+                events = conn.execute(osk.select(osk._pptx_events).where(
+                    osk._pptx_events.c.job_id == "timeout-test-job")).fetchall()
+            self.assertTrue(any(e.stage == "openrouter_total_timeout" for e in events))
+
+        asyncio.run(run())
+
+
 if __name__ == "__main__":
     unittest.main()
