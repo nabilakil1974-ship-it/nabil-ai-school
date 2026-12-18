@@ -108,7 +108,7 @@ async function watchJob(jobId){
    const r=await fetch(API+"/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId)+"/download",
     {headers:{"x-nabil-code-session":codeSession},cache:"no-store"});
    if(!r.ok)throw Error("اكتمل التوليد لكن تعذّر تنزيل الملف. أعد فتح الاستوديو وحاول التنزيل مجدداً.");
-   const blob=await r.blob();if(!blob.size)throw Error("الملف المحفوظ فارغ؛ لم نعتبره تسليماً ناجحاً.");
+   const blob=await r.blob();if(!blob.size)throw Error("الملف المستلم فارغ؛ لم نعتبره تسليماً ناجحاً.");
    const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="NABIL_AI_Professional_Lesson.pptx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
    localStorage.removeItem("nabilPptxPending");localStorage.removeItem("nabilPptxJob");
    const balance=await refreshBalance("اكتمل العرض. المتبقي: "+Number(data.balance_percent_left||0).toFixed(0)+"% من رصيد اشتراكك.");
