@@ -57,7 +57,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 (()=>{
 const $=id=>document.getElementById(id);
 const API="";
-let codeSession="",approved=null,lastEstimate=null,ready=false,lastTraceEventId=0;
+let codeSession="",approved=null,lastEstimate=null,ready=false,lastTraceEventId=0,lastTraceTimestamp=0;
 const val=id=>$(id).value.trim();
 const MODEL_ID="anthropic/claude-sonnet-4.5";
 function status(t){$("status").textContent=t}
@@ -150,7 +150,10 @@ function renderTrace(events){
   const head=document.createElement("div");head.style.cssText="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap";
   const name=document.createElement("strong");name.textContent=ev.message;head.appendChild(name);
   const time=document.createElement("small");time.textContent=ev.created_at?new Date(ev.created_at).toLocaleTimeString():"";head.appendChild(time);item.appendChild(head);
-  const stage=document.createElement("div");stage.className="hint";stage.textContent="المرحلة: "+ev.stage+" · رقم الحدث: "+ev.id;item.appendChild(stage);
+  const eventTime=ev.created_at?Date.parse(ev.created_at):0;
+  const elapsed=eventTime&&lastTraceTimestamp?Math.max(0,(eventTime-lastTraceTimestamp)/1000).toFixed(2)+" ث منذ الحدث السابق":"بداية السجل";
+  if(eventTime)lastTraceTimestamp=eventTime;
+  const stage=document.createElement("div");stage.className="hint";stage.textContent="المرحلة: "+ev.stage+" · رقم الحدث: "+ev.id+" · "+elapsed;item.appendChild(stage);
   if(ev.details&&Object.keys(ev.details).length){
    const detail=document.createElement("pre");detail.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;color:#b7d0df;font:11px/1.5 ui-monospace,monospace";detail.textContent=JSON.stringify(ev.details,null,2);item.appendChild(detail);
   }
