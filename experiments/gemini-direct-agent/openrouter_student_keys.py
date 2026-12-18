@@ -724,7 +724,7 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
         # Validate the downloaded bytes without rewriting or rebuilding the PPTX.
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
             names = set(zf.namelist())
-            slides = [n for n in names if re.fullmatch(r"ppt/slides/slide\\d+\\.xml", n)]
+            slides = [n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
             if "ppt/presentation.xml" not in names or not slides:
                 raise RuntimeError("الملف الذي أعاده OpenRouter ليس عرض PPTX سليماً.")
             media = [n for n in names if n.startswith("ppt/media/")]
@@ -736,11 +736,17 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
             saved = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
         await _pptx_finalize_job(saved, row)
     except Exception as exc:
+        with _engine().connect() as conn:
+            current = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
+        # A saved artifact in finalizing/completed must never be downgraded or downloaded again.
+        if current and current.status in ("finalizing", "completed"):
+            log.exception("PowerPoint job %s has a persisted artifact; preserving finalization state", job_id)
+            return
         # Keep the cfile/container identifiers and wallet hold. A later poll retries
         # this same download URL; it never resubmits /responses or regenerates slides.
         await _pptx_update_job(job_id, status="download_pending", progress=82,
             message="أنشأ OpenRouter العرض. تعذّر استلام الملف مؤقتاً؛ سنعيد تنزيل الملف نفسه.",
-            error=str(exc)[:2000], download_attempts=int(job.download_attempts or 0) + 1)
+            error=str(exc)[:2000], download_attempts=int((current or job).download_attempts or 0) + 1)
 
 
 async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGenerateRequest, session: str, hold):
@@ -851,7 +857,7 @@ async def powerpoint_job_status(job_id: str, request: Request, background_tasks:
             claimed = conn.execute(update(_pptx_jobs).where(
                 _pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id,
                 _pptx_jobs.c.status == "download_pending"
-            ).values(status="downloading", message="يجري إعادة تنزيل ملف OpenRouter الأصلي."))
+            ).values(status="downloading", message="يجري إعادة تنزيل ملف OpenRouter الأصلي.", updated_at=_now()))
         if claimed.rowcount:
             background_tasks.add_task(_pptx_download_and_finalize, job_id, row, key)
             with _engine().connect() as conn:
