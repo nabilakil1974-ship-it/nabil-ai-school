@@ -44,7 +44,7 @@ _PPTX_ARTIFACT_TTL_SECONDS = 1800
 _PPTX_MAX_ARTIFACT_BYTES = 40 * 1024 * 1024
 _PPTX_PUBLIC_URL = os.getenv("NABIL_PPTX_PUBLIC_URL", "https://nabil-powerpoint-studio-lite.onrender.com").rstrip("/")
 PPTX_IMAGE_MODEL = "google/gemini-nano-banana-3"
-PPTX_IMAGE_COUNT = 4
+PPTX_IMAGE_COUNT = 2
 
 
 def _pptx_cleanup_memory() -> None:
