@@ -1121,12 +1121,17 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
                     details={"slides": len(slides), "media": len(media), "bytes": len(raw)})
         _pptx_event(job_id, "artifact_downloaded", "اكتمل تنزيل ملف PPTX الأصلي من OpenRouter.",
                     details={"bytes": len(raw), "slides": len(slides), "media": len(media)})
-        await _pptx_update_job(job_id, status="ready_for_download", progress=96,
-            message="اكتمل ملف PowerPoint واجتاز فحص السلامة. أصبح جاهزاً للتنزيل؛ لن يُخصم شيء قبل استلامه على الصفحة.",
+        # Persist the complete, validated PPTX first. Settle immediately when it is
+        # ready on the student page; do not wait for a browser download.
+        await _pptx_update_job(job_id, status="finalizing", progress=98,
+            message="اكتمل ملف PowerPoint واجتاز الفحص وأصبح جاهزاً على صفحة الطالب؛ يجري تثبيت الخصم النهائي الآن.",
             result=raw, slides=len(slides), media=len(media), error=None)
         _pptx_event(job_id, "artifact_ready_for_student",
-                    "أصبح ملف PPTX كاملاً ومحفوظاً وجاهزاً للمتصفح؛ لم يبدأ الخصم النهائي بعد.",
+                    "أصبح ملف PPTX كاملاً ومحفوظاً وجاهزاً على صفحة الطالب؛ يبدأ الخصم الآن دون انتظار التنزيل.",
                     details={"slides": len(slides), "media": len(media), "bytes": len(raw)})
+        with _engine().connect() as conn:
+            saved = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
+        await _pptx_finalize_job(saved, row)
     except Exception as exc:
         with _engine().connect() as conn:
             current = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
@@ -1496,50 +1501,6 @@ async def powerpoint_job_download(job_id: str, request: Request):
                  "X-Nabil-Embedded-Media":str(job.media or 0), "X-Nabil-Charged-USD":f"{float(job.charged_usd or 0):.6f}",
                  "X-Nabil-Balance-Left-USD":f"{float(job.balance_left_usd or 0):.6f}",
                  "X-Nabil-Balance-Percent-Left":str(job.balance_percent_left or 0)})
-
-
-@router.post("/api/student/code/powerpoint/jobs/{job_id}/confirm-download")
-async def powerpoint_job_confirm_download(job_id: str, request: Request):
-    """Settle only after the browser has received the complete non-empty PPTX blob."""
-    row, _, _ = await _pptx_key_and_row(request, allow_exhausted=True)
-    with _engine().connect() as conn:
-        job = conn.execute(select(_pptx_jobs).where(
-            _pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
-    if not job:
-        raise HTTPException(status_code=404, detail="المهمة غير موجودة لهذا الكود.")
-    if job.status == "completed":
-        return {"job_id": job.id, "status": job.status, "charged_usd": job.charged_usd,
-                "balance_left_usd": job.balance_left_usd,
-                "balance_percent_left": job.balance_percent_left}
-    if job.status == "billing_review":
-        return {"job_id": job.id, "status": job.status, "charged_usd": 0,
-                "message": job.message, "error": job.error}
-    if job.status != "ready_for_download" or not job.result:
-        raise HTTPException(status_code=409, detail="لم يثبت استلام ملف PowerPoint كاملاً على الصفحة بعد.")
-    with _engine().begin() as conn:
-        claimed = conn.execute(update(_pptx_jobs).where(
-            _pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id,
-            _pptx_jobs.c.status == "ready_for_download"
-        ).values(status="finalizing", progress=98,
-                 message="استلم المتصفح ملف PowerPoint كاملاً؛ يجري الآن تثبيت الخصم النهائي.",
-                 updated_at=_now()))
-    if claimed.rowcount:
-        with _engine().connect() as conn:
-            claimed_job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
-        try:
-            await _pptx_finalize_job(claimed_job, row)
-        except Exception as exc:
-            log.exception("PowerPoint job %s billing finalization requires review", job_id)
-            with _engine().connect() as conn:
-                current = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
-            if current and current.status not in ("billing_review", "completed"):
-                raise HTTPException(status_code=503, detail="استُلم الملف، لكن تعذّر تثبيت الخصم. الملف محفوظ ولن يُعاد توليده؛ أعد المحاولة لاحقاً.") from exc
-    with _engine().connect() as conn:
-        final = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
-    return {"job_id": final.id, "status": final.status, "charged_usd": final.charged_usd or 0,
-            "balance_left_usd": final.balance_left_usd,
-            "balance_percent_left": final.balance_percent_left,
-            "message": final.message, "error": final.error}
 
 
 @router.get("/api/student/code/powerpoint/library")
