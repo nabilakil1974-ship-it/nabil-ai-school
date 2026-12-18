@@ -1,7 +1,7 @@
 name: PowerPoint Diagnostics CI
 on:
   push:
-    branches: [fix/powerpoint-shell-diagnostics-v5-1]
+    branches: [fix/powerpoint-shell-diagnostics-v5-1, feat/pptx-live-diagnostics]
     paths:
       - "experiments/gemini-direct-agent/openrouter_student_keys.py"
       - "experiments/gemini-direct-agent/tests/**"

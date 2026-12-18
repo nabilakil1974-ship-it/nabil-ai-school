@@ -33,6 +33,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
 
     def setUp(self):
         with osk._engine().begin() as conn:
+            conn.execute(osk._pptx_events.delete())
             conn.execute(osk._pptx_jobs.delete())
             conn.execute(wallet.ops.delete())
             conn.execute(osk._sessions.delete())
@@ -85,6 +86,37 @@ class PowerPointDurabilityTests(unittest.TestCase):
             self.assertEqual(rows[0].status, "charged")
         asyncio.run(run())
 
+    def test_powerpoint_final_charge_is_exactly_twice_actual_provider_cost(self):
+        async def run():
+            hold = await wallet.hold(self.row, "powerpoint", 1, "pptx-double-cost-test-0001", True,
+                                     reserve_usd=1.0)
+            self.assertAlmostEqual(hold.held, 1.0, places=6)
+            result = await wallet.settle(hold, True, real_cost=0.02, key_cost=0.02,
+                                         price_override=0.04, provider="fake-openrouter", model="fake-model")
+            self.assertAlmostEqual(result["charged"], 0.04, places=6)
+            with wallet._engine().connect() as conn:
+                ledger = conn.execute(wallet.select(wallet.ops).where(
+                    wallet.ops.c.op_id == "pptx-double-cost-test-0001")).first()
+            self.assertEqual(ledger.status, "charged")
+            self.assertAlmostEqual(ledger.real_cost_usd, 0.02, places=6)
+            self.assertAlmostEqual(ledger.key_cost_usd, 0.02, places=6)
+            self.assertAlmostEqual(ledger.platform_usd, 0.02, places=6)
+        asyncio.run(run())
+
+    def test_wallet_rejects_final_charge_above_reserve_without_deducting(self):
+        async def run():
+            hold = await wallet.hold(self.row, "powerpoint", 1, "pptx-reserve-limit-test-0001", True,
+                                     reserve_usd=0.50)
+            with self.assertRaisesRegex(ValueError, "تتجاوز الحجز المؤقت"):
+                await wallet.settle(hold, True, real_cost=0.30, key_cost=0.30,
+                                    price_override=0.60, provider="fake-openrouter", model="fake-model")
+            with wallet._engine().connect() as conn:
+                ledger = conn.execute(wallet.select(wallet.ops).where(
+                    wallet.ops.c.op_id == "pptx-reserve-limit-test-0001")).first()
+            self.assertEqual(ledger.status, "held")
+            self.assertIsNone(ledger.price_usd)
+        asyncio.run(run())
+
     def test_wallet_failure_releases_reservation_without_charge(self):
         async def run():
             hold = await wallet.hold(self.row, "powerpoint", 1, "pptx-failure-test-0001", True)
@@ -112,11 +144,39 @@ class PowerPointDurabilityTests(unittest.TestCase):
             ))
         self.assertIsNotNone(osk.row_by_session(session), "test session must resolve before HTTP request")
 
+        # Build a structurally valid OOXML fixture with real package parts and relationships.
         pptx = io.BytesIO()
-        with zipfile.ZipFile(pptx, "w") as archive:
-            archive.writestr("ppt/presentation.xml", "<presentation/>")
-            archive.writestr("ppt/slides/slide1.xml", "<slide/>")
-            archive.writestr("ppt/media/image1.png", b"fake-image")
+        with zipfile.ZipFile(pptx, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("[Content_Types].xml", """<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+ <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+ <Default Extension="xml" ContentType="application/xml"/>
+ <Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>
+ <Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>
+</Types>""")
+            archive.writestr("_rels/.rels", """<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+ <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>
+</Relationships>""")
+            archive.writestr("ppt/presentation.xml", """<?xml version="1.0" encoding="UTF-8"?>
+<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+ <p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst>
+ <p:sldSz cx="9144000" cy="5143500" type="wide"/><p:notesSz cx="6858000" cy="9144000"/>
+</p:presentation>""")
+            archive.writestr("ppt/_rels/presentation.xml.rels", """<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+ <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/>
+</Relationships>""")
+            archive.writestr("ppt/slides/slide1.xml", """<?xml version="1.0" encoding="UTF-8"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+ <p:cSld><p:spTree>
+  <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+  <p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>
+  <p:sp><p:nvSpPr><p:cNvPr id="2" name="Plant Transport"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
+   <p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2400"/><a:t>Plant Transport — Integration Test</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>
+  </p:sp>
+ </p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>
+</p:sld>""")
         pptx_bytes = pptx.getvalue()
 
         class ApiResponse:
@@ -136,12 +196,43 @@ class PowerPointDurabilityTests(unittest.TestCase):
             raise AssertionError("Unexpected OpenRouter endpoint: " + path)
 
         class FakeHttpResponse:
+            status_code = 200
+            headers = {"content-type": "text/event-stream"}
             def __init__(self, content=b"", body=None):
                 self.content, self.body = content, body or {}
             def raise_for_status(self):
                 return None
             def json(self):
                 return self.body
+            async def aiter_lines(self):
+                output = [
+                    {"type": "shell_call", "call_id": "shell_test", "status": "completed"},
+                    {"type": "shell_call_output", "call_id": "shell_test", "status": "completed", "exit_code": 0},
+                    {"content": [{"container_id": "container_test",
+                        "files": [{"file_id": "cfile_test"}]}]}
+                ]
+                events = [
+                    {"type": "response.created", "response": {"id": "resp_test", "model": "fake/model"}},
+                    {"type": "response.in_progress"},
+                    {"type": "response.output_item.added", "item": output[0]},
+                    {"type": "response.output_item.done", "item": output[1]},
+                    {"type": "response.completed", "response": {"status": "completed",
+                        "usage": {"cost": 0.02}, "output": output}},
+                ]
+                import json
+                for event in events:
+                    yield "data: " + json.dumps(event)
+                    yield ""
+                yield "data: [DONE]"
+                yield ""
+
+        class FakeStreamContext:
+            def __init__(self, response):
+                self.response = response
+            async def __aenter__(self):
+                return self.response
+            async def __aexit__(self, *args):
+                return False
 
         class FakeAsyncClient:
             post_calls = 0
@@ -152,17 +243,9 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 return self
             async def __aexit__(self, *args):
                 return False
-            async def post(self, *args, **kwargs):
+            def stream(self, *args, **kwargs):
                 type(self).post_calls += 1
-                return FakeHttpResponse(body={
-                    "usage": {"cost": 0.02},
-                    "output": [
-                        {"type": "shell_call", "call_id": "shell_test", "status": "completed"},
-                        {"type": "shell_call_output", "call_id": "shell_test", "status": "completed", "exit_code": 0},
-                        {"content": [{"container_id": "container_test",
-                            "files": [{"file_id": "cfile_test"}]}]}
-                    ]
-                })
+                return FakeStreamContext(FakeHttpResponse())
             async def get(self, *args, **kwargs):
                 type(self).get_calls += 1
                 if type(self).get_calls == 1:
@@ -185,6 +268,13 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 estimate = client.post("/api/student/code/powerpoint/estimate",
                                         json=request, headers=headers)
                 self.assertEqual(estimate.status_code, 200, estimate.text)
+                self.assertAlmostEqual(estimate.json()["estimated_usd"],
+                                       2 * estimate.json()["estimated_openrouter_usd"], places=4)
+                self.assertGreaterEqual(estimate.json()["temporary_reserve_usd"],
+                                        estimate.json()["estimated_usd"])
+                # Estimation is read-only: it must not create a wallet charge or hold.
+                with wallet._engine().connect() as conn:
+                    self.assertEqual(conn.execute(wallet.select(wallet.ops)).fetchall(), [])
                 op = "mock-e2e-powerpoint-op-0001"
                 generated = client.post("/api/student/code/powerpoint/generate",
                     json={**request, "approved": True,
@@ -192,6 +282,12 @@ class PowerPointDurabilityTests(unittest.TestCase):
                     headers=headers)
                 self.assertEqual(generated.status_code, 200, generated.text)
                 job_id = generated.json()["job_id"]
+                # First provider-file download fails: the wallet must remain HELD, not CHARGED.
+                with wallet._engine().connect() as conn:
+                    held_ledger = conn.execute(wallet.select(wallet.ops).where(
+                        wallet.ops.c.code_id == self.code_id, wallet.ops.c.op_id == op)).first()
+                self.assertEqual(held_ledger.status, "held")
+                self.assertIsNone(held_ledger.price_usd)
                 # Retry the same saved cfile after the simulated timeout; no second generation is allowed.
                 retry_poll = client.get(f"/api/student/code/powerpoint/jobs/{job_id}", headers=headers)
                 self.assertEqual(retry_poll.status_code, 200, retry_poll.text)
@@ -199,12 +295,36 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(status.status_code, 200, status.text)
                 self.assertEqual(status.json()["status"], "completed", status.text)
                 self.assertEqual(status.json()["slides"], 1)
-                self.assertEqual(status.json()["media"], 1)
+                self.assertEqual(status.json()["media"], 0)
                 self.assertEqual(FakeAsyncClient.get_calls, 2)
                 with osk._engine().connect() as conn:
                     saved_job = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
                 self.assertEqual(saved_job.container_id, "container_test")
                 self.assertEqual(saved_job.file_id, "cfile_test")
+                trace = client.get(f"/api/student/code/powerpoint/jobs/{job_id}/trace", headers=headers)
+                self.assertEqual(trace.status_code, 200, trace.text)
+                stages = [event["stage"] for event in trace.json()["events"]]
+                self.assertIn("job_queued", stages)
+                self.assertIn("openrouter_request_started", stages)
+                self.assertIn("openrouter_http_response", stages)
+                self.assertIn("openrouter_stream_open", stages)
+                self.assertIn("openrouter_request_accepted", stages)
+                self.assertIn("model_processing", stages)
+                self.assertIn("shell_call_issued", stages)
+                self.assertIn("shell_execution_result", stages)
+                self.assertIn("model_response_completed", stages)
+                self.assertIn("artifact_identified", stages)
+                self.assertIn("artifact_downloaded", stages)
+                self.assertIn("pptx_structure_validated", stages)
+                self.assertIn("billing_calculated", stages)
+                self.assertIn("job_completed", stages)
+                with wallet._engine().connect() as conn:
+                    charged_ledger = conn.execute(wallet.select(wallet.ops).where(
+                        wallet.ops.c.code_id == self.code_id, wallet.ops.c.op_id == op)).first()
+                self.assertEqual(charged_ledger.status, "charged")
+                self.assertAlmostEqual(charged_ledger.real_cost_usd, 0.02, places=6)
+                self.assertAlmostEqual(charged_ledger.price_usd, 0.04, places=6)
+                self.assertAlmostEqual(charged_ledger.platform_usd, 0.02, places=6)
 
                 # A retry with the same operation ID must return the saved job, not call OpenRouter again.
                 retry = client.post("/api/student/code/powerpoint/generate",
@@ -223,10 +343,33 @@ class PowerPointDurabilityTests(unittest.TestCase):
                                       headers=headers)
                 self.assertEqual(download.status_code, 200, download.text)
                 self.assertEqual(download.content, pptx_bytes)
+                # Verify the delivered OOXML package and the actual slide XML content.
+                with zipfile.ZipFile(io.BytesIO(download.content)) as delivered:
+                    self.assertIsNone(delivered.testzip())
+                    self.assertIn("[Content_Types].xml", delivered.namelist())
+                    slide_xml = delivered.read("ppt/slides/slide1.xml").decode("utf-8")
+                    self.assertIn("Plant Transport", slide_xml)
                 library = client.get("/api/student/code/powerpoint/library", headers=headers)
                 self.assertEqual(library.status_code, 200, library.text)
                 self.assertEqual(len(library.json()["items"]), 1)
                 self.assertEqual(library.json()["items"][0]["title"], "Plant Transport")
+
+
+    def test_openrouter_total_timeout_is_recorded_and_stops_waiting(self):
+        async def slow_stream(job_id, key, body):
+            await asyncio.sleep(1)
+
+        async def run():
+            with patch.object(osk, "_pptx_stream_response_inner", slow_stream), \
+                 patch.object(osk, "PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS", 0.01):
+                with self.assertRaisesRegex(RuntimeError, "الحد الأقصى الكلي"):
+                    await osk._pptx_stream_response("timeout-test-job", "fake-key", {})
+            with osk._engine().connect() as conn:
+                events = conn.execute(osk.select(osk._pptx_events).where(
+                    osk._pptx_events.c.job_id == "timeout-test-job")).fetchall()
+            self.assertTrue(any(e.stage == "openrouter_total_timeout" for e in events))
+
+        asyncio.run(run())
 
 
 if __name__ == "__main__":

@@ -10,7 +10,22 @@ main{max-width:820px;margin:24px auto}.brand{color:var(--cyan);font-weight:800;l
 h1{font-size:clamp(25px,5vw,38px);line-height:1.25;margin:8px 0}.intro{color:var(--muted);margin-bottom:22px}
 .panel{background:linear-gradient(145deg,#102b3f,#0c2030);border:1px solid var(--line);border-radius:20px;padding:clamp(16px,4vw,28px);box-shadow:0 18px 55px #0005}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}.wide{grid-column:1/-1}
-label{font-size:14px;color:#cce0eb;font-weight:650}input,select,textarea{width:100%;background:#071a29;border:1px solid #31536a;border-radius:10px;color:white;padding:12px;font:inherit;min-height:46px}textarea{min-height:95px;resize:vertical}
+label{font-size:14px;color:#cce0eb;font-weight:650}
+input,select,textarea,
+input[type="text"],input[type="number"],input[type="search"],input[type="email"],input[type="url"]{
+ width:100%;background-color:#071a29!important;border:1px solid #477087;border-radius:10px;
+ color:#fff!important;-webkit-text-fill-color:#fff!important;caret-color:#fff;
+ padding:12px;font:inherit;min-height:46px;opacity:1
+}
+input::placeholder,textarea::placeholder{color:#b8cbd7!important;-webkit-text-fill-color:#b8cbd7!important;opacity:1}
+select option{background:#071a29!important;color:#fff!important}
+input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus,
+textarea:-webkit-autofill,select:-webkit-autofill{
+ -webkit-text-fill-color:#fff!important;box-shadow:0 0 0 1000px #071a29 inset!important;
+ caret-color:#fff
+}
+textarea{min-height:95px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid #36c5d9;outline-offset:1px}
 small,.hint{color:var(--muted);font-size:12px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
 button{border:0;border-radius:11px;padding:12px 18px;font:700 15px system-ui;cursor:pointer;min-height:46px}
 .primary{background:linear-gradient(100deg,#22a9c2,#53d5d7);color:#04202b}.secondary{background:#203d51;color:#e9f7fc}
@@ -38,6 +53,13 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <div id="estimate"><div>نسبة الخصم المتوقعة من رصيد اشتراكك: <strong id="cost"></strong></div><div class="hint" id="range"></div><div class="hint">لن يبدأ نبيل إعداد العرض قبل موافقتك الصريحة. يُحدّث رصيد اشتراكك بعد اكتمال الإنشاء وفق النتيجة الفعلية.</div><div class="actions"><button class="primary" id="createBtn">أوافق على نسبة الخصم — أنشئ العرض</button><button class="secondary" id="cancelBtn">إلغاء</button></div></div>
 <div id="balancePanel" style="margin-top:14px;padding:14px;border:1px solid #31566b;border-radius:12px;background:#081b29;display:none"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>رصيد اشتراكك</strong><strong id="balancePercent">—</strong></div><div style="height:9px;background:#20394b;border-radius:9px;overflow:hidden;margin:9px 0"><div id="balanceBar" style="height:100%;width:0;background:#36c5a0;transition:width .3s"></div></div><div id="balanceChange" class="hint" style="margin-top:7px"></div></div>
 <div id="status" role="status">بانتظار التحقق من كود NABIL AI النشط…</div>
+<section id="tracePanel" style="display:none;margin-top:14px;padding:14px;border:1px solid #31566b;border-radius:12px;background:#081b29">
+ <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+  <strong>سجل التنفيذ المباشر — تشخيص PowerPoint</strong><span id="traceCount" class="hint">0 أحداث</span><span id="traceWait" class="hint">بانتظار أول حدث</span>
+ </div>
+ <p class="hint" style="margin:5px 0 10px">كل سطر يسجل حدثاً وصل فعلياً إلى الخادم. غياب حدث يعني أن التنفيذ لم يصل إلى تلك المرحلة أو لم تصلنا إشارة عنها.</p>
+ <div id="traceEvents" style="display:grid;gap:8px"></div>
+</section>
 <section style="margin-top:24px;border-top:1px solid var(--line);padding-top:18px">
 <h2 style="font-size:21px;margin:0 0 6px">مكتبة عروضك المحفوظة</h2>
 <p class="hint">العروض التي اكتمل إنشاؤها تُحفظ هنا، ويمكن تنزيلها مجدداً دون إعادة توليدها أو خصم رصيد جديد.</p>
@@ -50,7 +72,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 (()=>{
 const $=id=>document.getElementById(id);
 const API="";
-let codeSession="",approved=null,lastEstimate=null,ready=false;
+let codeSession="",approved=null,lastEstimate=null,ready=false,lastTraceEventId=0,lastTraceTimestamp=0;
 const val=id=>$(id).value.trim();
 const MODEL_ID="anthropic/claude-sonnet-4.5";
 function status(t){$("status").textContent=t}
@@ -121,23 +143,54 @@ $("estimateBtn").addEventListener("click",async()=>{
  const p=payload();
  if(!ready){status("فعّل كود اشتراكك من منصة NABIL AI أولاً.");return;}
  if(!p.title||!p.subject||!p.grade){status("أكمل عنوان الدرس والمادة والصف.");return;}
- busy(true);$("estimate").style.display="none";status("جارٍ حساب نسبة الخصم من رصيد اشتراكك…");
+ busy(true);$("estimate").style.display="none";status("جارٍ حساب تكلفة OpenRouter التقديرية ونسبة الخصم النهائي المتوقعة…");
  try{
   const {data}=await api("/api/student/code/powerpoint/estimate",p);
   lastEstimate=data;approved=p;
    $("cost").textContent=Number(data.estimated_deduction_percent||0).toFixed(1)+"%";
-   $("range").textContent="المتبقي حالياً: "+Number(data.balance_percent_left||0).toFixed(0)+"% من رصيد اشتراكك. نسبة الخصم تقديرية وقد تتغير بحسب حجم العرض والنتيجة الفعلية.";
+   $("range").textContent="المتبقي حالياً: "+Number(data.balance_percent_left||0).toFixed(0)+"% من رصيد اشتراكك. الخصم النهائي = ضعفا تكلفة OpenRouter الفعلية، ولا يتم إلا بعد تنزيل ملف PPTX والتحقق من سلامته وتجهيزه. قبل ذلك يُحجز مبلغ مؤقت فقط ولا يُخصم.";
   $("estimate").style.display="block";
-  status("راجع نسبة الخصم. لن يبدأ إنشاء العرض قبل موافقتك الصريحة.");
+  status("راجع النسبة التقديرية. موافقتك تنشئ حجزاً مؤقتاً فقط؛ الخصم النهائي لا يحدث إلا بعد اكتمال تنزيل ملف PPTX والتحقق منه.");
   $("createBtn").disabled=false;
  }catch(e){status(e.message);}finally{busy(false);}
 });
 $("cancelBtn").addEventListener("click",()=>{$("estimate").style.display="none";approved=null;lastEstimate=null;status("تم إلغاء الموافقة. لم يبدأ إنشاء العرض.");});
+function renderTrace(events){
+ const root=$("traceEvents");
+ for(const ev of events){
+  if(Number(ev.id)<=lastTraceEventId)continue;
+  lastTraceEventId=Math.max(lastTraceEventId,Number(ev.id)||0);
+  const item=document.createElement("article");
+  item.style.cssText="border:1px solid "+(ev.level==="error"?"#a94a4a":"#31566b")+";border-radius:9px;padding:9px;background:#0b2232";
+  const head=document.createElement("div");head.style.cssText="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap";
+  const name=document.createElement("strong");name.textContent=ev.message;head.appendChild(name);
+  const time=document.createElement("small");time.textContent=ev.created_at?new Date(ev.created_at).toLocaleTimeString():"";head.appendChild(time);item.appendChild(head);
+  const eventTime=ev.created_at?Date.parse(ev.created_at):0;
+  const elapsed=eventTime&&lastTraceTimestamp?Math.max(0,(eventTime-lastTraceTimestamp)/1000).toFixed(2)+" ث منذ الحدث السابق":"بداية السجل";
+  if(eventTime)lastTraceTimestamp=eventTime;
+  const stage=document.createElement("div");stage.className="hint";stage.textContent="المرحلة: "+ev.stage+" · رقم الحدث: "+ev.id+" · "+elapsed;item.appendChild(stage);
+  if(ev.details&&Object.keys(ev.details).length){
+   const detail=document.createElement("pre");detail.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;color:#b7d0df;font:11px/1.5 ui-monospace,monospace";detail.textContent=JSON.stringify(ev.details,null,2);item.appendChild(detail);
+  }
+  root.appendChild(item);
+ }
+ $("traceCount").textContent=lastTraceEventId+" أحداث";
+}
+async function refreshTrace(jobId){
+ try{
+  const {data}=await api("/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId)+"/trace");
+  $("tracePanel").style.display="block";renderTrace(Array.isArray(data.events)?data.events:[]);
+  const events=Array.isArray(data.events)?data.events:[];
+  const latest=events.length?Date.parse(events[events.length-1].created_at||""):0;
+  $("traceWait").textContent=latest?"منذ آخر حدث: "+Math.max(0,Math.floor((Date.now()-latest)/1000))+" ثانية":"لم يصل أي حدث بعد";
+ }catch(e){$("tracePanel").style.display="block";$("traceEvents").textContent="تعذّر تحميل سجل التشخيص: "+e.message;}
+}
 async function watchJob(jobId){
  $("createBtn").disabled=true;$("estimateBtn").disabled=true;
- status("تم حفظ طلبك. نبيل يعمل على إعداد العرض في الخلفية. على الاستضافة المجانية، أبقِ الاستوديو مفتوحاً حتى الاكتمال؛ قد يتوقف التنفيذ إذا دخلت الخدمة في السكون.");
+ status("تم تسجيل طلبك. يجري تنفيذ مراحل إنشاء العرض، وستظهر لك كل مرحلة ونتيجتها هنا.");
  while(true){
   const {data}=await api("/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId));
+  await refreshTrace(jobId);
   if(data.status==="completed"){
    const r=await fetch(API+"/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId)+"/download",
     {headers:{"x-nabil-code-session":codeSession},cache:"no-store"});
@@ -156,8 +209,8 @@ async function watchJob(jobId){
    status(data.message+"\n"+(data.error||"تحقّق من السبب قبل بدء طلب جديد."));
    $("estimateBtn").disabled=!balance||balance.status!=="active";return;
   }
-  status(data.message+" ("+Number(data.progress||0)+"%)\nلضمان استمرار التنفيذ على الاستضافة المجانية، أبقِ هذه الصفحة مفتوحة حتى اكتمال العرض.");
-  await new Promise(resolve=>setTimeout(resolve,3500));
+  status(data.message+" ("+Number(data.progress||0)+"%)");
+  await new Promise(resolve=>setTimeout(resolve,1800));
  }
 }
 async function resumePending(){
