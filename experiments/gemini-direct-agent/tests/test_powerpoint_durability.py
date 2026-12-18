@@ -242,7 +242,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 {"stage": ((i - 1) % 9) + 1, "section": "Stage " + str(((i - 1) % 9) + 1), "title": "Slide " + str(i),
                  "body": "A clear explanation for students.",
                  "bullets": ["Key concept", "Worked example"],
-                 "visual": {"type": "none"},
+                 "visual": ({"type": "steps", "items": ["Observe", "Explain"], "left": "", "right": "", "text": "", "rows": []} if i <= 6 else {"type": "none", "items": [], "left": "", "right": "", "text": "", "rows": []}),
                  "teacher_notes": "Explain the idea, ask students to justify their reasoning, and review the expected answer."}
                 for i in range(1, 19)
             ]
