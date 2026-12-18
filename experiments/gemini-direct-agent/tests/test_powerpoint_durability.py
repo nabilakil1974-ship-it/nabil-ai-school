@@ -129,6 +129,65 @@ class PowerPointDurabilityTests(unittest.TestCase):
             self.assertEqual(row.status, "released")
         asyncio.run(run())
 
+    def test_finalization_routes_unsettled_artifact_to_review_and_releases_hold(self):
+        async def run():
+            op = "pptx-finalize-failure-review-0001"
+            hold = await wallet.hold(self.row, "powerpoint", 1, op, True, reserve_usd=1.0)
+            now = osk._now()
+            with osk._engine().begin() as conn:
+                conn.execute(osk._pptx_jobs.insert().values(
+                    id="pptx-finalize-failure-job-0001", code_id=self.code_id, op_id=op,
+                    status="finalizing", progress=98, message="ready",
+                    result=b"validated-pptx-fixture", actual_cost_usd=0.02,
+                    created_at=now, updated_at=now
+                ))
+                job = conn.execute(osk.select(osk._pptx_jobs).where(
+                    osk._pptx_jobs.c.id == "pptx-finalize-failure-job-0001")).first()
+            original_settle = wallet.settle
+            async def fail_charge_but_allow_release(h, ok, **kwargs):
+                if ok:
+                    raise RuntimeError("simulated settlement outage")
+                return await original_settle(h, ok, **kwargs)
+            with patch.object(wallet, "settle", side_effect=fail_charge_but_allow_release):
+                saved = await osk._pptx_finalize_job(job, self.row)
+            self.assertEqual(saved.status, "billing_review")
+            self.assertEqual(saved.result, b"validated-pptx-fixture")
+            self.assertEqual(saved.charged_usd or 0, 0)
+            with wallet._engine().connect() as conn:
+                ledger = conn.execute(wallet.select(wallet.ops).where(
+                    wallet.ops.c.code_id == self.code_id, wallet.ops.c.op_id == op)).first()
+            self.assertEqual(ledger.status, "released")
+            self.assertIsNone(ledger.price_usd)
+
+        asyncio.run(run())
+
+    def test_finalization_completes_if_charge_committed_but_balance_refresh_fails(self):
+        async def run():
+            op = "pptx-finalize-refresh-failure-0001"
+            await wallet.hold(self.row, "powerpoint", 1, op, True, reserve_usd=1.0)
+            now = osk._now()
+            with osk._engine().begin() as conn:
+                conn.execute(osk._pptx_jobs.insert().values(
+                    id="pptx-finalize-refresh-job-0001", code_id=self.code_id, op_id=op,
+                    status="finalizing", progress=98, message="ready",
+                    result=b"validated-pptx-fixture", actual_cost_usd=0.02,
+                    created_at=now, updated_at=now
+                ))
+                job = conn.execute(osk.select(osk._pptx_jobs).where(
+                    osk._pptx_jobs.c.id == "pptx-finalize-refresh-job-0001")).first()
+            with patch.object(osk, "_refresh", side_effect=RuntimeError("simulated balance refresh outage")):
+                saved = await osk._pptx_finalize_job(job, self.row)
+            self.assertEqual(saved.status, "completed")
+            self.assertAlmostEqual(saved.charged_usd, 0.04, places=6)
+            self.assertIn("تعذّر تحديث عرض الرصيد", saved.message)
+            with wallet._engine().connect() as conn:
+                ledger = conn.execute(wallet.select(wallet.ops).where(
+                    wallet.ops.c.code_id == self.code_id, wallet.ops.c.op_id == op)).first()
+            self.assertEqual(ledger.status, "charged")
+            self.assertAlmostEqual(ledger.price_usd, 0.04, places=6)
+
+        asyncio.run(run())
+
     def test_nested_openrouter_file_reference_is_found(self):
         cid, fid = osk._pptx_find_file({"output": [{"content": [{"container_id": "container_test",
             "files": [{"file_id": "cfile_test"}]}]}]})
