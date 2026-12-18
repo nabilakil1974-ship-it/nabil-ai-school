@@ -145,6 +145,13 @@ class PowerPointShellDiagnosticsTests(unittest.TestCase):
         })
         self.assertEqual(pair, ("ctr_1", "cfile_1"))
 
+    def test_final_price_requires_a_real_positive_provider_cost(self):
+        self.assertEqual(osk._pptx_final_price_from_actual_cost(0.25), 0.5)
+        for invalid in (None, 0, -0.1, float("nan"), float("inf")):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    osk._pptx_final_price_from_actual_cost(invalid)
+
     def test_openrouter_shell_bundle_with_command_outcome_succeeds(self):
         item = {
             "type": "openrouter:shell",
