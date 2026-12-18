@@ -945,6 +945,8 @@ async def _pptx_finalize_job(job, row):
         message="اكتمل العرض وأصبح جاهزاً للتنزيل.", charged_usd=charged,
         balance_left_usd=float(balance_after.get("left_usd") or 0),
         balance_percent_left=float(balance_after.get("percent_left") or 0), error=None)
+    _pptx_event(job.id, "job_completed", "اكتمل العرض وأصبح ملف PPTX جاهزاً للتنزيل.",
+                details={"slides": job.slides, "media": job.media, "charged_usd": charged})
     with _engine().connect() as conn:
         return conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job.id)).first()
 
@@ -957,6 +959,8 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
     if not job or not job.container_id or not job.file_id:
         return
     try:
+        _pptx_event(job_id, "artifact_download_started", "بدأ تنزيل الملف المحدد من حاوية OpenRouter.",
+                    details={"container_id": job.container_id, "file_id": job.file_id})
         async with httpx.AsyncClient(timeout=httpx.Timeout(240, connect=25)) as client:
             dl = await client.get(
                 f"{BASE}/containers/{job.container_id}/files/{job.file_id}/content",
@@ -984,6 +988,8 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
         if current and current.status in ("finalizing", "completed"):
             log.exception("PowerPoint job %s has a persisted artifact; preserving finalization state", job_id)
             return
+        _pptx_event(job_id, "artifact_download_failed", "فشل تنزيل الملف؛ سيُعاد تنزيل الملف نفسه دون إعادة التوليد.",
+                    level="warning", details={"exception_type": type(exc).__name__, "error": str(exc)[:1000]})
         await _pptx_update_job(job_id, status="download_pending", progress=82,
             message="أنشأ OpenRouter العرض. تعذّر استلام الملف مؤقتاً؛ سنعيد تنزيل الملف نفسه.",
             error=str(exc)[:2000], download_attempts=int((current or job).download_attempts or 0) + 1)
