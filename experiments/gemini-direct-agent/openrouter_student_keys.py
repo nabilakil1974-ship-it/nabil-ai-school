@@ -622,6 +622,83 @@ Body: الملف الثنائي باستخدام --data-binary @/tmp/NABIL_AI_Pr
 
 استخدم --fail --show-error --retry 3 --retry-delay 2 --max-time 180. لا تطبع الرمز أو الملف في المخرجات. لا تعتبر التسليم ناجحاً إلا إذا أعادت النقطة JSON يتضمن accepted=true. بعد القبول احذف الملف المؤقت وكل الصور المؤقتة، ولا تترك أي ملف في home. إذا فشل الإرسال، أعد إرسال الملف نفسه ولا تعِد توليد العرض. """
 
+def _pptx_output_text(data: dict) -> str:
+    for item in data.get("output") or []:
+        if not isinstance(item, dict) or item.get("type") != "message":
+            continue
+        for part in item.get("content") or []:
+            if isinstance(part, dict) and part.get("type") == "output_text":
+                return str(part.get("text") or "")
+    return ""
+
+
+def _pptx_parse_image_prompts(data: dict) -> list[str]:
+    raw = _pptx_output_text(data).strip()
+    start, end = raw.find("{"), raw.rfind("}")
+    if start < 0 or end <= start:
+        raise RuntimeError("لم يُرجع مخطط الصور JSON صالحاً.")
+    try:
+        plan = json.loads(raw[start:end + 1])
+    except Exception as exc:
+        raise RuntimeError("تعذّر تحليل مخطط الصور التعليمية.") from exc
+    images = plan.get("images") if isinstance(plan, dict) else None
+    prompts = [str(x.get("prompt") or "").strip() for x in images or [] if isinstance(x, dict)]
+    if len(prompts) != PPTX_IMAGE_COUNT or any(len(x) < 40 or len(x) > 2500 for x in prompts):
+        raise RuntimeError(f"يجب أن يحتوي مخطط الصور على {PPTX_IMAGE_COUNT} أوصاف مفصلة وصالحة.")
+    return prompts
+
+
+async def _pptx_plan_images(key: str, payload: PowerPointRequest) -> tuple[list[str], float]:
+    request_body = {
+        "model": payload.model,
+        "instructions": PPTX_IMAGE_PLANNER_PROMPT,
+        "input": f"عنوان الدرس: {payload.title}\\nالصف: {payload.grade}\\nاللغة: {payload.language}\\nاستنتج المادة تلقائياً، ثم أنشئ أربعة أوصاف صور مختلفة ومتكاملة تخدم تسلسل الدرس.",
+        "max_output_tokens": 2500,
+    }
+    async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=25)) as client:
+        response = await client.post(BASE + "/responses",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                     "HTTP-Referer": "https://nabil-powerpoint-studio-lite.onrender.com",
+                     "X-Title": "NABIL AI PowerPoint Image Planner"}, json=request_body)
+        response.raise_for_status()
+        data = response.json()
+    prompts = _pptx_parse_image_prompts(data)
+    return prompts, float((data.get("usage") or {}).get("cost") or 0.0)
+
+
+async def _pptx_generate_image(key: str, prompt: str) -> tuple[bytes, str, float]:
+    request_body = {
+        "model": PPTX_IMAGE_MODEL, "prompt": prompt,
+        "resolution": "2K", "aspect_ratio": "16:9", "background": "opaque",
+    }
+    async with httpx.AsyncClient(timeout=httpx.Timeout(240, connect=25)) as client:
+        response = await client.post(BASE + "/images",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                     "HTTP-Referer": "https://nabil-powerpoint-studio-lite.onrender.com",
+                     "X-Title": "NABIL AI PowerPoint Image Assets"}, json=request_body)
+        response.raise_for_status()
+        data = response.json()
+    items = data.get("data") or []
+    if not items or not items[0].get("b64_json"):
+        raise RuntimeError("لم يُرجع OpenRouter بيانات الصورة الثنائية.")
+    encoded = str(items[0]["b64_json"])
+    if encoded.startswith("data:") and "," in encoded:
+        encoded = encoded.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except Exception as exc:
+        raise RuntimeError("تعذّر فك بيانات الصورة التي أعادها OpenRouter.") from exc
+    if raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        mime = "image/png"
+    elif raw.startswith(b"\\xff\\xd8\\xff"):
+        mime = "image/jpeg"
+    elif raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        mime = "image/webp"
+    else:
+        raise RuntimeError("صيغة الصورة الناتجة غير معروفة أو غير صالحة.")
+    return raw, mime, float((data.get("usage") or {}).get("cost") or 0.0)
+
+
 
 async def _pptx_key_and_row(request: Request, *, allow_exhausted: bool = False):
     import wallet
