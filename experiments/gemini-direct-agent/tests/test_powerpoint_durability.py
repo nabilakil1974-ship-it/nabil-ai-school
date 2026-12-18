@@ -86,6 +86,37 @@ class PowerPointDurabilityTests(unittest.TestCase):
             self.assertEqual(rows[0].status, "charged")
         asyncio.run(run())
 
+    def test_powerpoint_final_charge_is_exactly_twice_actual_provider_cost(self):
+        async def run():
+            hold = await wallet.hold(self.row, "powerpoint", 1, "pptx-double-cost-test-0001", True,
+                                     reserve_usd=1.0)
+            self.assertAlmostEqual(hold.held, 1.0, places=6)
+            result = await wallet.settle(hold, True, real_cost=0.02, key_cost=0.02,
+                                         price_override=0.04, provider="fake-openrouter", model="fake-model")
+            self.assertAlmostEqual(result["charged"], 0.04, places=6)
+            with wallet._engine().connect() as conn:
+                ledger = conn.execute(wallet.select(wallet.ops).where(
+                    wallet.ops.c.op_id == "pptx-double-cost-test-0001")).first()
+            self.assertEqual(ledger.status, "charged")
+            self.assertAlmostEqual(ledger.real_cost_usd, 0.02, places=6)
+            self.assertAlmostEqual(ledger.key_cost_usd, 0.02, places=6)
+            self.assertAlmostEqual(ledger.platform_usd, 0.02, places=6)
+        asyncio.run(run())
+
+    def test_wallet_rejects_final_charge_above_reserve_without_deducting(self):
+        async def run():
+            hold = await wallet.hold(self.row, "powerpoint", 1, "pptx-reserve-limit-test-0001", True,
+                                     reserve_usd=0.03)
+            with self.assertRaisesRegex(ValueError, "تتجاوز الحجز المؤقت"):
+                await wallet.settle(hold, True, real_cost=0.02, key_cost=0.02,
+                                    price_override=0.04, provider="fake-openrouter", model="fake-model")
+            with wallet._engine().connect() as conn:
+                ledger = conn.execute(wallet.select(wallet.ops).where(
+                    wallet.ops.c.op_id == "pptx-reserve-limit-test-0001")).first()
+            self.assertEqual(ledger.status, "held")
+            self.assertIsNone(ledger.price_usd)
+        asyncio.run(run())
+
     def test_wallet_failure_releases_reservation_without_charge(self):
         async def run():
             hold = await wallet.hold(self.row, "powerpoint", 1, "pptx-failure-test-0001", True)
@@ -237,6 +268,13 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 estimate = client.post("/api/student/code/powerpoint/estimate",
                                         json=request, headers=headers)
                 self.assertEqual(estimate.status_code, 200, estimate.text)
+                self.assertAlmostEqual(estimate.json()["estimated_usd"],
+                                       2 * estimate.json()["estimated_openrouter_usd"], places=4)
+                self.assertGreaterEqual(estimate.json()["temporary_reserve_usd"],
+                                        estimate.json()["estimated_usd"])
+                # Estimation is read-only: it must not create a wallet charge or hold.
+                with wallet._engine().connect() as conn:
+                    self.assertEqual(conn.execute(wallet.select(wallet.ops)).fetchall(), [])
                 op = "mock-e2e-powerpoint-op-0001"
                 generated = client.post("/api/student/code/powerpoint/generate",
                     json={**request, "approved": True,
@@ -244,6 +282,12 @@ class PowerPointDurabilityTests(unittest.TestCase):
                     headers=headers)
                 self.assertEqual(generated.status_code, 200, generated.text)
                 job_id = generated.json()["job_id"]
+                # First provider-file download fails: the wallet must remain HELD, not CHARGED.
+                with wallet._engine().connect() as conn:
+                    held_ledger = conn.execute(wallet.select(wallet.ops).where(
+                        wallet.ops.c.code_id == self.code_id, wallet.ops.c.op_id == op)).first()
+                self.assertEqual(held_ledger.status, "held")
+                self.assertIsNone(held_ledger.price_usd)
                 # Retry the same saved cfile after the simulated timeout; no second generation is allowed.
                 retry_poll = client.get(f"/api/student/code/powerpoint/jobs/{job_id}", headers=headers)
                 self.assertEqual(retry_poll.status_code, 200, retry_poll.text)
@@ -261,15 +305,26 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(trace.status_code, 200, trace.text)
                 stages = [event["stage"] for event in trace.json()["events"]]
                 self.assertIn("job_queued", stages)
-                self.assertIn("openrouter_request_started", stages)
-                self.assertIn("openrouter_request_accepted", stages)
+                self.assertIn("openrouter_request_sent", stages)
                 self.assertIn("openrouter_http_response", stages)
+                self.assertIn("openrouter_stream_open", stages)
+                self.assertIn("model_response_created", stages)
                 self.assertIn("model_processing", stages)
                 self.assertIn("shell_call_issued", stages)
                 self.assertIn("shell_execution_result", stages)
                 self.assertIn("model_response_completed", stages)
                 self.assertIn("artifact_identified", stages)
                 self.assertIn("artifact_downloaded", stages)
+                self.assertIn("pptx_structure_validated", stages)
+                self.assertIn("billing_calculated", stages)
+                self.assertIn("job_completed", stages)
+                with wallet._engine().connect() as conn:
+                    charged_ledger = conn.execute(wallet.select(wallet.ops).where(
+                        wallet.ops.c.code_id == self.code_id, wallet.ops.c.op_id == op)).first()
+                self.assertEqual(charged_ledger.status, "charged")
+                self.assertAlmostEqual(charged_ledger.real_cost_usd, 0.02, places=6)
+                self.assertAlmostEqual(charged_ledger.price_usd, 0.04, places=6)
+                self.assertAlmostEqual(charged_ledger.platform_usd, 0.02, places=6)
 
                 # A retry with the same operation ID must return the saved job, not call OpenRouter again.
                 retry = client.post("/api/student/code/powerpoint/generate",
