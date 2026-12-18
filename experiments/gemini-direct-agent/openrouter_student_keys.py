@@ -959,7 +959,50 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
             ],
             "temperature": 0.35,
             "max_tokens": 14000,
-            "response_format": {"type": "json_object"},
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "nabil_pptx_deck",
+                    "strict": True,
+                    "schema": {
+                        "type": "object", "additionalProperties": False,
+                        "properties": {
+                            "title": {"type": "string"},
+                            "subject": {"type": "string"},
+                            "grade": {"type": "string"},
+                            "language": {"type": "string"},
+                            "slides": {
+                                "type": "array", "minItems": 16, "maxItems": 24,
+                                "items": {
+                                    "type": "object", "additionalProperties": False,
+                                    "properties": {
+                                        "stage": {"type": "integer", "minimum": 1, "maximum": 9},
+                                        "section": {"type": "string"},
+                                        "title": {"type": "string"},
+                                        "body": {"type": "string"},
+                                        "bullets": {"type": "array", "items": {"type": "string"}, "maxItems": 8},
+                                        "visual": {
+                                            "type": "object", "additionalProperties": False,
+                                            "properties": {
+                                                "type": {"type": "string", "enum": ["steps", "timeline", "cycle", "compare", "equation", "table", "none"]},
+                                                "items": {"type": "array", "items": {"type": "string"}},
+                                                "left": {"type": "string"},
+                                                "right": {"type": "string"},
+                                                "text": {"type": "string"},
+                                                "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}}
+                                            },
+                                            "required": ["type", "items", "left", "right", "text", "rows"]
+                                        },
+                                        "teacher_notes": {"type": "string"}
+                                    },
+                                    "required": ["stage", "section", "title", "body", "bullets", "visual", "teacher_notes"]
+                                }
+                            }
+                        },
+                        "required": ["title", "subject", "grade", "language", "slides"]
+                    }
+                }
+            },
             "usage": {"include": True},
         }
         _pptx_event(job_id, "openrouter_request_started", "بدأ طلب تأليف المحتوى عبر Chat Completions دون Shell.",
