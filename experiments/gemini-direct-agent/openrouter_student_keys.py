@@ -1047,33 +1047,64 @@ async def _pptx_finalize_job(job, row):
     _pptx_event(job.id, "billing_calculated", "حُسب الخصم النهائي على أساس ضعفي تكلفة OpenRouter الفعلية.",
                 details={"openrouter_actual_cost_usd": actual, "final_charge_usd": final_price,
                          "temporary_reserved_usd": reserved})
+    settlement_error = None
     try:
         settlement = await wallet.settle(hold, True, real_cost=actual, key_cost=actual,
                                          price_override=final_price,
                                          provider="openrouter-code-key", model="powerpoint")
-    except ValueError as billing_error:
-        _pptx_event(job.id, "billing_not_settled", "لم يُخصم شيء: الخصم المحسوب يتجاوز الحجز المؤقت. بقي الملف محفوظاً بانتظار مراجعة الحجز.",
-                    level="error", details={"actual_openrouter_cost_usd": actual,
-                                            "required_final_charge_usd": final_price,
-                                            "temporary_reserved_usd": reserved,
-                                            "error": str(billing_error)})
-        await _pptx_update_job(job.id, status="billing_review", progress=96,
-            message="اكتمل ملف PowerPoint وحُفظ، لكن لم يُخصم شيء لأن الحجز المؤقت لم يغطِّ ضعفي التكلفة الفعلية. يحتاج الطلب إلى مراجعة.",
-            error=str(billing_error))
-        raise
-    charged = float(settlement.get("charged") or 0.0)
-    if charged <= 0:
-        with _engine().connect() as conn:
-            ledger = conn.execute(select(wallet.ops).where(
-                wallet.ops.c.code_id == row.id, wallet.ops.c.op_id == job.op_id)).first()
-        if not ledger or ledger.status != "charged":
-            raise RuntimeError("لم تثبت التسوية المالية بعد؛ بقي الملف محفوظاً بانتظار الاستعادة.")
+    except Exception as exc:
+        # Reconcile ambiguous outcomes against the unique operation ledger.
+        settlement = {}
+        settlement_error = exc
+    with _engine().connect() as conn:
+        ledger = conn.execute(select(wallet.ops).where(
+            wallet.ops.c.code_id == row.id, wallet.ops.c.op_id == job.op_id)).first()
+    if ledger and ledger.status == "charged":
         charged = float(ledger.price_usd or 0.0)
-    balance_after = await _refresh(row)
-    await _pptx_update_job(job.id, status="completed", progress=100,
-        message="اكتمل العرض وأصبح جاهزاً للتنزيل.", charged_usd=charged,
-        balance_left_usd=float(balance_after.get("left_usd") or 0),
-        balance_percent_left=float(balance_after.get("percent_left") or 0), error=None)
+        if charged <= 0:
+            message = "سجل المحفظة يحمل حالة charged لكن قيمة الخصم غير صالحة؛ بقي الملف محفوظاً للمراجعة."
+            await _pptx_update_job(job.id, status="billing_review", progress=96,
+                message=message, error="Wallet ledger is charged but price_usd is missing or zero.")
+            _pptx_event(job.id, "billing_ledger_inconsistent", message, level="error",
+                        details={"ledger_status": ledger.status, "price_usd": ledger.price_usd})
+            raise RuntimeError(message)
+    else:
+        # No committed charge: release any outstanding hold and expose the file
+        # in the student's library for free while billing is reviewed.
+        release_error = None
+        if ledger and ledger.status == "held":
+            try:
+                await wallet.settle(hold, False, provider="openrouter-code-key", model="powerpoint")
+            except Exception as exc:
+                release_error = exc
+            with _engine().connect() as conn:
+                ledger = conn.execute(select(wallet.ops).where(
+                    wallet.ops.c.code_id == row.id, wallet.ops.c.op_id == job.op_id)).first()
+        reason = str(settlement_error or release_error or "لم يُسجّل دفتر المحفظة خصماً نهائياً.")
+        message = "اكتمل ملف PowerPoint وحُفظ وأصبح متاحاً في مكتبتك؛ لم يُخصم شيء لأن التسوية لم تُثبت. أُحيلت العملية إلى مراجعة الفوترة."
+        await _pptx_update_job(job.id, status="billing_review", progress=96,
+            message=message, charged_usd=0.0, error=reason[:2000])
+        _pptx_event(job.id, "billing_review_no_charge", message, level="error",
+                    details={"ledger_status": ledger.status if ledger else "missing",
+                             "settlement_error": str(settlement_error)[:800] if settlement_error else None,
+                             "release_error": str(release_error)[:800] if release_error else None})
+        with _engine().connect() as conn:
+            return conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job.id)).first()
+    try:
+        balance_after = await _refresh(row)
+        await _pptx_update_job(job.id, status="completed", progress=100,
+            message="اكتمل العرض وأصبح جاهزاً للتنزيل.", charged_usd=charged,
+            balance_left_usd=float(balance_after.get("left_usd") or 0),
+            balance_percent_left=float(balance_after.get("percent_left") or 0), error=None)
+    except Exception as refresh_error:
+        # The ledger proves the charge; a failed balance refresh must not leave
+        # an already charged artifact stuck in finalizing.
+        await _pptx_update_job(job.id, status="completed", progress=100,
+            message="اكتمل العرض وثُبّت الخصم؛ تعذّر تحديث عرض الرصيد مؤقتاً.",
+            charged_usd=charged, error=f"Balance refresh pending: {str(refresh_error)[:1500]}")
+        _pptx_event(job.id, "billing_balance_refresh_pending",
+                    "ثبت الخصم في دفتر المحفظة؛ تعذّر تحديث عرض الرصيد فقط.",
+                    level="warning", details={"charged_usd": charged, "error": str(refresh_error)[:800]})
     _pptx_event(job.id, "job_completed", "اكتمل العرض وأصبح ملف PPTX جاهزاً للتنزيل.",
                 details={"slides": job.slides, "media": job.media, "charged_usd": charged})
     with _engine().connect() as conn:
