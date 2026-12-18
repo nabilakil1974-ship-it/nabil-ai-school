@@ -724,7 +724,7 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
         # Validate without rewriting or rebuilding the original PPTX bytes.
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
             names = set(zf.namelist())
-            slides = [n for n in names if re.fullmatch(r"ppt/slides/slide\\d+\\.xml", n)]
+            slides = [n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
             if "ppt/presentation.xml" not in names or not slides:
                 raise RuntimeError("الملف الذي أعاده OpenRouter ليس عرض PPTX سليماً.")
             media = [n for n in names if n.startswith("ppt/media/")]
