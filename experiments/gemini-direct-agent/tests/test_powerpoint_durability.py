@@ -293,25 +293,21 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(retry_poll.status_code, 200, retry_poll.text)
                 status = client.get(f"/api/student/code/powerpoint/jobs/{job_id}", headers=headers)
                 self.assertEqual(status.status_code, 200, status.text)
-                self.assertEqual(status.json()["status"], "ready_for_download", status.text)
+                self.assertEqual(status.json()["status"], "completed", status.text)
                 self.assertEqual(status.json()["slides"], 1)
                 self.assertEqual(status.json()["media"], 0)
                 self.assertEqual(FakeAsyncClient.get_calls, 2)
-                # The complete PPTX is now available, but the reservation must still be held.
+                # Settlement is complete as soon as the validated PPTX is ready on-page,
+                # before the student requests or downloads the file.
                 with wallet._engine().connect() as conn:
-                    pre_delivery_ledger = conn.execute(wallet.select(wallet.ops).where(
+                    page_ready_ledger = conn.execute(wallet.select(wallet.ops).where(
                         wallet.ops.c.code_id == self.code_id, wallet.ops.c.op_id == op)).first()
-                self.assertEqual(pre_delivery_ledger.status, "held")
-                self.assertIsNone(pre_delivery_ledger.price_usd)
+                self.assertEqual(page_ready_ledger.status, "charged")
+                self.assertAlmostEqual(page_ready_ledger.real_cost_usd, 0.02, places=6)
+                self.assertAlmostEqual(page_ready_ledger.price_usd, 0.04, places=6)
                 first_delivery = client.get(f"/api/student/code/powerpoint/jobs/{job_id}/download", headers=headers)
                 self.assertEqual(first_delivery.status_code, 200, first_delivery.text)
                 self.assertEqual(first_delivery.content, pptx_bytes)
-                confirmed = client.post(f"/api/student/code/powerpoint/jobs/{job_id}/confirm-download", headers=headers)
-                self.assertEqual(confirmed.status_code, 200, confirmed.text)
-                self.assertEqual(confirmed.json()["status"], "completed", confirmed.text)
-                status = client.get(f"/api/student/code/powerpoint/jobs/{job_id}", headers=headers)
-                self.assertEqual(status.status_code, 200, status.text)
-                self.assertEqual(status.json()["status"], "completed", status.text)
                 with osk._engine().connect() as conn:
                     saved_job = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
                 self.assertEqual(saved_job.container_id, "container_test")
