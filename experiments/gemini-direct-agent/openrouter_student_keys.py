@@ -1017,7 +1017,11 @@ async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
     async with httpx.AsyncClient(timeout=timeout) as client:
         async with client.stream("POST", BASE + "/responses", headers=headers, json=body) as response:
             _pptx_event(job_id, "openrouter_http_response", "وصلت استجابة HTTP من OpenRouter.",
-                        details={"http_status": response.status_code, "content_type": response.headers.get("content-type", "")})
+                        details={"http_status": response.status_code, "content_type": response.headers.get("content-type", ""),
+                                 "request_id": response.headers.get("x-request-id"),
+                                 "openrouter_generation_id": response.headers.get("x-openrouter-generation-id"),
+                                 "retry_after": response.headers.get("retry-after"),
+                                 "server": response.headers.get("server")})
             if response.status_code < 200 or response.status_code >= 300:
                 error_body = (await response.aread()).decode("utf-8", "replace")
                 _pptx_event(job_id, "openrouter_http_error", "رفض OpenRouter الطلب قبل اكتمال المعالجة.",
@@ -1076,7 +1080,9 @@ async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
                                     details={"event": etype, "call_id": item.get("call_id"),
                                              "status": item.get("status"), "exit_code": _extract_exit_code(item),
                                              "has_error": item.get("error") is not None,
-                                             "output_preview": _redact_value(item.get("output"), max_str_len=800)})
+                                             "output_preview": _redact_value(item.get("output") or item.get("stdout"), max_str_len=1000),
+                                             "stderr_preview": _redact_value(item.get("stderr"), max_str_len=1000),
+                                             "error": _redact_value(item.get("error"), max_str_len=1000)})
                 elif etype == "response.completed":
                     response_obj = event.get("response") or {}
                     _pptx_event(job_id, "model_response_completed", "اكتملت استجابة النموذج من OpenRouter.",
