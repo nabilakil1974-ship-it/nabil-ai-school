@@ -666,6 +666,7 @@ async def powerpoint_estimate(payload: PowerPointRequest, request: Request):
 _SHELL_CALL_TYPES = frozenset({"shell_call", "local_shell_call"})
 _SHELL_OUTPUT_TYPES = frozenset({"shell_call_output", "local_shell_call_output"})
 PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS = 240
+PPTX_JOB_STALE_TIMEOUT_SECONDS = 300
 
 _ALLOWED_SHELL_CALL_STATUSES = frozenset({"", "completed", "ok", "succeeded"})
 _ALLOWED_SHELL_OUTPUT_STATUSES = frozenset({"", "completed", "ok", "succeeded"})
@@ -1315,12 +1316,14 @@ async def powerpoint_job_status(job_id: str, request: Request, background_tasks:
     elif job.status in ("queued", "running"):
         import wallet
         age = (_now() - (wallet._aware(job.updated_at) or _now())).total_seconds()
-        if age > 1320:
+        if age > PPTX_JOB_STALE_TIMEOUT_SECONDS:
+            _pptx_event(job_id, "job_stale_recovery", "لم يصل أي تحديث للمهمة خلال المهلة؛ أُغلقت المهمة وحُرر الحجز دون خصم.",
+                        level="error", details={"age_seconds": round(age), "stale_timeout_seconds": PPTX_JOB_STALE_TIMEOUT_SECONDS})
             stale_hold = wallet.Hold(row.id, job.op_id, "powerpoint", 0.0)
             await wallet.settle(stale_hold, False, provider="job-recovery", model="unknown")
             await _pptx_update_job(job_id, status="failed", progress=100,
-                message="توقف التنفيذ قبل اكتمال الملف. لم يُسلّم عرض، وتم تحرير الحجز.",
-                error="انقطع تنفيذ المهمة أو أُعيد تشغيل الخدمة؛ لن نعيد طلب النموذج تلقائياً لتجنب خصم مكرر.")
+                message="توقف التنفيذ قبل اكتمال الملف. لم يُسلّم عرض، وتم تحرير الحجز دون خصم.",
+                error="لم يصل تحديث للمهمة خلال 5 دقائق؛ أُوقفت دون إعادة طلب النموذج أو إنشاء خصم مكرر.")
             with _engine().connect() as conn:
                 job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
     return {"job_id": job.id, "status": job.status, "progress": job.progress, "message": job.message,
