@@ -145,6 +145,66 @@ class PowerPointShellDiagnosticsTests(unittest.TestCase):
         })
         self.assertEqual(pair, ("ctr_1", "cfile_1"))
 
+    def test_openrouter_shell_bundle_with_command_outcome_succeeds(self):
+        item = {
+            "type": "openrouter:shell",
+            "id": "st_1",
+            "call_id": "call_1",
+            "status": "completed",
+            "container_id": "ctr_1",
+            "action": {"commands": ["python make_pptx.py"]},
+            "output": [{
+                "stdout": "created",
+                "stderr": "",
+                "outcome": {"type": "exit", "exit_code": 0},
+            }],
+            "files": [{"file_id": "cfile_pptx"}],
+        }
+        result = diagnostic([item])
+        self.assertTrue(result["shell_executed"])
+        self.assertTrue(result["shell_completed_ok"])
+        self.assertEqual(result["shell_calls"][0]["paired_outputs_count"], 1)
+        self.assertEqual(osk._pptx_find_file({"output": [item]}), ("ctr_1", "cfile_pptx"))
+
+    def test_openrouter_shell_bundle_requires_every_command_to_succeed(self):
+        item = {
+            "type": "openrouter:shell",
+            "id": "st_2",
+            "call_id": "call_2",
+            "status": "completed",
+            "action": {"commands": ["first", "second"]},
+            "output": [
+                {"stdout": "ok", "stderr": "", "outcome": {"type": "exit", "exit_code": 0}},
+                {"stdout": "", "stderr": "failed", "outcome": {"type": "exit", "exit_code": 2}},
+            ],
+        }
+        result = diagnostic([item])
+        self.assertTrue(result["shell_executed"])
+        self.assertFalse(result["shell_completed_ok"])
+        self.assertEqual(result["shell_calls"][0]["paired_outputs_count"], 2)
+
+    def test_openrouter_shell_timeout_blocks_success(self):
+        item = {
+            "type": "openrouter:shell",
+            "call_id": "call_timeout",
+            "status": "completed",
+            "action": {"commands": ["long_running_command"]},
+            "output": [{"stdout": "", "stderr": "", "outcome": {"type": "timeout"}}],
+        }
+        result = diagnostic([item])
+        self.assertFalse(result["shell_completed_ok"])
+
+    def test_openrouter_shell_without_command_results_is_not_success(self):
+        item = {
+            "type": "openrouter:shell",
+            "call_id": "call_empty",
+            "status": "completed",
+            "action": {"commands": ["python make_pptx.py"]},
+            "output": [],
+        }
+        result = diagnostic([item])
+        self.assertFalse(result["shell_completed_ok"])
+
 
 if __name__ == "__main__":
     unittest.main()
