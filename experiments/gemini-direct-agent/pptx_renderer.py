@@ -55,14 +55,14 @@ def validate_deck(data: Any) -> dict:
         seen_stages.add(stage)
         if not slide_title:
             raise ValueError(f"عنوان الشريحة {index} مفقود.")
-        body = _clean_text(raw.get("body"), 360)
-        if len(body) > 300:
+        body = _clean_text(raw.get("body"), 221)
+        if len(body) > 220:
             raise ValueError(f"نص الشريحة {index} طويل؛ اختصره ليبقى واضحاً على الشاشة.")
         bullets = raw.get("bullets", [])
-        if not isinstance(bullets, list) or len(bullets) > 5:
+        if not isinstance(bullets, list) or len(bullets) > 4:
             raise ValueError(f"قائمة الشريحة {index} غير صالحة.")
-        bullets = [_clean_text(x, 121) for x in bullets if _clean_text(x, 121)]
-        if any(len(item) > 120 for item in bullets):
+        bullets = [_clean_text(x, 91) for x in bullets if _clean_text(x, 91)]
+        if any(len(item) > 90 for item in bullets):
             raise ValueError(f"نقاط الشريحة {index} طويلة؛ اختصر كل نقطة.")
         visual = raw.get("visual") if isinstance(raw.get("visual"), dict) else {}
         kind = _clean_text(visual.get("type"), 30).lower()
