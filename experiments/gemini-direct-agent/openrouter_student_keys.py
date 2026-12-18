@@ -633,7 +633,7 @@ def _pptx_prompt(p: PowerPointRequest) -> str:
 - اجعل المحتوى علمياً صحيحاً ومناسباً للصف واللغة، مع أمثلة محلولة خطوة بخطوة عند الحاجة.
 - أدرج اختباراً قبلياً، أنشطة تطبيقية، فحوص فهم، تقويماً ختامياً ومفتاح تصحيح دقيقاً ضمن ملاحظات الأستاذ.
 - يجب أن تحتوي كل شريحة على teacher_notes مفصلة ومفيدة، لا تقل عن جملتين.
-- bullets مصفوفة لا تتجاوز 5 عناصر. اجعل كل عنصر قصيراً وواضحاً. يجب أن تستخدم ست شرائح على الأقل رسماً أو مخططاً من الأنواع المدعومة، لا تجعل جميع الشرائح نصية.
+- bullets مصفوفة لا تتجاوز 5 عناصر. اجعل كل عنصر قصيراً وواضحاً. يجب أن تستخدم ست شرائح على الأقل رسماً أو مخططاً من الأنواع المدعومة، لا تجعل جميع الشرائح نصية. لا يتجاوز body 300 محرف، وكل نقطة 120 محرفاً، وكل عنصر رسم 90 محرفاً، ونص المقارنة 200 محرف لكل طرف، والمعادلة 140 محرفاً، وخلايا الجدول 60 محرفاً حتى لا تتزاحم العناصر على الشريحة.
 - استخدم stage لتصنيف كل شريحة ضمن واحدة من المراحل التسع. لا تنتقل إلى مرحلة لاحقة قبل إنهاء محتوى المرحلة السابقة. استخدم visual من الأنواع المسموحة فقط. في steps/timeline/cycle استخدم items من 2 إلى 5 عناصر؛ وفي compare املأ left وright؛ وفي equation املأ text؛ وفي table املأ rows بمصفوفة صفوف.
 - لا تضع LaTeX أو معادلات معقدة في الصور؛ اكتب الرموز والنصوص الرياضية كنصوص واضحة قابلة للتحرير.
 - لا تخترع مراجع. أضف شريحة مراجع فقط عند وجود مراجع موثوقة معروفة فعلاً، وإلا صرّح في ملاحظات الأستاذ بأن المرجع المحدد غير متوفر.
@@ -979,17 +979,17 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
                                         "stage": {"type": "integer", "minimum": 1, "maximum": 9},
                                         "section": {"type": "string"},
                                         "title": {"type": "string"},
-                                        "body": {"type": "string"},
-                                        "bullets": {"type": "array", "items": {"type": "string"}, "maxItems": 5},
+                                        "body": {"type": "string", "maxLength": 300},
+                                        "bullets": {"type": "array", "items": {"type": "string", "maxLength": 120}, "maxItems": 5},
                                         "visual": {
                                             "type": "object", "additionalProperties": False,
                                             "properties": {
                                                 "type": {"type": "string", "enum": ["steps", "timeline", "cycle", "compare", "equation", "table", "none"]},
-                                                "items": {"type": "array", "items": {"type": "string"}},
-                                                "left": {"type": "string"},
-                                                "right": {"type": "string"},
-                                                "text": {"type": "string"},
-                                                "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}}
+                                                "items": {"type": "array", "items": {"type": "string", "maxLength": 90}, "maxItems": 5},
+                                                "left": {"type": "string", "maxLength": 200},
+                                                "right": {"type": "string", "maxLength": 200},
+                                                "text": {"type": "string", "maxLength": 140},
+                                                "rows": {"type": "array", "maxItems": 4, "items": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"type": "string", "maxLength": 60}}}
                                             },
                                             "required": ["type", "items", "left", "right", "text", "rows"]
                                         },
