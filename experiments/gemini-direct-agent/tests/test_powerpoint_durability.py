@@ -422,6 +422,27 @@ class PowerPointRendererValidationTests(unittest.TestCase):
             validate_deck(broken)
 
 
+    def test_crdp_system_prompt_injects_all_lesson_context_fields(self):
+        payload = osk.PowerPointGenerateRequest(
+            title="Functional Groups",
+            subject="Chemistry",
+            grade="Grade 12 LS",
+            language="English",
+            instructions="Explain with verified examples.",
+            approved=True,
+            approved_estimate_usd=1.0,
+            op="pptx-prompt-context-0001",
+        )
+        rendered = osk._pptx_system_prompt(payload)
+        for expected in (
+            "Functional Groups", "Chemistry", "Grade 12 LS",
+            "English", "Explain with verified examples.",
+            "الكفايات", "ملاحظات الأستاذ",
+        ):
+            self.assertIn(expected, rendered)
+        self.assertNotIn("{{", rendered)
+        self.assertNotIn("}}", rendered)
+
     def test_all_supported_editable_visual_types_render(self):
         from pptx_renderer import render_pptx
         visuals = [
