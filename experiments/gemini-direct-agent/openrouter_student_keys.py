@@ -34,6 +34,10 @@ import auth_routes
 
 router = APIRouter()
 log = logging.getLogger(__name__)
+try:
+    PPTX_JOB_STALE_TIMEOUT_SECONDS = max(420, int(os.getenv("NABIL_PPTX_JOB_STALE_TIMEOUT_SECONDS", "420")))
+except (TypeError, ValueError, OverflowError):
+    PPTX_JOB_STALE_TIMEOUT_SECONDS = 420
 _lock = asyncio.Lock()
 _meta = MetaData()
 
@@ -194,9 +198,9 @@ def _management_key() -> str:
     return k
 
 
-async def _openrouter(method: str, path: str, key: str, payload: Optional[dict] = None) -> httpx.Response:
+async def _openrouter(method: str, path: str, key: str, payload: Optional[dict] = None, *, timeout: float = 60) -> httpx.Response:
     """The only place that talks to OpenRouter (tests replace it)."""
-    async with httpx.AsyncClient(timeout=60) as client:
+    async with httpx.AsyncClient(timeout=timeout) as client:
         return await client.request(method, BASE + path, headers={"Authorization": f"Bearer {key}"}, json=payload)
 
 
@@ -535,7 +539,7 @@ PPTX_SYSTEM_PROMPT = """أنت مصمم ومؤلف عروض تعليمية اح�
 - إذا طلب الأستاذ أكثر من عرض، فأنشئ لكل موضوع عرضًا مستقلًا متكاملًا، مع اتساق الجودة والهوية البصرية، وعدم نسخ المحتوى أو الأنشطة آليًا بين الموضوعات.
 
 المنهج التربوي الإلزامي لكل عرض:
-1) افتتاحية جذابة ومقدمة مشوقة: موقف حياتي أو قصة قصيرة أو صورة/ظاهرة أو مشكلة محورية تثير الفضول وتربط الدرس بخبرة الطالب السابقة.
+1) افتتاحية جذابة ومقدمة مشوقة: موقف حياتي أو قصة قصيرة أو ظاهرة أو مشكلة محورية تثير الفضول وتربط الدرس بخبرة الطالب السابقة.
 2) سؤال أو اختبار قبلي تشخيصي قصير: 2–4 أسئلة مناسبة للمستوى تكشف المعرفة السابقة والتصورات الخاطئة. أدرج الإجابات المتوقعة أو مفتاحها في ملاحظات الأستاذ، ولا تعرض الإجابة مباشرة قبل منح الطالب فرصة التفكير.
 3) عصف ذهني ومناقشة استكشافية: أسئلة مفتوحة متدرجة، توقعات، فرضيات، ملاحظة أو مقارنة، مع توجيهات لإدارة الحوار وتسجيل أفكار الطلاب. اجعلها مرتبطة فعليًا بموضوع الدرس وليست فقرة شكلية.
 4) الأهداف التعليمية: أهداف واضحة قابلة للملاحظة والقياس، مناسبة للمستوى، وتُعرض بلغة يفهمها الطالب.
@@ -544,12 +548,12 @@ PPTX_SYSTEM_PROMPT = """أنت مصمم ومؤلف عروض تعليمية اح�
 7) أنشطة وتطبيقات متدرجة: فردية وثنائية/جماعية بحسب طبيعة المادة، تتضمن تعليمات واضحة ومخرجات متوقعة ومستويات تحدٍ متفاوتة، مع تطبيق واقعي أو استقصاء أو حل مشكلة.
 8) تقويم ختامي شامل: أسئلة متنوعة تقيس التذكر والفهم والتطبيق والتحليل والاستنتاج، مع إجابات نموذجية وسلم تصحيح دقيق وموزع العلامات في ملاحظات الأستاذ.
 9) خلاصة منظمة وتأمل وسؤال خروج: خريطة مفاهيم أو نقاط مركزة أو جدول يلخص التعلم، ثم سؤال خروج يثبت تحقق الهدف ويقترح امتدادًا أو واجبًا مناسبًا.
-10) المراجع الحقيقية القابلة للتحقق، ثم بيانات فريق الإعداد فقط إذا زوّد بها الأستاذ.
+تُدمج المراجع الحقيقية القابلة للتحقق وبيانات فريق الإعداد، إن قدّمها الأستاذ، في المرحلة التاسعة ولا تُنشأ لهما مرحلة عاشرة.
 
 الجودة البصرية وتجربة التعلم — معيار دائم لا يقل أهمية عن المحتوى:
-- صمّم عرضًا جميلًا ومبهرًا واحترافيًا بصريًا، كأنه أُعدّ من فريق تصميم تربوي محترف، مع هوية NABIL AI متناسقة، لوحة ألوان مدروسة، خطوط مقروءة، مساحات بيضاء، وتوازن واضح بين النص والصورة.
+- صمّم عرضًا جميلًا ومبهرًا واحترافيًا بصريًا، كأنه أُعدّ من فريق تصميم تربوي محترف، مع هوية NABIL AI متناسقة، لوحة ألوان مدروسة، خطوط مقروءة، مساحات بيضاء، وتوازن واضح بين النص والرسوم التعليمية المتجهية.
 - اجعل لكل مرحلة تصميمًا بصريًا يخدم هدفها، ونوّع تخطيطات الشرائح بذكاء؛ لا تكرر القالب نفسه في كل الشرائح ولا تحوّل العرض إلى صفحات نصية.
-- استخدم صورًا علمية/واقعية ورسومًا توضيحية أصلية ومخططات وإنفوغرافيك وجداول ومقارنات وتسلسلات بصرية ذات قيمة تعليمية مباشرة. يجب أن تشرح الصورة أو الرسم فكرة، لا أن تكون زينة فقط.
+- استخدم رسومات متجهية أصلية قابلة للتحرير عبر المخططات المتسلسلة والمقارنات والمعادلات والجداول، ووزّعها بحسب حاجة الدرس. لا تطلب صوراً أو ملفات خارجية في هذه النسخة؛ محرك الخادم يرسم هذه العناصر مباشرة داخل PowerPoint.
 - اجعل الشريحة مختصرة وواضحة للطالب، وانقل الشرح التفصيلي والأسئلة التوجيهية والإجابات المتوقعة وإدارة النشاط والزمن المقترح إلى ملاحظات الأستاذ.
 - أدرج تفاعلًا حقيقيًا مع الطالب عبر أسئلة وتوقعات وأنشطة وقرارات تعليمية موزعة خلال العرض، لا عبر سؤال وحيد في البداية أو اختبار وحيد في النهاية.
 - راعِ الفروق الفردية: دعم وتمهيد للمتعثرين، وأسئلة إثرائية وتحديات للمتقدمين، من دون الإخلال بمستوى المنهاج.
@@ -559,7 +563,7 @@ PPTX_SYSTEM_PROMPT = """أنت مصمم ومؤلف عروض تعليمية اح�
 المراحل الإلزامية بالترتيب:
 1) العنوان والبيانات: عنوان الدرس، المادة، الصف/المرحلة، الوحدة أو المحور، وبيانات الإعداد فقط إذا زوّدك بها المستخدم.
 2) الأهداف التعليمية: أهداف واضحة قابلة للملاحظة والقياس، تبدأ بأفعال إجرائية مناسبة للمستوى.
-3) التمهيد والعصف الذهني: سؤال محفّز أو موقف واقعي أو صورة/مشكلة تستدعي خبرة المتعلم السابقة وتكشف تصوّراته الأولية.
+3) التمهيد والعصف الذهني: سؤال محفّز أو موقف واقعي أو مشكلة تستدعي خبرة المتعلم السابقة وتكشف تصوّراته الأولية.
 4) عرض المحتوى وشرحه: شرح متسلسل من البسيط إلى المركب، وتقسيم المحتوى إلى مفاهيم صغيرة مترابطة، وتعريف المصطلحات، وتوضيح العلاقات والأسباب والنتائج دون قفزات.
 5) المفاهيم والمهارات والقواعد: إبراز المبادئ أو القواعد أو المهارات الأساسية مع أمثلة محلولة خطوة بخطوة وتفسير سبب كل خطوة.
 6) الأنشطة والتطبيق العملي: أنشطة متدرجة ومناسبة للصف، مثل الاختيار أو الإكمال أو المطابقة أو التصنيف أو حل المسائل، مع تعليمات واضحة ومخرجات متوقعة.
@@ -577,7 +581,7 @@ PPTX_SYSTEM_PROMPT = """أنت مصمم ومؤلف عروض تعليمية اح�
 - لكل شريحة عنوان واضح ومحتوى بصري موجز وملاحظات أستاذ مفيدة تشمل الشرح الإضافي والأسئلة التوجيهية والإجابات المتوقعة والزمن المقترح عند الحاجة.
 - انقل التفاصيل التربوية الطويلة إلى ملاحظات الأستاذ، ولا تزدحم الشرائح بالنصوص.
 - لا تختلق حقائق أو بيانات منهجية أو مراجع. اكتب [غير محدد] عند غياب معلومة أساسية.
-- استخدم رسومات ومخططات وصورًا ذات قيمة تعليمية فعلية، لا صورًا زخرفية عامة، وضمّن الوسائط داخل PPTX.
+- استخدم فقط الرسومات المتجهية والمخططات والجداول التي يدعمها محرك الخادم في هذه النسخة. لا تطلب صوراً فوتوغرافية أو وسائط خارجية ولا تدّعِ تضمينها.
 - اجعل النصوص والأشكال قابلة للتحرير قدر الإمكان، وراعِ RTL للعربية وLTR للإنجليزية والفرنسية.
 - حافظ على الدقة العلمية والملاءمة العمرية والتدرج المعرفي.
 - لا تدّعِ أن العرض معتمد رسميًا من CRDP؛ المطلوب اتباع تسلسل تربوي متوافق مع المراحل المحددة لا انتحال اعتماد رسمي.
@@ -597,24 +601,45 @@ class PowerPointGenerateRequest(PowerPointRequest):
     op: str = Field(min_length=8, max_length=120)
 
 def _pptx_prompt(p: PowerPointRequest) -> str:
-    return f"""أنشئ عرض PowerPoint تعليميًا كاملاً وفق تعليمات النظام الملزمة والثابتة. طبّق المنهج التربوي والجودة البصرية الدائمين تلقائيًا، حتى لو لم يكتب الأستاذ أي تعليمات إضافية. لا تطلب منه تفاصيل المقدمة أو العصف الذهني أو الاختبار القبلي أو الأنشطة أو التقويم أو الخلاصة؛ أنشئها بنفسك بما يلائم المادة والصف.
-
-تذكير إلزامي بالهوية: يجب أن يظهر NABIL AI في ترويسة أعلى كل شريحة، وأن تكون الهوية الظاهرة الوحيدة للعرض. ممنوع إضافة أي اسم أو شعار أو رابط أو علامة مائية أو إشارة إلى منصة أو شركة أو مزود أو أداة خارجية. طبّق ذلك على كل الشرائح وملاحظات الأستاذ وخصائص الملف.
-
+    return f"""ألّف محتوى عرض PowerPoint تعليمي متكامل وفق تعليمات النظام.
 عنوان الدرس: {p.title}
 المادة: {p.subject}
 الصف/المستوى: {p.grade}
 لغة العرض: {p.language}
 تعليمات الأستاذ: {p.instructions or "اختر أمثلة وأنشطة مناسبة للمستوى والمنهاج."}
 
-أنشئ ملف PPTX النهائي بنفسك داخل OpenRouter hosted Linux shell باستخدام PptxGenJS (JavaScript) فقط. لا تستخدم python-pptx. إذا لم تكن PptxGenJS متاحة، ثبّتها فقط إذا سمحت بيئة shell؛ وإلا أبلغ عن الفشل.
-يجب أن يكون العرض درسًا مكتملًا لا مخططًا مختصرًا، ويغطي المراحل التسع بالترتيب. استهدف 16–24 شريحة مصممة بعناية، وزد أو قلّل العدد فقط إذا اقتضت طبيعة الموضوع.
-استخدم تخطيطات متنوعة وخطوطًا واضحة وتباينًا قويًا وهوية بصرية متناسقة ورسومات تعليمية أصلية ومخططات ورسوم SVG مضمنة. لا تستخدم شرائح مكررة أو نصوصًا حشوية أو عناصر نائبة. احترم RTL للعربية وLTR للإنجليزية والفرنسية. أضف ملاحظات الأستاذ إلى الشرائح.
-أدرج المراجع الفعلية القابلة للتحقق فقط. لا تخترع مرجعًا أو رابطًا أو اسم فريق.
+أعد كائن JSON فقط، دون Markdown أو سياج كود أو أي شرح خارجه، وفق البنية التالية:
+{{
+  "title": "عنوان الدرس",
+  "subject": "المادة",
+  "grade": "الصف",
+  "language": "لغة العرض",
+  "slides": [
+    {{
+      "stage": 1,
+      "section": "اسم المرحلة التربوية",
+      "title": "عنوان الشريحة",
+      "body": "شرح موجز واضح للطالب، أو نص فارغ عند عدم الحاجة",
+      "bullets": ["نقطة تعليمية أولى", "نقطة ثانية"],
+      "visual": {{"type":"steps|timeline|cycle|compare|equation|table|none","items":[],"left":"","right":"","text":"","rows":[]}},
+      "teacher_notes": "شرح الأستاذ، الإجابات النموذجية، طريقة إدارة النشاط، الأخطاء المتوقعة والتقويم"
+    }}
+  ]
+}}
 
-احفظ الملف بالمسار ~/NABIL_AI_Professional_Lesson.pptx. افحص حزمة ZIP وتحقق من وجود ppt/presentation.xml وشريحة واحدة على الأقل، واحسب عدد الشرائح والوسائط المضمنة، واطبع سطر JSON واحدًا يتضمن {{"file":"NABIL_AI_Professional_Lesson.pptx","slides":N,"media":N,"bytes":N,"valid":true}}. إذا فشل الإنشاء أو التحقق، فلا تدّعِ النجاح ولا تنتج ملفًا بديلًا.
-""";
-
+الشروط:
+- أنشئ من 16 إلى 24 شريحة بالضبط ضمن هذا النطاق. يجب أن يتكرر stage كعدد صحيح من 1 إلى 9، وأن تظهر المراحل التسع كلها، مع الحفاظ على ترتيبها. لا تُخرج شريحة خارج هذه المراحل.
+- اتبع المراحل التسع المحددة في تعليمات النظام بالترتيب، ولا تسقط أي مرحلة.
+- اجعل المحتوى علمياً صحيحاً ومناسباً للصف واللغة، مع أمثلة محلولة خطوة بخطوة عند الحاجة.
+- أدرج اختباراً قبلياً، أنشطة تطبيقية، فحوص فهم، تقويماً ختامياً ومفتاح تصحيح دقيقاً ضمن ملاحظات الأستاذ.
+- يجب أن تحتوي كل شريحة على teacher_notes مفصلة ومفيدة، لا تقل عن جملتين.
+- bullets مصفوفة لا تتجاوز 4 عناصر. اجعل كل عنصر قصيراً وواضحاً. يجب أن تستخدم ست شرائح على الأقل رسماً أو مخططاً من الأنواع المدعومة، لا تجعل جميع الشرائح نصية. لا يتجاوز body 220 محرفاً، ولا تزيد النقاط على 4، وكل نقطة 90 محرفاً، وكل عنصر رسم 90 محرفاً، ونص المقارنة 200 محرف لكل طرف، والمعادلة 140 محرفاً، وخلايا الجدول 60 محرفاً حتى لا تتزاحم العناصر على الشريحة.
+- استخدم stage لتصنيف كل شريحة ضمن واحدة من المراحل التسع. لا تنتقل إلى مرحلة لاحقة قبل إنهاء محتوى المرحلة السابقة. استخدم visual من الأنواع المسموحة فقط. في steps/timeline/cycle استخدم items من 2 إلى 5 عناصر؛ وفي compare املأ left وright؛ وفي equation املأ text؛ وفي table املأ rows بمصفوفة صفوف.
+- لا تضع LaTeX أو معادلات معقدة في الصور؛ اكتب الرموز والنصوص الرياضية كنصوص واضحة قابلة للتحرير.
+- لا تخترع مراجع. أضف شريحة مراجع فقط عند وجود مراجع موثوقة معروفة فعلاً، وإلا صرّح في ملاحظات الأستاذ بأن المرجع المحدد غير متوفر.
+- لا تضف أي اسم أو علامة تجارية غير NABIL AI.
+- لا تُنشئ ملفاً ولا تكتب شيفرة برمجية؛ المطلوب محتوى JSON فقط.
+"""
 async def _pptx_key_and_row(request: Request, *, allow_exhausted: bool = False):
     import wallet
     row = _row_for(request)
@@ -642,8 +667,8 @@ async def _pptx_estimate_for(row, key: str, model: str):
         model_cost = 10500 * float(pricing.get("prompt") or 0) + 14000 * float(pricing.get("completion") or 0)
     except (TypeError, ValueError):
         raise HTTPException(status_code=502, detail="تعذّر قراءة تسعير النموذج.")
-    shell_cost = 120 * 0.0001
-    model_estimate = round(model_cost + shell_cost, 4)
+    # Shell/container execution has been removed; estimate only the model generation cost.
+    model_estimate = round(model_cost, 4)
     # Student's final price is exactly 2x the actual OpenRouter cost.
     # Estimate a likely charge, and temporarily reserve a wider ceiling (3.2x provider estimate).
     total = round(model_estimate * 2.0, 4)
@@ -667,33 +692,6 @@ async def _pptx_estimate_for(row, key: str, model: str):
 async def powerpoint_estimate(payload: PowerPointRequest, request: Request):
     row, key, _ = await _pptx_key_and_row(request)
     return await _pptx_estimate_for(row, key, payload.model)
-
-# OpenRouter's Responses API returns its hosted tool as one bundled
-# output item: type=openrouter:shell, action.commands, output[].outcome.
-# Native shell_call / shell_call_output items remain supported as well.
-_SHELL_CALL_TYPES = frozenset({"shell_call", "local_shell_call", "openrouter:shell"})
-_SHELL_OUTPUT_TYPES = frozenset({"shell_call_output", "local_shell_call_output", "openrouter:shell"})
-def _pptx_timeout_seconds(raw: Any, default: int, minimum: int, maximum: int) -> int:
-    """Parse a bounded positive timeout setting without letting bad env values break startup."""
-    try:
-        value = int(str(raw).strip())
-    except (TypeError, ValueError, OverflowError):
-        value = default
-    return min(max(value, minimum), maximum)
-
-
-# A long-lived model/tool request may legitimately emit SSE keepalives for several
-# minutes. Keep the wall-clock limit configurable, and ensure stale-job recovery
-# cannot kill a worker before that limit plus a recovery grace period.
-PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS = _pptx_timeout_seconds(
-    os.getenv("NABIL_PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS", "900"), 900, 120, 1800)
-PPTX_JOB_STALE_TIMEOUT_SECONDS = max(
-    _pptx_timeout_seconds(os.getenv("NABIL_PPTX_JOB_STALE_TIMEOUT_SECONDS", "1020"), 1020, 180, 2400),
-    PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS + 120)
-
-
-_ALLOWED_SHELL_CALL_STATUSES = frozenset({"", "completed", "ok", "succeeded"})
-_ALLOWED_SHELL_OUTPUT_STATUSES = frozenset({"", "completed", "ok", "succeeded"})
 
 _SENSITIVE_KEY_NAMES = frozenset({
     "authorization", "api_key", "apikey", "access_token", "refresh_token",
@@ -729,256 +727,6 @@ def _redact_value(value: Any, max_str_len: int = 500) -> Any:
         return value
     return _redact_string(str(value), max_len=max_str_len)
 
-
-def _extract_exit_code(item: dict[str, Any]) -> Optional[int]:
-    for name in ("exit_code", "exitCode"):
-        value = item.get(name)
-        if isinstance(value, int) and not isinstance(value, bool):
-            return value
-    outcome = item.get("outcome")
-    if isinstance(outcome, dict):
-        value = outcome.get("exit_code")
-        if isinstance(value, int) and not isinstance(value, bool):
-            return value
-    return None
-
-
-def _classify_output_item_v5_1(item: dict[str, Any]) -> str:
-    itype = str(item.get("type") or "").strip().lower()
-    if itype == "openrouter:shell":
-        return "shell_bundle"
-    if itype in _SHELL_CALL_TYPES:
-        return "shell_call"
-    if itype in _SHELL_OUTPUT_TYPES:
-        return "shell_output"
-    if itype in {"message", "output_text", "input_text", "reasoning", ""}:
-        return "ignored"
-    keys = set(item.keys())
-    if {"commands", "stdout", "stderr", "exit_code"} & keys or (
-        {"call_id", "container_id"} & keys and {"input", "output"} & keys
-    ):
-        return "unknown_exec"
-    return "ignored"
-
-
-def _output_record_succeeded_v5_1(rec: dict[str, Any]) -> bool:
-    if rec.get("has_error"):
-        return False
-    status = str(rec.get("status") or "").strip().lower()
-    if status not in _ALLOWED_SHELL_OUTPUT_STATUSES:
-        return False
-    exit_code = rec.get("exit_code")
-    return isinstance(exit_code, int) and not isinstance(exit_code, bool) and exit_code == 0
-
-
-def _call_record_status_allowed(rec: dict[str, Any]) -> bool:
-    if rec.get("has_error"):
-        return False
-    status = str(rec.get("status") or "").strip().lower()
-    return status in _ALLOWED_SHELL_CALL_STATUSES
-
-
-def _pptx_diagnostics_v5_1(
-    data: dict[str, Any],
-    container_id: Optional[str],
-    file_id: Optional[str],
-) -> dict[str, Any]:
-    outputs = data.get("output") if isinstance(data.get("output"), list) else []
-    calls_by_id: dict[str, list[dict[str, Any]]] = {}
-    calls_without_id: list[dict[str, Any]] = []
-    outputs_by_call_id: dict[str, list[dict[str, Any]]] = {}
-    orphan_shell_outputs: list[dict[str, Any]] = []
-    unknown_exec_types: list[str] = []
-
-    for item in outputs:
-        if not isinstance(item, dict):
-            continue
-        kind = _classify_output_item_v5_1(item)
-        raw_cid = item.get("call_id") or (item.get("id") if kind == "shell_bundle" else None)
-        call_id = raw_cid.strip() if isinstance(raw_cid, str) and raw_cid.strip() else None
-
-        if kind == "shell_bundle":
-            # OpenRouter bundles the call and all command results in one item.
-            # Treat it as a call plus one paired result per command, so every
-            # command must have an explicit successful exit outcome.
-            err = item.get("error")
-            call_record = {
-                "type": item.get("type"),
-                "call_id": call_id,
-                "status": item.get("status"),
-                "exit_code": None,
-                "has_error": err is not None,
-                "error_redacted": _redact_value(err) if err is not None else None,
-                "raw_redacted": _redact_value(item, max_str_len=1500),
-            }
-            if call_id:
-                calls_by_id.setdefault(call_id, []).append(call_record)
-            else:
-                calls_without_id.append(call_record)
-            command_outputs = item.get("output") if isinstance(item.get("output"), list) else []
-            for command_index, command_output in enumerate(command_outputs):
-                if not isinstance(command_output, dict):
-                    continue
-                outcome = command_output.get("outcome")
-                outcome = outcome if isinstance(outcome, dict) else {}
-                outcome_type = str(outcome.get("type") or "").strip().lower()
-                result_record = {
-                    "type": "openrouter:shell.command_output",
-                    "call_id": call_id,
-                    "status": "completed" if outcome_type == "exit" else outcome_type,
-                    "exit_code": _extract_exit_code(command_output),
-                    "has_error": False,
-                    "error_redacted": None,
-                    "command_index": command_index,
-                    "raw_redacted": _redact_value(command_output, max_str_len=1500),
-                }
-                if call_id:
-                    outputs_by_call_id.setdefault(call_id, []).append(result_record)
-                else:
-                    orphan_shell_outputs.append(result_record)
-        elif kind in {"shell_call", "shell_output"}:
-            err = item.get("error")
-            record = {
-                "type": item.get("type"),
-                "call_id": call_id,
-                "status": item.get("status"),
-                "exit_code": _extract_exit_code(item),
-                "has_error": err is not None,
-                "error_redacted": _redact_value(err) if err is not None else None,
-                "raw_redacted": _redact_value(item, max_str_len=1500),
-            }
-            if kind == "shell_call":
-                if call_id:
-                    calls_by_id.setdefault(call_id, []).append(record)
-                else:
-                    calls_without_id.append(record)
-            elif call_id:
-                outputs_by_call_id.setdefault(call_id, []).append(record)
-            else:
-                orphan_shell_outputs.append(record)
-        elif kind == "unknown_exec":
-            raw_type = str(item.get("type") or "<missing_type>")
-            unknown_exec_types.append(_redact_string(raw_type, max_len=120))
-
-    all_calls: list[dict[str, Any]] = []
-    duplicate_call_ids: list[str] = []
-    for cid, call_records in calls_by_id.items():
-        is_duplicate = len(call_records) > 1
-        if is_duplicate:
-            duplicate_call_ids.append(cid)
-        paired_outputs = outputs_by_call_id.get(cid, [])
-        paired_exit_codes = [o["exit_code"] for o in paired_outputs if o["exit_code"] is not None]
-        outputs_ok = bool(paired_outputs) and all(
-            _output_record_succeeded_v5_1(o) for o in paired_outputs
-        )
-        for call_rec in call_records:
-            call_exit = call_rec["exit_code"]
-            call_exit_ok = (
-                call_exit is None
-                or (isinstance(call_exit, int) and not isinstance(call_exit, bool) and call_exit == 0)
-            )
-            call_ok = _call_record_status_allowed(call_rec) and call_exit_ok
-            outputs_gate = outputs_ok if paired_outputs else (
-                isinstance(call_exit, int) and not isinstance(call_exit, bool) and call_exit == 0
-            )
-            succeeded = not is_duplicate and call_ok and outputs_gate
-            effective_exit = call_exit
-            if effective_exit is None and paired_exit_codes and outputs_ok:
-                effective_exit = paired_exit_codes[-1]
-            merged = dict(call_rec)
-            merged.update({
-                "duplicate_call_id": is_duplicate,
-                "paired_outputs_count": len(paired_outputs),
-                "paired_exit_codes": paired_exit_codes,
-                "effective_exit_code": effective_exit,
-                "succeeded": succeeded,
-            })
-            all_calls.append(merged)
-
-    for call_rec in calls_without_id:
-        call_exit = call_rec["exit_code"]
-        call_ok = (
-            _call_record_status_allowed(call_rec)
-            and isinstance(call_exit, int)
-            and not isinstance(call_exit, bool)
-            and call_exit == 0
-        )
-        merged = dict(call_rec)
-        merged.update({
-            "duplicate_call_id": False,
-            "paired_outputs_count": 0,
-            "paired_exit_codes": [],
-            "effective_exit_code": call_exit,
-            "succeeded": call_ok,
-        })
-        all_calls.append(merged)
-
-    for cid in sorted(outputs_by_call_id):
-        if cid not in calls_by_id:
-            orphan_shell_outputs.extend(outputs_by_call_id[cid])
-
-    shell_executed = bool(all_calls)
-    shell_completed_ok = (
-        shell_executed
-        and not duplicate_call_ids
-        and not orphan_shell_outputs
-        and all(call["succeeded"] for call in all_calls)
-    )
-    return {
-        "response_status": data.get("status"),
-        "incomplete_details": _redact_value(data.get("incomplete_details")),
-        "error": _redact_value(data.get("error")),
-        "shell_executed": shell_executed,
-        "shell_completed_ok": shell_completed_ok,
-        "unknown_exec_types": sorted(set(unknown_exec_types)),
-        "duplicate_call_ids": sorted(duplicate_call_ids),
-        "orphan_shell_outputs_count": len(orphan_shell_outputs),
-        "orphan_shell_outputs": orphan_shell_outputs[:10],
-        "container_id": container_id,
-        "file_id": file_id,
-        "shell_calls": all_calls[:10],
-    }
-
-
-def _pptx_find_file(data):
-    """Return one unambiguous (container_id, cfile_id) pair from the same object ancestry."""
-    candidates: set[tuple[Optional[str], str]] = set()
-
-    def walk(value: Any, inherited_container: Optional[str] = None):
-        if isinstance(value, dict):
-            own = value.get("container_id")
-            current_container = own.strip() if isinstance(own, str) and own.strip() else inherited_container
-            direct = value.get("file_id") or value.get("id")
-            if isinstance(direct, str) and direct.startswith("cfile_"):
-                candidates.add((current_container, direct))
-            files = value.get("files")
-            if isinstance(files, list):
-                for entry in files:
-                    if isinstance(entry, str) and entry.startswith("cfile_"):
-                        candidates.add((current_container, entry))
-                    elif isinstance(entry, dict):
-                        file_value = entry.get("file_id") or entry.get("id")
-                        entry_container = entry.get("container_id")
-                        resolved_container = (
-                            entry_container.strip()
-                            if isinstance(entry_container, str) and entry_container.strip()
-                            else current_container
-                        )
-                        if isinstance(file_value, str) and file_value.startswith("cfile_"):
-                            candidates.add((resolved_container, file_value))
-                        walk(entry, resolved_container)
-            for key, child in value.items():
-                if key != "files":
-                    walk(child, current_container)
-        elif isinstance(value, list):
-            for child in value:
-                walk(child, inherited_container)
-
-    walk(data)
-    valid = {(cid, fid) for cid, fid in candidates if cid and fid}
-    if len(valid) != 1:
-        return None, None
-    return next(iter(valid))
 
 def _pptx_event(job_id: str, stage: str, message: str, level: str = "info", details: Optional[dict] = None):
     """Persist one truthful, redacted diagnostic event for the student's own job."""
@@ -1188,199 +936,135 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
 
 
 
-async def _pptx_stream_response_inner(job_id: str, key: str, body: dict) -> dict:
-    """Read OpenRouter Responses SSE and persist observable lifecycle/tool events."""
-    body = dict(body)
-    body["stream"] = True
-    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-               "HTTP-Referer": "https://nabil-powerpoint-studio-lite.onrender.com",
-               "X-Title": "NABIL AI Professional PowerPoint Studio"}
-    timeout = httpx.Timeout(45, connect=20, write=30, pool=10)
-    _pptx_event(job_id, "provider_timeout_policy", "مهلة القراءة الصامتة 45 ثانية؛ مهلة التوليد الكلية قابلة للضبط حتى 30 دقيقة.",
-                details={"connect_timeout_seconds": 20, "read_timeout_seconds": 45,
-                         "write_timeout_seconds": 30, "pool_timeout_seconds": 10,
-                         "total_timeout_seconds": PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS,
-                         "stale_job_timeout_seconds": PPTX_JOB_STALE_TIMEOUT_SECONDS})
-    await _pptx_update_job(job_id, progress=10, message="يجري إرسال طلب الإنشاء إلى OpenRouter؛ ننتظر تأكيد الاستلام.")
-    _pptx_event(job_id, "openrouter_request_started", "بدأ الاتصال وإرسال طلب POST إلى OpenRouter /responses.", details={
-        "endpoint": "/responses", "model": body.get("model"), "stream": True,
-        "tool": "openrouter:shell", "timeout_seconds": PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS,
-    })
-    response_obj = None
-    event_count = 0
-    shell_calls = 0
-    shell_outputs = 0
-    keepalive_count = 0
-    last_keepalive_log = time.monotonic()
-    last_stage = "openrouter_waiting"
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        async with client.stream("POST", BASE + "/responses", headers=headers, json=body) as response:
-            _pptx_event(job_id, "openrouter_http_response", "وصلت استجابة HTTP من OpenRouter.",
-                        details={"http_status": response.status_code, "content_type": response.headers.get("content-type", ""),
-                                 "request_id": response.headers.get("x-request-id"),
-                                 "generation_id": response.headers.get("x-generation-id") or response.headers.get("x-openrouter-generation-id"),
-                                 "retry_after": response.headers.get("retry-after"),
-                                 "server": response.headers.get("server")})
-            if response.status_code < 200 or response.status_code >= 300:
-                error_body = (await response.aread()).decode("utf-8", "replace")
-                _pptx_event(job_id, "openrouter_http_error", "رفض OpenRouter الطلب قبل اكتمال المعالجة.",
-                            level="error", details={"http_status": response.status_code, "body": error_body[:1200]})
-                raise RuntimeError(f"OpenRouter HTTP {response.status_code}: {_redact_string(error_body, 1200)}")
-            _pptx_event(job_id, "openrouter_stream_open", "بدأ استقبال تدفق الأحداث من OpenRouter.",
-                        details={"http_status": response.status_code})
-            data_lines = []
-            async for line in response.aiter_lines():
-                if line.startswith(":"):
-                    keepalive_count += 1
-                    now_monotonic = time.monotonic()
-                    if now_monotonic - last_keepalive_log >= 30:
-                        _pptx_event(job_id, "openrouter_keepalive_summary",
-                                    "ما زال اتصال OpenRouter حياً؛ لم تصل نتيجة نهائية بعد.",
-                                    details={"keepalives_since_last_log": keepalive_count,
-                                             "interval_seconds": round(now_monotonic - last_keepalive_log)})
-                        keepalive_count = 0
-                        last_keepalive_log = now_monotonic
-                    continue
-                if line.startswith("data:"):
-                    data_lines.append(line[5:].removeprefix(" "))
-                    continue
-                if line or not data_lines:
-                    continue
-                raw = "\n".join(data_lines)
-                data_lines = []
-                if raw == "[DONE]":
-                    _pptx_event(job_id, "openrouter_stream_done", "انتهى تدفق SSE بعلامة DONE.",
-                                details={"events": event_count, "shell_calls": shell_calls, "shell_outputs": shell_outputs})
-                    break
-                try:
-                    event = json.loads(raw)
-                except json.JSONDecodeError:
-                    _pptx_event(job_id, "openrouter_invalid_sse", "وصل إطار SSE غير قابل للتحليل؛ تم تجاهله.",
-                                level="warning", details={"sample": raw[:500]})
-                    continue
-                event_count += 1
-                etype = str(event.get("type") or "unknown")
-                if etype == "response.created":
-                    obj = event.get("response") or {}
-                    _pptx_event(job_id, "openrouter_request_accepted", "وصل تأكيد من OpenRouter بإنشاء الاستجابة وقبول الطلب.",
-                                details={"response_id": obj.get("id"), "model": obj.get("model")})
-                elif etype == "response.in_progress":
-                    last_stage = "model_processing"
-                    await _pptx_update_job(job_id, progress=16, message="OpenRouter أكد بدء معالجة النموذج.")
-                    _pptx_event(job_id, "model_processing", "OpenRouter أكد أن النموذج بدأ المعالجة.")
-                elif etype in ("response.output_item.added", "response.output_item.done"):
-                    item = event.get("item") or {}
-                    itype = str(item.get("type") or "")
-                    if itype in _SHELL_CALL_TYPES and etype == "response.output_item.added":
-                        shell_calls += 1
-                        last_stage = "shell_call"
-                        await _pptx_update_job(job_id, progress=28, message=f"النموذج أصدر استدعاء Shell رقم {shell_calls}.")
-                        _pptx_event(job_id, "shell_call_issued", f"النموذج أصدر استدعاء Shell رقم {shell_calls}.",
-                                    details={"event": etype, "call_id": item.get("call_id") or item.get("id"),
-                                             "status": item.get("status"),
-                                             "action_preview": _redact_value(item.get("action") or item.get("command") or item.get("input"), max_str_len=1200)})
-                    elif itype in _SHELL_OUTPUT_TYPES and etype == "response.output_item.done":
-                        shell_outputs += 1
-                        last_stage = "shell_output"
-                        await _pptx_update_job(job_id, progress=55, message=f"وصل ناتج تنفيذ Shell رقم {shell_outputs}.")
-                        _pptx_event(job_id, "shell_execution_result", f"وصل ناتج تنفيذ Shell رقم {shell_outputs}.",
-                                    details={"event": etype, "call_id": item.get("call_id"),
-                                             "status": item.get("status"), "exit_code": _extract_exit_code(item),
-                                             "has_error": item.get("error") is not None,
-                                             "output_preview": _redact_value(item.get("output") or item.get("stdout"), max_str_len=1000),
-                                             "stderr_preview": _redact_value(item.get("stderr"), max_str_len=1000),
-                                             "error": _redact_value(item.get("error"), max_str_len=1000)})
-                elif etype == "response.completed":
-                    response_obj = event.get("response") or {}
-                    _pptx_event(job_id, "model_response_completed", "اكتملت استجابة النموذج من OpenRouter.",
-                                details={"response_id": response_obj.get("id"), "status": response_obj.get("status"),
-                                         "output_items": len(response_obj.get("output") or []),
-                                         "usage": response_obj.get("usage")})
-                elif etype in ("response.failed", "error"):
-                    err = (event.get("response") or {}).get("error") or event.get("error") or event
-                    _pptx_event(job_id, "model_response_failed", "أرسل OpenRouter حدث فشل أثناء المعالجة.",
-                                level="error", details={"event": etype, "error": err})
-                    raise RuntimeError("OpenRouter stream error: " + _redact_string(json.dumps(err, ensure_ascii=False), 1200))
-                elif etype == "response.incomplete":
-                    obj = event.get("response") or {}
-                    _pptx_event(job_id, "model_response_incomplete", "أنهى OpenRouter الاستجابة بحالة غير مكتملة.",
-                                level="error", details={"status": obj.get("status"), "incomplete_details": obj.get("incomplete_details")})
-                    raise RuntimeError("OpenRouter response incomplete: " + json.dumps(obj.get("incomplete_details") or {}, ensure_ascii=False))
-                elif etype in ("response.output_text.delta", "response.reasoning.delta"):
-                    if last_stage != "model_output_started":
-                        last_stage = "model_output_started"
-                        _pptx_event(job_id, "model_output_started", "بدأ وصول محتوى النموذج (النص نفسه غير محفوظ في سجل التشخيص).")
-            if response_obj is None:
-                raise RuntimeError("انتهى تدفق OpenRouter دون حدث response.completed.")
-    return response_obj
-
-
-async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
-    """Hard wall-clock cap; read timeout alone can be extended indefinitely by keepalives."""
-    try:
-        return await asyncio.wait_for(_pptx_stream_response_inner(job_id, key, body), timeout=PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS)
-    except asyncio.TimeoutError as exc:
-        _pptx_event(job_id, "openrouter_total_timeout", "تجاوز طلب OpenRouter الحد الأقصى الكلي؛ أُوقف الانتظار.",
-                    level="error", details={"total_timeout_seconds": PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS})
-        raise RuntimeError(f"تجاوز OpenRouter الحد الأقصى الكلي البالغ {PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS} ثانية دون إكمال الاستجابة.") from exc
-
-
 async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGenerateRequest, session: str, hold):
     import wallet
     try:
-        await _pptx_update_job(job_id, status="running", progress=3, message="بدأ تنفيذ المهمة في الخادم.")
+        from pptx_renderer import render_pptx
+
+        await _pptx_update_job(job_id, status="running", progress=3, message="بدأ إعداد محتوى الدرس.")
         _pptx_event(job_id, "worker_started", "بدأت مهمة PowerPoint الخلفية.")
-        await _pptx_update_job(job_id, progress=8, message="يُحضّر طلب OpenRouter.")
-        _pptx_event(job_id, "request_prepared", "اكتمل تجهيز تعليمات العرض وطلب OpenRouter.",
-                    details={"model": payload.model, "tool": "openrouter:shell", "input_chars": len(_pptx_prompt(payload))})
-        body = {"model": payload.model, "instructions": PPTX_SYSTEM_PROMPT, "input": _pptx_prompt(payload),
-                # A PPTX cannot be produced by a text-only answer. Require the hosted
-                # shell tool instead of leaving tool_choice=auto, which allowed the
-                # model to keep generating text/reasoning without executing commands.
-                "tools": [{"type":"openrouter:shell","parameters":{"engine":"openrouter","environment":{
-                    "type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["registry.npmjs.org","*.npmjs.org"]}}}}],
-                "tool_choice": "required",
-                "max_output_tokens": 12000}
-        data = await _pptx_stream_response(job_id, key, body)
-        diagnostics = _pptx_diagnostics_v5_1(data, None, None)
-        log.info("PowerPoint OpenRouter diagnostics: %s", json.dumps(diagnostics, ensure_ascii=False, separators=(",", ":")))
-        _pptx_event(job_id, "shell_diagnostics_complete", "اكتمل فحص استدعاءات Shell ونتائجها.",
-                    details={"shell_executed": diagnostics["shell_executed"],
-                             "shell_completed_ok": diagnostics["shell_completed_ok"],
-                             "shell_calls": diagnostics["shell_calls"],
-                             "unknown_exec_types": diagnostics["unknown_exec_types"],
-                             "orphan_shell_outputs_count": diagnostics["orphan_shell_outputs_count"]})
-        if not diagnostics["shell_completed_ok"]:
-            raise RuntimeError("لم يثبت اكتمال تنفيذ OpenRouter Shell بنجاح؛ راجع تشخيص المهمة.")
-        cid, fid = _pptx_find_file(data)
-        if not cid or not fid:
-            raise RuntimeError("لم يُرجع OpenRouter مرجع ملف PPTX وحيداً مرتبطاً بحاويته.")
-        # Only trust usage.cost attached to this exact response. The key's
-        # cumulative usage is shared and can include unrelated concurrent calls.
-        # Missing/invalid cost remains zero so the artifact can be preserved in
-        # billing_review after download; it must never be guessed or charged. 
+        await _pptx_update_job(job_id, progress=8, message="يُحضّر طلب تأليف محتوى الشرائح.")
+        _pptx_event(job_id, "request_prepared", "اكتمل تجهيز طلب تأليف محتوى العرض دون أي أداة Shell.",
+                    details={"model": payload.model, "tool": "none_server_side_renderer", "input_chars": len(_pptx_prompt(payload))})
+
+        system_prompt = PPTX_SYSTEM_PROMPT + """
+
+مخرجات النموذج إلزامياً JSON فقط وفق schema الطلب. لا تنفذ أدوات ولا تستدعِ Shell ولا تكتب برنامجاً. الخادم سيحوّل محتوى الشرائح إلى ملف PPTX قابل للتحرير ويدرج ملاحظات الأستاذ. لا تضف نصاً خارج JSON.
+"""
+        body = {
+            "model": payload.model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": _pptx_prompt(payload)},
+            ],
+            "temperature": 0.35,
+            "max_tokens": 14000,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "nabil_pptx_deck",
+                    "strict": True,
+                    "schema": {
+                        "type": "object", "additionalProperties": False,
+                        "properties": {
+                            "title": {"type": "string"},
+                            "subject": {"type": "string"},
+                            "grade": {"type": "string"},
+                            "language": {"type": "string"},
+                            "slides": {
+                                "type": "array", "minItems": 16, "maxItems": 24,
+                                "items": {
+                                    "type": "object", "additionalProperties": False,
+                                    "properties": {
+                                        "stage": {"type": "integer", "minimum": 1, "maximum": 9},
+                                        "section": {"type": "string"},
+                                        "title": {"type": "string"},
+                                        "body": {"type": "string", "maxLength": 220},
+                                        "bullets": {"type": "array", "items": {"type": "string", "maxLength": 90}, "maxItems": 4},
+                                        "visual": {
+                                            "type": "object", "additionalProperties": False,
+                                            "properties": {
+                                                "type": {"type": "string", "enum": ["steps", "timeline", "cycle", "compare", "equation", "table", "none"]},
+                                                "items": {"type": "array", "items": {"type": "string", "maxLength": 90}, "maxItems": 5},
+                                                "left": {"type": "string", "maxLength": 200},
+                                                "right": {"type": "string", "maxLength": 200},
+                                                "text": {"type": "string", "maxLength": 140},
+                                                "rows": {"type": "array", "maxItems": 4, "items": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"type": "string", "maxLength": 60}}}
+                                            },
+                                            "required": ["type", "items", "left", "right", "text", "rows"]
+                                        },
+                                        "teacher_notes": {"type": "string"}
+                                    },
+                                    "required": ["stage", "section", "title", "body", "bullets", "visual", "teacher_notes"]
+                                }
+                            }
+                        },
+                        "required": ["title", "subject", "grade", "language", "slides"]
+                    }
+                }
+            },
+            "usage": {"include": True},
+        }
+        _pptx_event(job_id, "openrouter_request_started", "بدأ طلب تأليف المحتوى عبر Chat Completions دون Shell.",
+                    details={"endpoint": "/chat/completions", "model": payload.model, "stream": False, "tool": None})
+        try:
+            response = await _openrouter("POST", "/chat/completions", key, body, timeout=300)
+        except httpx.HTTPError as exc:
+            raise RuntimeError("تعذّر الاتصال بخدمة تأليف محتوى الشرائح.") from exc
+        _pptx_event(job_id, "openrouter_http_response", "وصل رد OpenRouter على طلب المحتوى.",
+                    details={"http_status": response.status_code, "request_id": response.headers.get("x-request-id"),
+                             "generation_id": response.headers.get("x-generation-id") or response.headers.get("x-openrouter-generation-id")})
+        if response.status_code != 200:
+            raise RuntimeError(f"OpenRouter chat completion HTTP {response.status_code}: {_redact_string(response.text, 1000)}")
+        data = response.json()
+        choices = data.get("choices") if isinstance(data.get("choices"), list) else []
+        message = (choices[0].get("message") or {}) if choices else {}
+        content = message.get("content")
+        if isinstance(content, list):
+            content = "".join(str(part.get("text") or "") for part in content if isinstance(part, dict))
+        if not isinstance(content, str) or not content.strip():
+            raise RuntimeError("لم يُرجع النموذج محتوى JSON للشرائح.")
+        cleaned = content.strip()
+        if cleaned.startswith("```"):
+            cleaned = re.sub(r"^\`\`\`(?:json)?\s*|\s*\`\`\`$", "", cleaned, flags=re.IGNORECASE)
+        try:
+            deck = json.loads(cleaned)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"محتوى الشرائح ليس JSON صالحاً: {exc.msg} عند الموضع {exc.pos}.") from exc
+
+        await _pptx_update_job(job_id, progress=62, message="اكتمل تأليف محتوى الشرائح؛ يجري بناء ملف PowerPoint على خادم NABIL AI.")
+        _pptx_event(job_id, "lesson_content_received", "وصل محتوى JSON المنظم من النموذج.", details={
+            "content_chars": len(content), "model": payload.model,
+            "provider_cost_reported": bool((data.get("usage") or {}).get("cost")),
+        })
+        try:
+            raw, slides_count, media_count = await asyncio.to_thread(render_pptx, deck)
+        except Exception as exc:
+            raise RuntimeError(f"فشل إنشاء أو فحص ملف PowerPoint على خادم NABIL AI: {exc}") from exc
+
         actual = _pptx_reported_actual_cost(data)
-        # Persist the OpenRouter file identity before network transfer, enabling retry
-        # against this same cfile without a second model call or second charge.
-        await _pptx_update_job(job_id, status="downloading", progress=78,
-            message="أنشأ OpenRouter الشرائح؛ يجري استلام ملف PPTX الأصلي.",
-            container_id=cid, file_id=fid, actual_cost_usd=actual, error=None)
-        _pptx_event(job_id, "artifact_identified", "عُثر على مرجع ملف PPTX وحاويته في الاستجابة.",
-                    details={"container_id": cid, "file_id": fid, "reported_cost_usd": actual})
-        await _pptx_download_and_finalize(job_id, row, key)
+        await _pptx_update_job(job_id, status="finalizing", progress=98,
+            message="اكتمل ملف PowerPoint واجتاز الفحص وأصبح جاهزاً على صفحة الطالب؛ يجري تثبيت الخصم النهائي الآن.",
+            result=raw, slides=slides_count, media=media_count, actual_cost_usd=actual,
+            container_id=None, file_id=None, error=None)
+        _pptx_event(job_id, "pptx_structure_validated", "اجتاز ملف PPTX فحص ZIP وOOXML وعدد الشرائح وهوية NABIL AI.",
+                    details={"slides": slides_count, "media": media_count, "bytes": len(raw)})
+        _pptx_event(job_id, "artifact_ready_for_student", "حُفظ الملف الكامل وأصبح جاهزاً في مكتبة الطالب قبل التسوية.",
+                    details={"slides": slides_count, "media": media_count, "bytes": len(raw), "provider_actual_cost_usd": actual})
+        with _engine().connect() as conn:
+            saved = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
+        try:
+            await _pptx_finalize_job(saved, row)
+        except ValueError:
+            # Missing provider-reported cost: finalizer preserves the artifact in billing_review.
+            pass
     except Exception as exc:
         with _engine().connect() as conn:
             current = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
-        if current and current.status in ("finalizing", "completed"):
+        if current and current.status in ("finalizing", "completed", "billing_review"):
             log.exception("PowerPoint job %s has a persisted artifact; preserving finalization state", job_id)
             return
-        if current and current.container_id and current.file_id:
-            log.exception("PowerPoint job %s has an OpenRouter artifact; preserving it for download retry", job_id)
-            await _pptx_update_job(job_id, status="download_pending", progress=82,
-                message="تم إنشاء الملف لدى OpenRouter؛ سيُعاد تنزيل الملف نفسه.",
-                error=str(exc)[:2000], download_attempts=int(current.download_attempts or 0) + 1)
-            return
-        _pptx_event(job_id, "generation_failed", "فشل مسار إنشاء العرض قبل تسليم ملف صالح.",
+        _pptx_event(job_id, "generation_failed", "فشل تأليف المحتوى أو بناء ملف العرض.",
                     level="error", details={"exception_type": type(exc).__name__, "error": str(exc)[:1200]})
         if hold is not None:
             try:

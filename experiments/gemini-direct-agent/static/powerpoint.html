@@ -40,7 +40,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <body><main>
 <div class="brand">NABIL AI · استوديو العروض التعليمية</div>
 <h1>استوديو PowerPoint الاحترافي</h1>
-<p class="intro">اكتب مواصفات الدرس، وسيُعدّ لك نبيل عرض PowerPoint تعليمياً متكاملاً وقابلاً للتعديل، مع الرسومات والصور وملاحظات الأستاذ.</p>
+<p class="intro">اكتب مواصفات الدرس، وسيُعدّ لك نبيل عرض PowerPoint تعليمياً متكاملاً وقابلاً للتعديل، مع الرسومات التعليمية والمخططات والجداول القابلة للتعديل وملاحظات الأستاذ.</p>
 <section class="panel">
 <p class="secure">يستخدم الاستوديو رصيد الخدمة المرتبط بكود اشتراك NABIL AI النشط. لا تحتاج إلى إدخال أي مفاتيح أو إعدادات تقنية.</p>
 <div class="grid">
@@ -199,7 +199,7 @@ async function watchJob(jobId){
     {headers:{"x-nabil-code-session":codeSession},cache:"no-store"});
    if(!r.ok)throw Error("اكتمل تجهيز العرض لكن تعذّر استلام الملف. أعد فتح الاستوديو وحاول مجدداً.");
    const blob=await r.blob();if(!blob.size)throw Error("الملف المحفوظ فارغ؛ لم نعتبره مستلماً.");
-   const settled={status:data.status,charged_usd:data.charged_usd||0,balance_percent_left:data.balance_percent_left||0};
+   const settled={status:data.status,charged_usd:data.charged_usd||0,balance_percent_left:data.balance_percent_left||0,message:data.message||"",error:data.error||""};
    const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="NABIL_AI_Professional_Lesson.pptx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
    localStorage.removeItem("nabilPptxPending");localStorage.removeItem("nabilPptxJob");
    if(settled.status==="billing_review"){
