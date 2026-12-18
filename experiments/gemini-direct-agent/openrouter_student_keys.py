@@ -993,7 +993,7 @@ async def _pptx_finalize_job(job, row):
     if not actual > 0 or actual == float("inf"):
         message = "تعذّر إثبات تكلفة OpenRouter الفعلية؛ حُفظ ملف PowerPoint ولم يُخصم شيء بانتظار مراجعة التكلفة."
         _pptx_event(job.id, "billing_cost_unverified", message, level="error",
-                    details={"reported_actual_cost_usd": actual, "temporary_reserved_usd": reserved if "reserved" in locals() else None})
+                    details={"reported_actual_cost_usd": actual})
         await _pptx_update_job(job.id, status="billing_review", progress=96,
             message=message, error="OpenRouter actual cost is missing, zero, negative, or non-finite; no charge was made.")
         raise ValueError("لا يمكن تثبيت الخصم قبل إثبات تكلفة OpenRouter الفعلية.")
