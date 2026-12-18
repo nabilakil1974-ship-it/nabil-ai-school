@@ -129,7 +129,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                     "<p:pic/><p:sp><a:t>NABIL AI repeated</a:t></p:sp></p:spTree></p:sld>")
                 archive.writestr(f"ppt/slides/_rels/slide{i}.xml.rels",
                     "<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'>"
-                    "<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='../media/image1.png'/>"
+                    "<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target=f'../media/image{1 if i % 2 else 2}.png'/>"
                     "</Relationships>")
                 archive.writestr(f"ppt/notesSlides/notesSlide{i}.xml", "<notes/>")
         with self.assertRaisesRegex(RuntimeError, "شريحة مكررة"):
@@ -154,7 +154,8 @@ class PowerPointDurabilityTests(unittest.TestCase):
         with zipfile.ZipFile(pptx, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("[Content_Types].xml", "<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'/>")
             archive.writestr("ppt/presentation.xml", "<presentation/>")
-            archive.writestr("ppt/media/image1.png", b"fake-image-bytes-" * 300)
+            archive.writestr("ppt/media/image1.png", b"fake-image-bytes-one-" * 300)
+            archive.writestr("ppt/media/image2.png", b"fake-image-bytes-two-" * 300)
             for i in range(1, 9):
                 slide = (
                     "<p:sld xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main' "
@@ -178,7 +179,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
         validation = osk._pptx_validate_artifact(pptx_bytes)
         self.assertTrue(validation["valid"])
         self.assertEqual(validation["slides"], 8)
-        self.assertEqual(validation["media"], 1)
+        self.assertEqual(validation["media"], 2)
         self.assertEqual(validation["notes"], 8)
 
         class ApiResponse:
@@ -227,7 +228,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                     job = conn.execute(osk.select(osk._pptx_jobs).where(
                         osk._pptx_jobs.c.op_id == "mock-e2e-powerpoint-op-0001")).first()
                     conn.execute(osk.update(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job.id).values(
-                        status="artifact_received", slides=8, media=1))
+                        status="artifact_received", slides=8, media=2))
                 osk._PPTX_ARTIFACTS[job.id] = (pptx_bytes, osk.time.monotonic() + osk._PPTX_ARTIFACT_TTL_SECONDS)
                 return FakeHttpResponse(body={
                     "usage": {"cost": 0.02},
