@@ -938,12 +938,24 @@ async def _pptx_finalize_job(job, row):
     hold = wallet.Hold(row.id, job.op_id, "powerpoint", 0.0)
     actual = float(job.actual_cost_usd or 0.0)
     final_price = round(actual * 2.0, 6)
+    with _engine().connect() as conn:
+        ledger_before = conn.execute(select(wallet.ops).where(
+            wallet.ops.c.code_id == row.id, wallet.ops.c.op_id == job.op_id)).first()
+    reserved = float(ledger_before.held_usd or 0.0) if ledger_before else 0.0
     _pptx_event(job.id, "billing_calculated", "حُسب الخصم النهائي على أساس ضعفي تكلفة OpenRouter الفعلية.",
                 details={"openrouter_actual_cost_usd": actual, "final_charge_usd": final_price,
-                         "temporary_reserved_usd": float(getattr(hold, "held", 0) or 0)})
-    settlement = await wallet.settle(hold, True, real_cost=actual, key_cost=actual,
-                                     price_override=final_price,
-                                     provider="openrouter-code-key", model="powerpoint")
+                         "temporary_reserved_usd": reserved})
+    try:
+        settlement = await wallet.settle(hold, True, real_cost=actual, key_cost=actual,
+                                         price_override=final_price,
+                                         provider="openrouter-code-key", model="powerpoint")
+    except ValueError as billing_error:
+        _pptx_event(job.id, "billing_not_settled", "لم يُخصم شيء: الخصم المحسوب يتجاوز الحجز المؤقت. بقي الملف محفوظاً بانتظار معالجة الحجز.",
+                    level="error", details={"actual_openrouter_cost_usd": actual,
+                                            "required_final_charge_usd": final_price,
+                                            "temporary_reserved_usd": reserved,
+                                            "error": str(billing_error)})
+        raise
     charged = float(settlement.get("charged") or 0.0)
     if charged <= 0:
         with _engine().connect() as conn:
