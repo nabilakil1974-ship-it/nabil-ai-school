@@ -40,6 +40,7 @@ def validate_deck(data: Any) -> dict:
         raise ValueError("يجب أن يتضمن العرض عنواناً ومن 16 إلى 24 شريحة مكتملة.")
     normalized = []
     seen_stages = set()
+    visual_count = 0
     for index, raw in enumerate(slides, 1):
         if not isinstance(raw, dict):
             raise ValueError(f"الشريحة {index} ليست كائناً صالحاً.")
@@ -51,10 +52,12 @@ def validate_deck(data: Any) -> dict:
         if not slide_title:
             raise ValueError(f"عنوان الشريحة {index} مفقود.")
         bullets = raw.get("bullets", [])
-        if not isinstance(bullets, list) or len(bullets) > 8:
+        if not isinstance(bullets, list) or len(bullets) > 5:
             raise ValueError(f"قائمة الشريحة {index} غير صالحة.")
         bullets = [_clean_text(x, 500) for x in bullets if _clean_text(x, 500)]
         visual = raw.get("visual") if isinstance(raw.get("visual"), dict) else {}
+        if _clean_text(visual.get("type"), 30).lower() in {"steps", "timeline", "cycle", "compare", "equation", "table"}:
+            visual_count += 1
         notes = _clean_text(raw.get("teacher_notes"), 5000)
         if len(notes) < 10:
             raise ValueError(f"ملاحظات الأستاذ في الشريحة {index} ناقصة.")
@@ -69,6 +72,8 @@ def validate_deck(data: Any) -> dict:
         })
     if seen_stages != set(range(1, 10)):
         raise ValueError("العرض يجب أن يغطي المراحل التربوية التسع كلها، بالترتيب.")
+    if visual_count < 6:
+        raise ValueError("يجب أن تتضمن ست شرائح على الأقل رسماً أو مخططاً تعليمياً قابلاً للتحرير.")
     normalized.sort(key=lambda item: item["stage"])
     return {
         "title": title,
