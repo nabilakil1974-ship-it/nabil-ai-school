@@ -1,0 +1,262 @@
+"""Deterministic server-side PPTX renderer. No shell, subprocess, Node, or external sandbox."""
+from __future__ import annotations
+
+import io
+import re
+from typing import Any
+
+from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+from pptx.util import Inches, Pt
+
+
+NAVY = RGBColor(18, 37, 58)
+TEAL = RGBColor(0, 151, 157)
+GOLD = RGBColor(232, 166, 67)
+INK = RGBColor(35, 49, 63)
+MUTED = RGBColor(95, 111, 127)
+PALE = RGBColor(239, 245, 248)
+WHITE = RGBColor(255, 255, 255)
+GREEN = RGBColor(54, 133, 104)
+RED = RGBColor(184, 76, 76)
+
+
+def _clean_text(value: Any, limit: int = 5000) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (str, int, float)):
+        return str(value).strip()[:limit]
+    return ""
+
+
+def validate_deck(data: Any) -> dict:
+    if not isinstance(data, dict):
+        raise ValueError("محتوى العرض ليس كائن JSON.")
+    title = _clean_text(data.get("title"), 180)
+    slides = data.get("slides")
+    if not title or not isinstance(slides, list) or not 9 <= len(slides) <= 30:
+        raise ValueError("يجب أن يتضمن العرض عنواناً ومن 9 إلى 30 شريحة مكتملة.")
+    normalized = []
+    for index, raw in enumerate(slides, 1):
+        if not isinstance(raw, dict):
+            raise ValueError(f"الشريحة {index} ليست كائناً صالحاً.")
+        slide_title = _clean_text(raw.get("title"), 180)
+        if not slide_title:
+            raise ValueError(f"عنوان الشريحة {index} مفقود.")
+        bullets = raw.get("bullets", [])
+        if not isinstance(bullets, list) or len(bullets) > 8:
+            raise ValueError(f"قائمة الشريحة {index} غير صالحة.")
+        bullets = [_clean_text(x, 500) for x in bullets if _clean_text(x, 500)]
+        visual = raw.get("visual") if isinstance(raw.get("visual"), dict) else {}
+        notes = _clean_text(raw.get("teacher_notes"), 5000)
+        if len(notes) < 10:
+            raise ValueError(f"ملاحظات الأستاذ في الشريحة {index} ناقصة.")
+        normalized.append({
+            "title": slide_title,
+            "section": _clean_text(raw.get("section"), 80),
+            "body": _clean_text(raw.get("body"), 1600),
+            "bullets": bullets,
+            "visual": visual,
+            "teacher_notes": notes,
+        })
+    return {
+        "title": title,
+        "subject": _clean_text(data.get("subject"), 100),
+        "grade": _clean_text(data.get("grade"), 80),
+        "language": _clean_text(data.get("language"), 40) or "Arabic",
+        "slides": normalized,
+    }
+
+
+def _set_rtl(paragraph, rtl: bool) -> None:
+    if rtl:
+        paragraph.alignment = PP_ALIGN.RIGHT
+        try:
+            paragraph._p.get_or_add_pPr().set("rtl", "1")
+        except Exception:
+            pass
+
+
+def _textbox(slide, x, y, w, h, text, *, size=18, color=INK, bold=False,
+             align=PP_ALIGN.LEFT, rtl=False, font="Aptos", margin=0.08):
+    shape = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    tf = shape.text_frame
+    tf.clear()
+    tf.word_wrap = True
+    tf.margin_left = Inches(margin)
+    tf.margin_right = Inches(margin)
+    tf.margin_top = Inches(margin)
+    tf.margin_bottom = Inches(margin)
+    p = tf.paragraphs[0]
+    p.alignment = align
+    _set_rtl(p, rtl)
+    run = p.add_run()
+    run.text = text
+    run.font.name = font
+    run.font.size = Pt(size)
+    run.font.bold = bold
+    run.font.color.rgb = color
+    return shape
+
+
+def _rounded_card(slide, x, y, w, h, fill=PALE, line=None):
+    shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(x), Inches(y), Inches(w), Inches(h))
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = fill
+    shape.line.color.rgb = line or fill
+    return shape
+
+
+def _add_bullets(slide, items, x, y, w, h, rtl, font_size=19):
+    if not items:
+        return
+    shape = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    tf = shape.text_frame
+    tf.clear()
+    tf.word_wrap = True
+    tf.margin_left = Inches(0.16)
+    tf.margin_right = Inches(0.16)
+    tf.margin_top = Inches(0.12)
+    for i, item in enumerate(items):
+        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+        p.text = ("•  " if not rtl else "•  ") + item
+        p.level = 0
+        p.space_after = Pt(12)
+        p.alignment = PP_ALIGN.RIGHT if rtl else PP_ALIGN.LEFT
+        _set_rtl(p, rtl)
+        for r in p.runs:
+            r.font.name = "Aptos"
+            r.font.size = Pt(font_size)
+            r.font.color.rgb = INK
+
+
+def _visual(slide, visual: dict, rtl: bool):
+    kind = _clean_text(visual.get("type"), 30).lower()
+    if kind in ("steps", "timeline", "cycle"):
+        items = visual.get("items", [])
+        if not isinstance(items, list):
+            return
+        items = [_clean_text(x, 180) for x in items[:5] if _clean_text(x, 180)]
+        if not items:
+            return
+        gap = 0.12
+        total_w = 11.65
+        box_w = (total_w - gap * (len(items)-1)) / len(items)
+        y = 4.72
+        for i, item in enumerate(items):
+            x = 0.82 + i * (box_w + gap)
+            _rounded_card(slide, x, y, box_w, 1.42, fill=PALE if i % 2 == 0 else RGBColor(226, 241, 241))
+            _textbox(slide, x+0.08, y+0.18, box_w-0.16, 1.05, item, size=15,
+                     color=NAVY, bold=True, align=PP_ALIGN.CENTER, rtl=rtl, margin=0.04)
+            if i < len(items)-1:
+                _textbox(slide, x+box_w-0.01, y+0.42, gap+0.03, 0.45, "←" if rtl else "→",
+                         size=17, color=TEAL, bold=True, align=PP_ALIGN.CENTER)
+    elif kind == "compare":
+        left = _clean_text(visual.get("left"), 500)
+        right = _clean_text(visual.get("right"), 500)
+        _rounded_card(slide, 0.82, 4.55, 5.65, 1.72, fill=RGBColor(230, 242, 244))
+        _rounded_card(slide, 6.82, 4.55, 5.65, 1.72, fill=RGBColor(250, 241, 224))
+        _textbox(slide, 1.05, 4.75, 5.2, 1.3, left, size=17, color=NAVY, align=PP_ALIGN.CENTER, rtl=rtl)
+        _textbox(slide, 7.05, 4.75, 5.2, 1.3, right, size=17, color=NAVY, align=PP_ALIGN.CENTER, rtl=rtl)
+    elif kind == "equation":
+        equation = _clean_text(visual.get("text"), 400)
+        if equation:
+            _rounded_card(slide, 1.25, 4.65, 10.95, 1.35, fill=RGBColor(231, 242, 243))
+            _textbox(slide, 1.45, 4.83, 10.55, 0.95, equation, size=24, color=NAVY,
+                     bold=True, align=PP_ALIGN.CENTER, rtl=rtl)
+    elif kind == "table":
+        rows = visual.get("rows", [])
+        if not isinstance(rows, list) or not rows:
+            return
+        rows = rows[:4]
+        x0, y0, total_w = 0.85, 4.35, 11.6
+        row_h = min(0.45, 1.7 / max(1, len(rows)))
+        for ri, row in enumerate(rows):
+            if not isinstance(row, list):
+                continue
+            cells = [_clean_text(v, 90) for v in row[:4]]
+            if not cells:
+                continue
+            cw = total_w / len(cells)
+            for ci, cell in enumerate(cells):
+                x = x0 + ci*cw
+                fill = NAVY if ri == 0 else (PALE if ri % 2 else WHITE)
+                _rounded_card(slide, x, y0+ri*row_h, cw-0.04, row_h-0.035, fill=fill)
+                _textbox(slide, x+0.03, y0+ri*row_h+0.02, cw-0.1, row_h-0.07, cell,
+                         size=12 if ri else 13, color=WHITE if ri == 0 else INK,
+                         bold=(ri == 0), align=PP_ALIGN.CENTER, rtl=rtl, margin=0.02)
+
+
+def render_pptx(deck: Any) -> tuple[bytes, int, int]:
+    data = validate_deck(deck)
+    prs = Presentation()
+    prs.slide_width = Inches(13.333)
+    prs.slide_height = Inches(7.5)
+    blank = prs.slide_layouts[6]
+    rtl = any(ch in data["language"].lower() for ch in ("arab", "عرب"))
+    for index, item in enumerate(data["slides"], 1):
+        slide = prs.slides.add_slide(blank)
+        bg = slide.background.fill
+        bg.solid()
+        bg.fore_color.rgb = WHITE
+
+        # Persistent NABIL AI identity band.
+        band = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, Inches(0.62))
+        band.fill.solid()
+        band.fill.fore_color.rgb = NAVY
+        band.line.color.rgb = NAVY
+        _textbox(slide, 0.55, 0.12, 2.2, 0.34, "NABIL AI", size=17, color=WHITE, bold=True)
+        _textbox(slide, 9.0, 0.14, 3.7, 0.30, item["section"] or "الدرس", size=12,
+                 color=RGBColor(210, 226, 235), align=PP_ALIGN.RIGHT if rtl else PP_ALIGN.LEFT, rtl=rtl)
+
+        _textbox(slide, 0.72, 0.9, 11.9, 0.75, item["title"], size=27, color=NAVY,
+                 bold=True, align=PP_ALIGN.RIGHT if rtl else PP_ALIGN.LEFT, rtl=rtl)
+        if index == 1:
+            meta = "  •  ".join(x for x in (data["subject"], data["grade"], data["language"]) if x)
+            _textbox(slide, 0.78, 1.63, 11.7, 0.42, meta, size=13, color=TEAL,
+                     align=PP_ALIGN.RIGHT if rtl else PP_ALIGN.LEFT, rtl=rtl)
+
+        body_y = 2.1 if index == 1 else 1.9
+        if item["body"]:
+            _rounded_card(slide, 0.82, body_y, 11.65, 1.0, fill=PALE)
+            _textbox(slide, 1.02, body_y+0.12, 11.25, 0.76, item["body"], size=17,
+                     color=INK, align=PP_ALIGN.RIGHT if rtl else PP_ALIGN.LEFT, rtl=rtl)
+            bullet_y = body_y + 1.12
+        else:
+            bullet_y = body_y
+        if item["bullets"]:
+            _add_bullets(slide, item["bullets"], 0.95, bullet_y, 11.35, max(1.05, 4.35-bullet_y), rtl,
+                         font_size=17 if len(item["bullets"]) > 4 else 19)
+        _visual(slide, item["visual"], rtl)
+
+        _textbox(slide, 11.75, 7.02, 0.9, 0.25, f"{index:02d}", size=10, color=MUTED,
+                 align=PP_ALIGN.RIGHT)
+        try:
+            notes = slide.notes_slide.notes_text_frame
+            notes.text = item["teacher_notes"]
+        except Exception as exc:
+            raise RuntimeError(f"تعذّر إدراج ملاحظات الأستاذ في الشريحة {index}: {exc}") from exc
+
+    props = prs.core_properties
+    props.title = data["title"]
+    props.subject = data["subject"]
+    props.author = "NABIL AI"
+    props.keywords = "NABIL AI, educational presentation"
+    stream = io.BytesIO()
+    prs.save(stream)
+    raw = stream.getvalue()
+    import zipfile
+    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+        bad = zf.testzip()
+        names = set(zf.namelist())
+        if bad or "ppt/presentation.xml" not in names:
+            raise RuntimeError("فشل فحص بنية ملف PowerPoint الناتج.")
+        slides = [n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
+        if len(slides) != len(data["slides"]):
+            raise RuntimeError("عدد الشرائح داخل الملف لا يطابق المحتوى المرسل.")
+        if not all(b"NABIL AI" in zf.read(n) for n in slides):
+            raise RuntimeError("هوية NABIL AI غير موجودة في إحدى الشرائح.")
+        media = [n for n in names if n.startswith("ppt/media/")]
+    return raw, len(slides), len(media)
