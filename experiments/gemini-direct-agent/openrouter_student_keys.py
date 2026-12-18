@@ -643,18 +643,22 @@ async def _pptx_estimate_for(row, key: str, model: str):
         raise HTTPException(status_code=502, detail="تعذّر قراءة تسعير النموذج.")
     shell_cost = 120 * 0.0001
     model_estimate = round(model_cost + shell_cost, 4)
-    quote = wallet.quote("powerpoint")
-    total = round(max(float(quote["price"]), model_estimate), 4)
-    upper = round(max(float(quote["price"]), model_estimate * 1.6 + 0.0001), 4)
+    # Student's final price is exactly 2x the actual OpenRouter cost.
+    # Estimate a likely charge, and temporarily reserve a wider ceiling (3.2x provider estimate).
+    total = round(model_estimate * 2.0, 4)
+    upper = round(model_estimate * 3.2 + 0.0001, 4)
+    reserve = upper
     await _refresh(row)
     with _engine().connect() as conn:
         fresh = conn.execute(select(_codes).where(_codes.c.id == row.id)).first()
     balance = wallet.totals(fresh)
-    if float(balance.get("available_usd") or 0) + 1e-9 < total:
-        raise HTTPException(status_code=402, detail={"wallet":"low","message":"رصيد كودك لا يكفي للتكلفة التقديرية لهذا العرض. اشحن كودك أولاً.","estimated_usd":total})
+    if float(balance.get("available_usd") or 0) + 1e-9 < reserve:
+        raise HTTPException(status_code=402, detail={"wallet":"low","message":"رصيد كودك لا يكفي لتأمين الحجز المؤقت الأعلى لهذا العرض. لم يبدأ الإنشاء ولم يُخصم شيء.","estimated_usd":total,"temporary_reserve_usd":reserve})
     return {"model": model, "estimated_openrouter_usd": model_estimate, "estimated_usd": total,
-            "estimated_range_usd": [total, upper], "service_price_usd": float(quote["price"]),
-            "service_label": quote["label"], "available_usd": balance["available_usd"],
+            "estimated_range_usd": [total, upper], "temporary_reserve_usd": reserve,
+            "billing_rule": "2x_actual_openrouter_cost_after_validated_download",
+            "service_label": "الخصم النهائي يساوي ضعفي التكلفة الفعلية لـOpenRouter بعد تنزيل ملف PPTX والتحقق منه.",
+            "available_usd": balance["available_usd"],
             "balance_left_usd": balance["left_usd"], "balance_percent_left": balance["percent_left"],
             "estimated_deduction_percent": round(100 * total / max(balance["left_usd"], 0.000001), 2)}
 
@@ -933,7 +937,12 @@ async def _pptx_finalize_job(job, row):
         return job
     hold = wallet.Hold(row.id, job.op_id, "powerpoint", 0.0)
     actual = float(job.actual_cost_usd or 0.0)
+    final_price = round(actual * 2.0, 6)
+    _pptx_event(job.id, "billing_calculated", "حُسب الخصم النهائي على أساس ضعفي تكلفة OpenRouter الفعلية.",
+                details={"openrouter_actual_cost_usd": actual, "final_charge_usd": final_price,
+                         "temporary_reserved_usd": float(getattr(hold, "held", 0) or 0)})
     settlement = await wallet.settle(hold, True, real_cost=actual, key_cost=actual,
+                                     price_override=final_price,
                                      provider="openrouter-code-key", model="powerpoint")
     charged = float(settlement.get("charged") or 0.0)
     if charged <= 0:
@@ -1223,7 +1232,8 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
     estimate = await _pptx_estimate_for(row, key, payload.model)
     if payload.approved_estimate_usd + 1e-9 < estimate["estimated_usd"]:
         raise HTTPException(status_code=409, detail={"changed":True,"message":"تغيّرت التكلفة التقديرية. أعد حسابها ووافق من جديد.","estimate":estimate})
-    hold = await wallet.hold(row, "powerpoint", 1, payload.op, True)
+    hold = await wallet.hold(row, "powerpoint", 1, payload.op, True,
+                             reserve_usd=estimate["temporary_reserve_usd"])
     if hold.already:
         raise HTTPException(status_code=409, detail="هذا الطلب محجوز سابقاً؛ استعد المهمة نفسها بدلاً من إنشاء طلب جديد.")
     job_id = secrets.token_urlsafe(24)
@@ -1249,7 +1259,8 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
                 details={"model": payload.model, "title": payload.title, "subject": payload.subject,
                          "grade": payload.grade, "language": payload.language})
     _pptx_event(job_id, "wallet_hold_created", "تم تسجيل حجز الرصيد لبدء العملية؛ لم يُسجل كخصم نهائي.",
-                details={"op_id": payload.op, "held_usd": float(getattr(hold, "held", 0) or 0)})
+                details={"op_id": payload.op, "temporary_reserved_usd": float(getattr(hold, "held", 0) or 0),
+                         "final_charge_rule": "2x actual OpenRouter cost after validated PPTX download"})
     _pptx_event(job_id, "job_queued", "سُجل الطلب في قاعدة البيانات وأُضيف إلى BackgroundTasks.",
                 details={"model": payload.model, "status": "queued"})
     background_tasks.add_task(_pptx_execute_job, job_id, row, key, payload,
