@@ -177,7 +177,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                     "<p:pic/><p:sp><a:t>NABIL AI repeated</a:t></p:sp></p:spTree></p:sld>")
                 archive.writestr(f"ppt/slides/_rels/slide{i}.xml.rels",
                     "<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'>"
-                    "<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target=f'../media/image{1 if i % 2 else 2}.png'/>"
+                    "<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='../media/image1.png'/>"
                     "</Relationships>")
                 archive.writestr(f"ppt/notesSlides/notesSlide{i}.xml", "<notes/>")
         with self.assertRaisesRegex(RuntimeError, "شريحة مكررة"):
@@ -327,7 +327,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(status.status_code, 200, status.text)
                 self.assertEqual(status.json()["status"], "completed", status.text)
                 self.assertEqual(status.json()["slides"], 8)
-                self.assertEqual(status.json()["media"], 1)
+                self.assertEqual(status.json()["media"], 4)
                 # The PPTX exists only in process memory; no file was persisted in the DB.
                 with osk._engine().connect() as conn:
                     stored = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
