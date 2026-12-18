@@ -50,7 +50,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
     def test_schema_has_persisted_library_metadata(self):
         from sqlalchemy import inspect
         columns = {c["name"] for c in inspect(osk._engine()).get_columns("nabil_powerpoint_jobs")}
-        self.assertTrue({"result", "status", "code_id", "op_id", "title", "subject", "grade", "language", "model"} <= columns)
+        self.assertTrue({"result", "status", "code_id", "op_id", "title", "subject", "grade", "language", "model", "container_id", "file_id", "download_attempts"} <= columns)
 
 
     def test_legacy_database_migration_adds_library_columns(self):
@@ -63,7 +63,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
         code_columns = {c["name"] for c in inspect(engine).get_columns("nabil_access_codes")}
         job_columns = {c["name"] for c in inspect(engine).get_columns("nabil_powerpoint_jobs")}
         self.assertIn("student_name", code_columns)
-        self.assertTrue({"actual_cost_usd", "title", "subject", "grade", "language", "model"} <= job_columns)
+        self.assertTrue({"actual_cost_usd", "title", "subject", "grade", "language", "model", "container_id", "file_id", "download_attempts"} <= job_columns)
         engine.dispose()
 
     def test_wallet_success_charges_once_and_retries_are_idempotent(self):
@@ -145,6 +145,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
 
         class FakeAsyncClient:
             post_calls = 0
+            get_calls = 0
             def __init__(self, *args, **kwargs):
                 pass
             async def __aenter__(self):
@@ -159,6 +160,9 @@ class PowerPointDurabilityTests(unittest.TestCase):
                         "files": [{"file_id": "cfile_test"}]}]}]
                 })
             async def get(self, *args, **kwargs):
+                type(self).get_calls += 1
+                if type(self).get_calls == 1:
+                    raise httpx.ReadTimeout("simulated temporary OpenRouter file download timeout")
                 return FakeHttpResponse(content=pptx_bytes)
 
         class FakeCipher:
@@ -184,11 +188,19 @@ class PowerPointDurabilityTests(unittest.TestCase):
                     headers=headers)
                 self.assertEqual(generated.status_code, 200, generated.text)
                 job_id = generated.json()["job_id"]
+                # First poll queues a retry of the saved cfile; the next observes completion.
+                retry_poll = client.get(f"/api/student/code/powerpoint/jobs/{job_id}", headers=headers)
+                self.assertEqual(retry_poll.status_code, 200, retry_poll.text)
                 status = client.get(f"/api/student/code/powerpoint/jobs/{job_id}", headers=headers)
                 self.assertEqual(status.status_code, 200, status.text)
                 self.assertEqual(status.json()["status"], "completed", status.text)
                 self.assertEqual(status.json()["slides"], 1)
                 self.assertEqual(status.json()["media"], 1)
+                self.assertEqual(FakeAsyncClient.get_calls, 2)
+                with osk._engine().connect() as conn:
+                    saved_job = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
+                self.assertEqual(saved_job.container_id, "container_test")
+                self.assertEqual(saved_job.file_id, "cfile_test")
 
                 # A retry with the same operation ID must return the saved job, not call OpenRouter again.
                 retry = client.post("/api/student/code/powerpoint/generate",
