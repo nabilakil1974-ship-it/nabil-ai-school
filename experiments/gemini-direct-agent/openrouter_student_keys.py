@@ -194,9 +194,9 @@ def _management_key() -> str:
     return k
 
 
-async def _openrouter(method: str, path: str, key: str, payload: Optional[dict] = None) -> httpx.Response:
+async def _openrouter(method: str, path: str, key: str, payload: Optional[dict] = None, *, timeout: float = 60) -> httpx.Response:
     """The only place that talks to OpenRouter (tests replace it)."""
-    async with httpx.AsyncClient(timeout=60) as client:
+    async with httpx.AsyncClient(timeout=timeout) as client:
         return await client.request(method, BASE + path, headers={"Authorization": f"Bearer {key}"}, json=payload)
 
 
@@ -597,31 +597,44 @@ class PowerPointGenerateRequest(PowerPointRequest):
     op: str = Field(min_length=8, max_length=120)
 
 def _pptx_prompt(p: PowerPointRequest) -> str:
-    return f"""أنشئ عرض PowerPoint تعليميًا كاملاً وفق تعليمات النظام الملزمة والثابتة. طبّق المنهج التربوي والجودة البصرية الدائمين تلقائيًا، حتى لو لم يكتب الأستاذ أي تعليمات إضافية. لا تطلب منه تفاصيل المقدمة أو العصف الذهني أو الاختبار القبلي أو الأنشطة أو التقويم أو الخلاصة؛ أنشئها بنفسك بما يلائم المادة والصف.
-
-تذكير إلزامي بالهوية: يجب أن يظهر NABIL AI في ترويسة أعلى كل شريحة، وأن تكون الهوية الظاهرة الوحيدة للعرض. ممنوع إضافة أي اسم أو شعار أو رابط أو علامة مائية أو إشارة إلى منصة أو شركة أو مزود أو أداة خارجية. طبّق ذلك على كل الشرائح وملاحظات الأستاذ وخصائص الملف.
-
+    return f"""ألّف محتوى عرض PowerPoint تعليمي متكامل وفق تعليمات النظام.
 عنوان الدرس: {p.title}
 المادة: {p.subject}
 الصف/المستوى: {p.grade}
 لغة العرض: {p.language}
 تعليمات الأستاذ: {p.instructions or "اختر أمثلة وأنشطة مناسبة للمستوى والمنهاج."}
 
-أنشئ ملف PPTX النهائي داخل OpenRouter hosted Linux shell باستخدام PptxGenJS (JavaScript) فقط. لا تستخدم python-pptx. لا تبدأ بأوامر استطلاعية منفصلة؛ اكتب سكربت الإنشاء ثم نفّذه.
-قواعد Shell إلزامية:
-- arguments يجب أن تكون كائن JSON صالحًا فقط؛ ممنوع XML أو CDATA أو Markdown fences أو أي نص خارج JSON.
-- استخدم commands كمصفوفة أوامر، واطلب timeout_ms=300000 وmax_output_length=12000 ضمن arguments.
-- اجمع الإنشاء والفحص في استدعاء واحد قدر الإمكان، وبحد أقصى 3 أوامر قصيرة؛ لا تكرر فحص Node أو معلومات سبق الحصول عليها.
-- احفظ الملف في ~/NABIL_AI_Professional_Lesson.pptx وافحص ZIP/OOXML في نفس التشغيل. ثبّت PptxGenJS مرة واحدة فقط عند الحاجة وباستخدام نطاق الشبكة المسموح.
-- لا تعتبر keepalive نجاحًا؛ النجاح يتطلب نتيجة shell صريحة ومرجع ملف ضمن files مع container_id.
-- إذا فشلت الحاوية أو لم تستجب، أوقف المحاولات ولا تدخل في حلقة استدعاءات Shell؛ أبلغ عن الفشل بوضوح ولا تدّعِ إنشاء ملف.
-يجب أن يكون العرض درسًا مكتملًا لا مخططًا مختصرًا، ويغطي المراحل التسع بالترتيب. استهدف 16–24 شريحة مصممة بعناية، وزد أو قلّل العدد فقط إذا اقتضت طبيعة الموضوع.
-استخدم تخطيطات متنوعة وخطوطًا واضحة وتباينًا قويًا وهوية بصرية متناسقة ورسومات تعليمية أصلية ومخططات ورسوم SVG مضمنة. لا تستخدم شرائح مكررة أو نصوصًا حشوية أو عناصر نائبة. احترم RTL للعربية وLTR للإنجليزية والفرنسية. أضف ملاحظات الأستاذ إلى الشرائح.
-أدرج المراجع الفعلية القابلة للتحقق فقط. لا تخترع مرجعًا أو رابطًا أو اسم فريق.
+أعد كائن JSON فقط، دون Markdown أو سياج كود أو أي شرح خارجه، وفق البنية التالية:
+{{
+  "title": "عنوان الدرس",
+  "subject": "المادة",
+  "grade": "الصف",
+  "language": "لغة العرض",
+  "slides": [
+    {{
+      "section": "اسم المرحلة التربوية",
+      "title": "عنوان الشريحة",
+      "body": "شرح موجز واضح للطالب، أو نص فارغ عند عدم الحاجة",
+      "bullets": ["نقطة تعليمية أولى", "نقطة ثانية"],
+      "visual": {{"type":"steps|timeline|cycle|compare|equation|table|none","items":[],"left":"","right":"","text":"","rows":[]}},
+      "teacher_notes": "شرح الأستاذ، الإجابات النموذجية، طريقة إدارة النشاط، الأخطاء المتوقعة والتقويم"
+    }}
+  ]
+}}
 
-احفظ الملف بالمسار ~/NABIL_AI_Professional_Lesson.pptx. افحص حزمة ZIP وتحقق من وجود ppt/presentation.xml وشريحة واحدة على الأقل، واحسب عدد الشرائح والوسائط المضمنة، واطبع سطر JSON واحدًا يتضمن {{\"file\":\"NABIL_AI_Professional_Lesson.pptx\",\"slides\":N,\"media\":N,\"bytes\":N,\"valid\":true}}. إذا فشل الإنشاء أو التحقق، فلا تدّعِ النجاح ولا تنتج ملفًا بديلًا.
-""";
-
+الشروط:
+- أنشئ من 16 إلى 24 شريحة، وبحد أقصى 30 شريحة.
+- اتبع المراحل التسع المحددة في تعليمات النظام بالترتيب، ولا تسقط أي مرحلة.
+- اجعل المحتوى علمياً صحيحاً ومناسباً للصف واللغة، مع أمثلة محلولة خطوة بخطوة عند الحاجة.
+- أدرج اختباراً قبلياً، أنشطة تطبيقية، فحوص فهم، تقويماً ختامياً ومفتاح تصحيح دقيقاً ضمن ملاحظات الأستاذ.
+- يجب أن تحتوي كل شريحة على teacher_notes مفصلة ومفيدة، لا تقل عن جملتين.
+- bullets مصفوفة لا تتجاوز 8 عناصر. اجعل كل عنصر قصيراً وواضحاً.
+- استخدم visual من الأنواع المسموحة فقط. في steps/timeline/cycle استخدم items من 2 إلى 5 عناصر؛ وفي compare املأ left وright؛ وفي equation املأ text؛ وفي table املأ rows بمصفوفة صفوف.
+- لا تضع LaTeX أو معادلات معقدة في الصور؛ اكتب الرموز والنصوص الرياضية كنصوص واضحة قابلة للتحرير.
+- لا تخترع مراجع. أضف شريحة مراجع فقط عند وجود مراجع موثوقة معروفة فعلاً، وإلا صرّح في ملاحظات الأستاذ بأن المرجع المحدد غير متوفر.
+- لا تضف أي اسم أو علامة تجارية غير NABIL AI.
+- لا تُنشئ ملفاً ولا تكتب شيفرة برمجية؛ المطلوب محتوى JSON فقط.
+"""
 async def _pptx_key_and_row(request: Request, *, allow_exhausted: bool = False):
     import wallet
     row = _row_for(request)
@@ -1335,59 +1348,89 @@ async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
 async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGenerateRequest, session: str, hold):
     import wallet
     try:
-        await _pptx_update_job(job_id, status="running", progress=3, message="بدأ تنفيذ المهمة في الخادم.")
+        from pptx_renderer import render_pptx
+
+        await _pptx_update_job(job_id, status="running", progress=3, message="بدأ إعداد محتوى الدرس.")
         _pptx_event(job_id, "worker_started", "بدأت مهمة PowerPoint الخلفية.")
-        await _pptx_update_job(job_id, progress=8, message="يُحضّر طلب OpenRouter.")
-        _pptx_event(job_id, "request_prepared", "اكتمل تجهيز تعليمات العرض وطلب OpenRouter.",
-                    details={"model": payload.model, "tool": "openrouter:shell", "input_chars": len(_pptx_prompt(payload))})
-        body = {"model": payload.model, "instructions": PPTX_SYSTEM_PROMPT, "input": _pptx_prompt(payload),
-                # A PPTX cannot be produced by a text-only answer. Require the hosted
-                # shell tool instead of leaving tool_choice=auto, which allowed the
-                # model to keep generating text/reasoning without executing commands.
-                "tools": [{"type":"openrouter:shell","parameters":{"engine":"openrouter","environment":{
-                    "type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["registry.npmjs.org","*.npmjs.org"]}}}}],
-                "tool_choice": "required",
-                "max_output_tokens": 12000}
-        data = await _pptx_stream_response(job_id, key, body)
-        diagnostics = _pptx_diagnostics_v5_1(data, None, None)
-        log.info("PowerPoint OpenRouter diagnostics: %s", json.dumps(diagnostics, ensure_ascii=False, separators=(",", ":")))
-        _pptx_event(job_id, "shell_diagnostics_complete", "اكتمل فحص استدعاءات Shell ونتائجها.",
-                    details={"shell_executed": diagnostics["shell_executed"],
-                             "shell_completed_ok": diagnostics["shell_completed_ok"],
-                             "shell_calls": diagnostics["shell_calls"],
-                             "unknown_exec_types": diagnostics["unknown_exec_types"],
-                             "orphan_shell_outputs_count": diagnostics["orphan_shell_outputs_count"]})
-        if not diagnostics["shell_completed_ok"]:
-            raise RuntimeError("لم يثبت اكتمال تنفيذ OpenRouter Shell بنجاح؛ راجع تشخيص المهمة.")
-        cid, fid = _pptx_find_file(data)
-        if not cid or not fid:
-            raise RuntimeError("لم يُرجع OpenRouter مرجع ملف PPTX وحيداً مرتبطاً بحاويته.")
-        # Only trust usage.cost attached to this exact response. The key's
-        # cumulative usage is shared and can include unrelated concurrent calls.
-        # Missing/invalid cost remains zero so the artifact can be preserved in
-        # billing_review after download; it must never be guessed or charged. 
+        await _pptx_update_job(job_id, progress=8, message="يُحضّر طلب تأليف محتوى الشرائح.")
+        _pptx_event(job_id, "request_prepared", "اكتمل تجهيز طلب تأليف محتوى العرض دون أي أداة Shell.",
+                    details={"model": payload.model, "tool": "none_server_side_renderer", "input_chars": len(_pptx_prompt(payload))})
+
+        system_prompt = PPTX_SYSTEM_PROMPT + """
+
+مخرجات النموذج إلزامياً JSON فقط وفق schema الطلب. لا تنفذ أدوات ولا تستدعِ Shell ولا تكتب برنامجاً. الخادم سيحوّل محتوى الشرائح إلى ملف PPTX قابل للتحرير ويدرج ملاحظات الأستاذ. لا تضف نصاً خارج JSON.
+"""
+        body = {
+            "model": payload.model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": _pptx_prompt(payload)},
+            ],
+            "temperature": 0.35,
+            "max_tokens": 14000,
+            "response_format": {"type": "json_object"},
+            "usage": {"include": True},
+        }
+        _pptx_event(job_id, "openrouter_request_started", "بدأ طلب تأليف المحتوى عبر Chat Completions دون Shell.",
+                    details={"endpoint": "/chat/completions", "model": payload.model, "stream": False, "tool": None})
+        try:
+            response = await _openrouter("POST", "/chat/completions", key, body, timeout=300)
+        except httpx.HTTPError as exc:
+            raise RuntimeError("تعذّر الاتصال بخدمة تأليف محتوى الشرائح.") from exc
+        _pptx_event(job_id, "openrouter_http_response", "وصل رد OpenRouter على طلب المحتوى.",
+                    details={"http_status": response.status_code, "request_id": response.headers.get("x-request-id"),
+                             "generation_id": response.headers.get("x-generation-id") or response.headers.get("x-openrouter-generation-id")})
+        if response.status_code != 200:
+            raise RuntimeError(f"OpenRouter chat completion HTTP {response.status_code}: {_redact_string(response.text, 1000)}")
+        data = response.json()
+        choices = data.get("choices") if isinstance(data.get("choices"), list) else []
+        message = (choices[0].get("message") or {}) if choices else {}
+        content = message.get("content")
+        if isinstance(content, list):
+            content = "".join(str(part.get("text") or "") for part in content if isinstance(part, dict))
+        if not isinstance(content, str) or not content.strip():
+            raise RuntimeError("لم يُرجع النموذج محتوى JSON للشرائح.")
+        cleaned = content.strip()
+        if cleaned.startswith("```"):
+            cleaned = re.sub(r"^\`\`\`(?:json)?\s*|\s*\`\`\`$", "", cleaned, flags=re.IGNORECASE)
+        try:
+            deck = json.loads(cleaned)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"محتوى الشرائح ليس JSON صالحاً: {exc.msg} عند الموضع {exc.pos}.") from exc
+
+        await _pptx_update_job(job_id, progress=62, message="اكتمل تأليف محتوى الشرائح؛ يجري بناء ملف PowerPoint على خادم NABIL AI.")
+        _pptx_event(job_id, "lesson_content_received", "وصل محتوى JSON المنظم من النموذج.", details={
+            "content_chars": len(content), "model": payload.model,
+            "provider_cost_reported": bool((data.get("usage") or {}).get("cost")),
+        })
+        try:
+            raw, slides_count, media_count = await asyncio.to_thread(render_pptx, deck)
+        except Exception as exc:
+            raise RuntimeError(f"فشل إنشاء أو فحص ملف PowerPoint على خادم NABIL AI: {exc}") from exc
+
         actual = _pptx_reported_actual_cost(data)
-        # Persist the OpenRouter file identity before network transfer, enabling retry
-        # against this same cfile without a second model call or second charge.
-        await _pptx_update_job(job_id, status="downloading", progress=78,
-            message="أنشأ OpenRouter الشرائح؛ يجري استلام ملف PPTX الأصلي.",
-            container_id=cid, file_id=fid, actual_cost_usd=actual, error=None)
-        _pptx_event(job_id, "artifact_identified", "عُثر على مرجع ملف PPTX وحاويته في الاستجابة.",
-                    details={"container_id": cid, "file_id": fid, "reported_cost_usd": actual})
-        await _pptx_download_and_finalize(job_id, row, key)
+        await _pptx_update_job(job_id, status="finalizing", progress=98,
+            message="اكتمل ملف PowerPoint واجتاز الفحص وأصبح جاهزاً على صفحة الطالب؛ يجري تثبيت الخصم النهائي الآن.",
+            result=raw, slides=slides_count, media=media_count, actual_cost_usd=actual,
+            container_id=None, file_id=None, error=None)
+        _pptx_event(job_id, "pptx_structure_validated", "اجتاز ملف PPTX فحص ZIP وOOXML وعدد الشرائح وهوية NABIL AI.",
+                    details={"slides": slides_count, "media": media_count, "bytes": len(raw)})
+        _pptx_event(job_id, "artifact_ready_for_student", "حُفظ الملف الكامل وأصبح جاهزاً في مكتبة الطالب قبل التسوية.",
+                    details={"slides": slides_count, "media": media_count, "bytes": len(raw), "provider_actual_cost_usd": actual})
+        with _engine().connect() as conn:
+            saved = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
+        try:
+            await _pptx_finalize_job(saved, row)
+        except ValueError:
+            # Missing provider-reported cost: finalizer preserves the artifact in billing_review.
+            pass
     except Exception as exc:
         with _engine().connect() as conn:
             current = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
-        if current and current.status in ("finalizing", "completed"):
+        if current and current.status in ("finalizing", "completed", "billing_review"):
             log.exception("PowerPoint job %s has a persisted artifact; preserving finalization state", job_id)
             return
-        if current and current.container_id and current.file_id:
-            log.exception("PowerPoint job %s has an OpenRouter artifact; preserving it for download retry", job_id)
-            await _pptx_update_job(job_id, status="download_pending", progress=82,
-                message="تم إنشاء الملف لدى OpenRouter؛ سيُعاد تنزيل الملف نفسه.",
-                error=str(exc)[:2000], download_attempts=int(current.download_attempts or 0) + 1)
-            return
-        _pptx_event(job_id, "generation_failed", "فشل مسار إنشاء العرض قبل تسليم ملف صالح.",
+        _pptx_event(job_id, "generation_failed", "فشل تأليف المحتوى أو بناء ملف العرض.",
                     level="error", details={"exception_type": type(exc).__name__, "error": str(exc)[:1200]})
         if hold is not None:
             try:
