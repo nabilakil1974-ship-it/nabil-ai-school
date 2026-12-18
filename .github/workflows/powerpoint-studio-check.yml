@@ -1,7 +1,7 @@
 name: PowerPoint Studio Safety Checks
 on:
   push:
-    branches: [fix/powerpoint-durable-jobs]
+    branches: [fix/powerpoint-durable-jobs, feat/openrouter-student-keys-internal]
     paths:
       - "experiments/gemini-direct-agent/openrouter_student_keys.py"
       - "experiments/gemini-direct-agent/static/powerpoint.html"
