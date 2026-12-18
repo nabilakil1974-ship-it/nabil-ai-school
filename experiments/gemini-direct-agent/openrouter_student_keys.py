@@ -1102,8 +1102,8 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         if not received or received.status != "artifact_received" or not artifact:
             raise RuntimeError("لم يصل ملف PowerPoint إلى نقطة التسليم المؤقتة؛ لم يُحفظ أي ملف دائم.")
         report = _pptx_validate_artifact(artifact[0])
-        if report["media"] < 1 or report["visual_slides"] < 2:
-            raise RuntimeError("لم تُضمّن الوسائط التعليمية داخل الشرائح كما يجب.")
+        if report["media"] < image_count or report["visual_slides"] < 2:
+            raise RuntimeError("عدد الصور/الوسائط المضمّنة أقل من الصور التي وُلّدت؛ لا يُسلّم العرض.")
         usage = data.get("usage") or {}
         actual = float(usage.get("cost") or 0.0)
         if actual <= 0:
