@@ -392,7 +392,7 @@ class PowerPointRendererValidationTests(unittest.TestCase):
     def test_stages_must_be_in_order(self):
         from pptx_renderer import validate_deck
         broken = json.loads(json.dumps(self.deck))
-        broken["slides"][4]["stage"] = 2
+        broken["slides"][4]["stage"] = 1
         with self.assertRaisesRegex(ValueError, "ترتيب المراحل"):
             validate_deck(broken)
 
