@@ -1,4 +1,6 @@
+import json
 import unittest
+from unittest.mock import AsyncMock, patch
 
 import openrouter_student_keys as osk
 
@@ -235,6 +237,64 @@ class PowerPointShellDiagnosticsTests(unittest.TestCase):
         }
         result = diagnostic([item])
         self.assertFalse(result["shell_completed_ok"])
+
+
+class PowerPointSSEStreamTests(unittest.IsolatedAsyncioTestCase):
+    async def test_real_sse_event_sequence_preserves_shell_bundle_and_file_reference(self):
+        shell_item = {
+            "type": "openrouter:shell", "id": "st_sse", "call_id": "call_sse",
+            "status": "completed", "container_id": "ctr_sse",
+            "action": {"commands": ["python make_pptx.py"]},
+            "output": [{"stdout": "created", "stderr": "",
+                        "outcome": {"type": "exit", "exit_code": 0}}],
+            "files": [{"file_id": "cfile_sse"}],
+        }
+        response_data = {"id": "resp_sse", "status": "completed",
+                         "usage": {"cost": 0.125}, "output": [shell_item]}
+        events = [
+            {"type": "response.created", "response": {"id": "resp_sse", "model": "test-model"}},
+            {"type": "response.output_item.added", "item": shell_item},
+            {"type": "response.output_item.done", "item": shell_item},
+            {"type": "response.completed", "response": response_data},
+        ]
+        lines = []
+        for event in events:
+            lines.extend(["data: " + json.dumps(event), ""])
+
+        class FakeResponse:
+            status_code = 200
+            headers = {"content-type": "text/event-stream", "x-request-id": "req_sse"}
+            async def aiter_lines(self):
+                for line in lines:
+                    yield line
+
+        class FakeStream:
+            async def __aenter__(self):
+                return FakeResponse()
+            async def __aexit__(self, *args):
+                return False
+
+        class FakeClient:
+            def __init__(self, *args, **kwargs):
+                pass
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *args):
+                return False
+            def stream(self, *args, **kwargs):
+                return FakeStream()
+
+        with patch.object(osk.httpx, "AsyncClient", FakeClient), \\
+             patch.object(osk, "_pptx_event"), \\
+             patch.object(osk, "_pptx_update_job", new=AsyncMock()):
+            final = await osk._pptx_stream_response_inner("job_sse", "test-key", {"model": "test-model"})
+
+        self.assertEqual(final["id"], "resp_sse")
+        self.assertEqual(osk._pptx_find_file(final), ("ctr_sse", "cfile_sse"))
+        diagnostics = osk._pptx_diagnostics_v5_1(final, "ctr_sse", "cfile_sse")
+        self.assertTrue(diagnostics["shell_executed"])
+        self.assertTrue(diagnostics["shell_completed_ok"])
+        self.assertEqual(osk._pptx_reported_actual_cost(final), 0.125)
 
 
 if __name__ == "__main__":
