@@ -145,6 +145,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
 
         class FakeAsyncClient:
             post_calls = 0
+            get_calls = 0
             def __init__(self, *args, **kwargs):
                 pass
             async def __aenter__(self):
@@ -159,6 +160,9 @@ class PowerPointDurabilityTests(unittest.TestCase):
                         "files": [{"file_id": "cfile_test"}]}]}]
                 })
             async def get(self, *args, **kwargs):
+                type(self).get_calls += 1
+                if type(self).get_calls == 1:
+                    raise httpx.ReadTimeout("simulated temporary OpenRouter file download timeout")
                 return FakeHttpResponse(content=pptx_bytes)
 
         class FakeCipher:
@@ -189,6 +193,9 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(status.json()["status"], "completed", status.text)
                 self.assertEqual(status.json()["slides"], 1)
                 self.assertEqual(status.json()["media"], 1)
+                # The first file download timed out; recovery fetched the same cfile
+                # and did not invoke OpenRouter generation a second time.
+                self.assertEqual(FakeAsyncClient.get_calls, 2)
 
                 # A retry with the same operation ID must return the saved job, not call OpenRouter again.
                 retry = client.post("/api/student/code/powerpoint/generate",
