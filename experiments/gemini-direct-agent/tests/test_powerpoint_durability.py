@@ -374,6 +374,32 @@ class PowerPointRendererValidationTests(unittest.TestCase):
             ]
         }
 
+    def test_persistent_header_contains_brand_grade_and_subject_on_every_slide(self):
+        from pptx import Presentation
+        from pptx_renderer import render_pptx
+        raw, count, _ = render_pptx(self.deck)
+        presentation = Presentation(io.BytesIO(raw))
+        expected = "CRDP • Grade 12 • Mathematics"
+        self.assertEqual(count, 18)
+        for slide in presentation.slides:
+            slide_text = [shape.text for shape in slide.shapes if getattr(shape, "has_text_frame", False)]
+            self.assertIn("NABIL AI", slide_text)
+            self.assertIn(expected, slide_text)
+
+    def test_missing_persistent_header_metadata_fails_package_gate(self):
+        from pptx import Presentation
+        from pptx_renderer import _validate_pptx_package, render_pptx
+        raw, count, _ = render_pptx(self.deck)
+        presentation = Presentation(io.BytesIO(raw))
+        for slide in presentation.slides:
+            for shape in slide.shapes:
+                if getattr(shape, "has_text_frame", False) and shape.text == "CRDP • Grade 12 • Mathematics":
+                    shape.text = "CRDP • Grade 12"
+        stream = io.BytesIO()
+        presentation.save(stream)
+        with self.assertRaisesRegex(RuntimeError, "مفقودة أو غير مطابقة"):
+            _validate_pptx_package(stream.getvalue(), count, "CRDP • Grade 12 • Mathematics")
+
     def test_empty_visual_labels_do_not_pass_quality_gate(self):
         from pptx_renderer import validate_deck
         broken = json.loads(json.dumps(self.deck))
