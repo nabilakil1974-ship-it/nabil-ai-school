@@ -397,5 +397,15 @@ class PowerPointRendererValidationTests(unittest.TestCase):
             validate_deck(broken)
 
 
+    def test_table_with_inconsistent_columns_is_rejected(self):
+        from pptx_renderer import validate_deck
+        broken = json.loads(json.dumps(self.deck))
+        broken["slides"][0]["visual"] = {
+            "type": "table", "rows": [["Term", "Meaning"], ["Limit"]]
+        }
+        with self.assertRaisesRegex(ValueError, "عدد أعمدة الجدول"):
+            validate_deck(broken)
+
+
 if __name__ == "__main__":
     unittest.main()
