@@ -980,6 +980,17 @@ async def _pptx_update_job(job_id: str, **values):
         conn.execute(update(_pptx_jobs).where(_pptx_jobs.c.id == job_id).values(**values))
 
 
+def _pptx_final_price_from_actual_cost(actual_cost: Any) -> float:
+    """Return 2x provider cost; reject missing/invalid cost instead of charging zero."""
+    try:
+        actual = float(actual_cost or 0.0)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("OpenRouter actual cost is not a valid number.") from exc
+    if not actual > 0 or actual == float("inf"):
+        raise ValueError("OpenRouter actual cost must be finite and greater than zero.")
+    return round(actual * 2.0, 6)
+
+
 async def _pptx_finalize_job(job, row):
     """Idempotently settle a validated artifact already persisted as finalizing."""
     import wallet
