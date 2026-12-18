@@ -311,7 +311,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                         for i in range(1, 5)
                     ]}
                     return FakeHttpResponse(body={"usage": {"cost": 0.01},
-                        "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(plan)}]}]})
+                        "output": [{"type": "message", "content": [{"type": "output_text", "text": osk.json.dumps(plan)}]}]})
                 with osk._engine().begin() as conn:
                     job = conn.execute(osk.select(osk._pptx_jobs).where(
                         osk._pptx_jobs.c.op_id == "mock-e2e-powerpoint-op-0001")).first()
