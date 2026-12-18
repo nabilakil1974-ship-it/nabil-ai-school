@@ -284,9 +284,11 @@ class PowerPointSSEStreamTests(unittest.IsolatedAsyncioTestCase):
             def stream(self, *args, **kwargs):
                 return FakeStream()
 
-        with patch.object(osk.httpx, "AsyncClient", FakeClient), \\
-             patch.object(osk, "_pptx_event"), \\
-             patch.object(osk, "_pptx_update_job", new=AsyncMock()):
+        with (
+            patch.object(osk.httpx, "AsyncClient", FakeClient),
+            patch.object(osk, "_pptx_event"),
+            patch.object(osk, "_pptx_update_job", new=AsyncMock()),
+        ):
             final = await osk._pptx_stream_response_inner("job_sse", "test-key", {"model": "test-model"})
 
         self.assertEqual(final["id"], "resp_sse")
