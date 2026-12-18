@@ -1472,7 +1472,7 @@ async def powerpoint_job_status(job_id: str, request: Request, background_tasks:
                         details={"op_id": job.op_id, "charged_usd": 0, "recovery": "stale_timeout"})
             await _pptx_update_job(job_id, status="failed", progress=100,
                 message="توقف التنفيذ قبل اكتمال الملف. لم يُسلّم عرض، وتم تحرير الحجز دون خصم.",
-                error="لم يصل تحديث للمهمة خلال 5 دقائق؛ أُوقفت دون إعادة طلب النموذج أو إنشاء خصم مكرر.")
+                error=f"لم يصل تحديث للمهمة خلال {PPTX_JOB_STALE_TIMEOUT_SECONDS} ثانية؛ أُوقفت دون إعادة طلب النموذج أو إنشاء خصم مكرر.")
             with _engine().connect() as conn:
                 job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
     return {"job_id": job.id, "status": job.status, "progress": job.progress, "message": job.message,
