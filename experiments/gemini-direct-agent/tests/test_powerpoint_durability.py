@@ -245,7 +245,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                     "prompt": "0.0000001", "completion": "0.000001"
                 }}]})
             if path == "/key":
-                return ApiResponse({"data": {"usage": 0.02}})
+                return ApiResponse({"data": {"usage": 0.2316}})
             if path == "/images/models":
                 return ApiResponse({"data": [{"id": "google/gemini-nano-banana-3"}]})
             if path == "/images/models/google/gemini-nano-banana-3/endpoints":
@@ -274,23 +274,38 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 return False
             async def post(self, *args, **kwargs):
                 type(self).post_calls += 1
+                url = str(args[0]) if args else ""
+                request_body = kwargs.get("json") or {}
+                if url.endswith("/images"):
+                    image_raw = b"\\x89PNG\\r\\n\\x1a\\n" + (b"mock-image-data-" * 100)
+                    encoded = osk.base64.b64encode(image_raw).decode("ascii")
+                    return FakeHttpResponse(body={"data": [{"b64_json": encoded, "media_type": "image/png"}],
+                                                  "usage": {"cost": 0.0504}})
+                if "tools" not in request_body:
+                    plan = {"images": [
+                        {"prompt": f"Cinematic educational image {i} about plant transport, realistic high-detail scientific illustration, no text, 16:9."}
+                        for i in range(1, 5)
+                    ]}
+                    return FakeHttpResponse(body={"usage": {"cost": 0.01},
+                        "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(plan)}]}]})
                 with osk._engine().begin() as conn:
                     job = conn.execute(osk.select(osk._pptx_jobs).where(
                         osk._pptx_jobs.c.op_id == "mock-e2e-powerpoint-op-0001")).first()
                     conn.execute(osk.update(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job.id).values(
                         status="artifact_received", slides=8, media=4))
+                self.assert_assets = osk._PPTX_IMAGE_ASSETS.get(job.id)
+                if not self.self_assets_ready():
+                    raise AssertionError("four image assets were not prepared before Shell")
                 osk._PPTX_ARTIFACTS[job.id] = (pptx_bytes, osk.time.monotonic() + osk._PPTX_ARTIFACT_TTL_SECONDS)
                 return FakeHttpResponse(body={
                     "usage": {"cost": 0.02},
                     "output": [
                         {"type": "shell_call", "call_id": "shell_test", "status": "completed"},
-                        {"type": "shell_call_output", "call_id": "shell_test", "status": "completed", "exit_code": 0},
-                        {"type": "openrouter:image_generation", "result": "data:image/png;base64,AA=="},
-                        {"type": "openrouter:image_generation", "result": "data:image/png;base64,AA=="},
-                        {"type": "openrouter:image_generation", "result": "data:image/png;base64,AA=="},
-                        {"type": "openrouter:image_generation", "result": "data:image/png;base64,AA=="}
+                        {"type": "shell_call_output", "call_id": "shell_test", "status": "completed", "exit_code": 0}
                     ]
                 })
+            def self_assets_ready(self):
+                return bool(self.self_assets and len(self.self_assets[0]) == 4)
             async def get(self, *args, **kwargs):
                 type(self).get_calls += 1
                 if type(self).get_calls == 1:
@@ -332,7 +347,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 with osk._engine().connect() as conn:
                     stored = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
                 self.assertFalse(hasattr(stored, "result"))
-                self.assertEqual(FakeAsyncClient.post_calls, 1)
+                self.assertEqual(FakeAsyncClient.post_calls, 6)
 
                 # A retry with the same operation ID must return the saved job, not call OpenRouter again.
                 retry = client.post("/api/student/code/powerpoint/generate",
