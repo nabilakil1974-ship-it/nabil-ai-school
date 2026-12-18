@@ -239,15 +239,16 @@ class PowerPointShellDiagnosticsTests(unittest.TestCase):
         self.assertFalse(result["shell_completed_ok"])
 
 
-    def test_generation_prompt_constrains_shell_payload_and_stops_retry_loops(self):
+    def test_generation_prompt_requests_structured_json_and_never_shell_code(self):
         prompt = osk._pptx_prompt(osk.PowerPointRequest(
             title="Limits", subject="Mathematics", grade="Grade 12", language="French"
         ))
-        self.assertIn("كائن JSON صالحًا فقط", prompt)
-        self.assertIn("ممنوع XML أو CDATA", prompt)
-        self.assertIn("timeout_ms=300000", prompt)
-        self.assertIn("لا تدخل في حلقة استدعاءات Shell", prompt)
-        self.assertIn("مرجع ملف ضمن files مع container_id", prompt)
+        self.assertIn("كائن JSON فقط", prompt)
+        self.assertIn('"slides"', prompt)
+        self.assertIn('"teacher_notes"', prompt)
+        self.assertIn("لا تُنشئ ملفاً ولا تكتب شيفرة برمجية", prompt)
+        self.assertNotIn("PptxGenJS", prompt)
+        self.assertNotIn("OpenRouter hosted Linux shell", prompt)
 
 
 class PowerPointSSEStreamTests(unittest.IsolatedAsyncioTestCase):
