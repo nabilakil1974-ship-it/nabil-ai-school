@@ -1,0 +1,150 @@
+import unittest
+
+import openrouter_student_keys as osk
+
+
+def diagnostic(items):
+    return osk._pptx_diagnostics_v5_1({"output": items}, "ctr_test", None)
+
+
+class PowerPointShellDiagnosticsTests(unittest.TestCase):
+    def test_paired_shell_call_and_output_succeed(self):
+        result = diagnostic([
+            {"type": "shell_call", "call_id": "c1", "status": "completed"},
+            {"type": "shell_call_output", "call_id": "c1", "status": "completed", "exit_code": 0},
+        ])
+        self.assertTrue(result["shell_executed"])
+        self.assertTrue(result["shell_completed_ok"])
+
+    def test_nonzero_first_output_cannot_be_hidden_by_later_zero(self):
+        result = diagnostic([
+            {"type": "shell_call", "call_id": "c1", "status": "completed"},
+            {"type": "shell_call_output", "call_id": "c1", "status": "failed", "exit_code": 7},
+            {"type": "shell_call_output", "call_id": "c1", "status": "completed", "exit_code": 0},
+        ])
+        self.assertFalse(result["shell_completed_ok"])
+        self.assertEqual(result["shell_calls"][0]["paired_outputs_count"], 2)
+
+    def test_error_output_cannot_be_hidden_by_later_clean_output(self):
+        result = diagnostic([
+            {"type": "shell_call", "call_id": "c1", "status": "completed"},
+            {"type": "shell_call_output", "call_id": "c1", "status": "completed", "exit_code": 0,
+             "error": {"message": "earlier shell error"}},
+            {"type": "shell_call_output", "call_id": "c1", "status": "completed", "exit_code": 0},
+        ])
+        self.assertFalse(result["shell_completed_ok"])
+
+    def test_running_and_unknown_call_statuses_block_success(self):
+        for status in ("running", "in_progress", "queued", "pending", "mystery"):
+            with self.subTest(status=status):
+                result = diagnostic([
+                    {"type": "shell_call", "call_id": "c1", "status": status},
+                    {"type": "shell_call_output", "call_id": "c1", "status": "completed", "exit_code": 0},
+                ])
+                self.assertFalse(result["shell_completed_ok"])
+                self.assertFalse(result["shell_calls"][0]["succeeded"])
+
+    def test_allowed_call_statuses_are_explicit(self):
+        for status in ("", "completed", "ok", "succeeded"):
+            with self.subTest(status=status):
+                result = diagnostic([
+                    {"type": "shell_call", "call_id": "c1", "status": status},
+                    {"type": "shell_call_output", "call_id": "c1", "status": "completed", "exit_code": 0},
+                ])
+                self.assertTrue(result["shell_completed_ok"])
+
+    def test_unknown_output_status_blocks_success(self):
+        result = diagnostic([
+            {"type": "shell_call", "call_id": "c1", "status": "completed"},
+            {"type": "shell_call_output", "call_id": "c1", "status": "in_progress", "exit_code": 0},
+        ])
+        self.assertFalse(result["shell_completed_ok"])
+
+    def test_exit_code_must_be_integer_zero_not_bool_or_string(self):
+        for exit_code in (None, "0", False, True, 1):
+            with self.subTest(exit_code=exit_code):
+                result = diagnostic([
+                    {"type": "shell_call", "call_id": "c1", "status": "completed"},
+                    {"type": "shell_call_output", "call_id": "c1", "status": "completed", "exit_code": exit_code},
+                ])
+                self.assertFalse(result["shell_completed_ok"])
+
+    def test_duplicate_call_ids_block_success(self):
+        result = diagnostic([
+            {"type": "shell_call", "call_id": "c1", "status": "completed"},
+            {"type": "shell_call", "call_id": "c1", "status": "completed"},
+            {"type": "shell_call_output", "call_id": "c1", "status": "completed", "exit_code": 0},
+        ])
+        self.assertFalse(result["shell_completed_ok"])
+        self.assertEqual(result["duplicate_call_ids"], ["c1"])
+
+    def test_orphan_shell_output_blocks_success(self):
+        result = diagnostic([
+            {"type": "shell_call", "call_id": "c1", "status": "completed"},
+            {"type": "shell_call_output", "call_id": "orphan", "status": "completed", "exit_code": 0},
+            {"type": "shell_call_output", "call_id": "c1", "status": "completed", "exit_code": 0},
+        ])
+        self.assertFalse(result["shell_completed_ok"])
+        self.assertEqual(result["orphan_shell_outputs_count"], 1)
+
+    def test_unknown_exec_type_is_preserved_but_not_counted_as_shell(self):
+        result = diagnostic([
+            {"type": "custom_sandbox_exec", "stdout": "done", "exit_code": 0},
+            {"type": "shell_call", "call_id": "c1", "status": "completed"},
+            {"type": "shell_call_output", "call_id": "c1", "status": "completed", "exit_code": 0},
+        ])
+        self.assertEqual(result["unknown_exec_types"], ["custom_sandbox_exec"])
+        self.assertEqual(len(result["shell_calls"]), 1)
+        self.assertTrue(result["shell_completed_ok"])
+
+    def test_shell_call_without_id_requires_explicit_zero_exit(self):
+        good = diagnostic([{"type": "shell_call", "status": "completed", "exit_code": 0}])
+        bad = diagnostic([{"type": "shell_call", "status": "completed"}])
+        self.assertTrue(good["shell_completed_ok"])
+        self.assertFalse(bad["shell_completed_ok"])
+
+    def test_secret_redaction_covers_headers_keys_and_nested_fields(self):
+        safe = osk._redact_value({
+            "authorization": "Bearer abc.def",
+            "nested": {"api_key": "sk-or-v1-verysecret", "message": "token=supersecret"},
+            "stdout": "Authorization: Basic dXNlcjpwYXNz",
+        }, max_str_len=1500)
+        rendered = str(safe)
+        self.assertNotIn("abc.def", rendered)
+        self.assertNotIn("verysecret", rendered)
+        self.assertNotIn("supersecret", rendered)
+        self.assertNotIn("dXNlcjpwYXNz", rendered)
+
+    def test_nested_container_file_pair_is_found(self):
+        pair = osk._pptx_find_file({
+            "output": [{"content": [{"container_id": "ctr_1", "files": [{"file_id": "cfile_1"}]}]}]
+        })
+        self.assertEqual(pair, ("ctr_1", "cfile_1"))
+
+    def test_unrelated_container_and_file_siblings_are_not_paired(self):
+        pair = osk._pptx_find_file({
+            "output": [
+                {"container_id": "ctr_wrong", "content": [{"type": "message"}]},
+                {"files": [{"file_id": "cfile_unrelated"}]},
+            ]
+        })
+        self.assertEqual(pair, (None, None))
+
+    def test_ambiguous_distinct_file_pairs_are_rejected(self):
+        pair = osk._pptx_find_file({
+            "output": [
+                {"container_id": "ctr_1", "files": [{"file_id": "cfile_1"}]},
+                {"container_id": "ctr_2", "files": [{"file_id": "cfile_2"}]},
+            ]
+        })
+        self.assertEqual(pair, (None, None))
+
+    def test_same_file_pair_repeated_in_nested_representation_is_deduplicated(self):
+        pair = osk._pptx_find_file({
+            "output": [{"container_id": "ctr_1", "files": [{"file_id": "cfile_1", "container_id": "ctr_1"}]}]
+        })
+        self.assertEqual(pair, ("ctr_1", "cfile_1"))
+
+
+if __name__ == "__main__":
+    unittest.main()
