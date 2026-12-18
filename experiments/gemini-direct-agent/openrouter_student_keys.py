@@ -672,8 +672,24 @@ async def powerpoint_estimate(payload: PowerPointRequest, request: Request):
 # Native shell_call / shell_call_output items remain supported as well.
 _SHELL_CALL_TYPES = frozenset({"shell_call", "local_shell_call", "openrouter:shell"})
 _SHELL_OUTPUT_TYPES = frozenset({"shell_call_output", "local_shell_call_output", "openrouter:shell"})
-PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS = 240
-PPTX_JOB_STALE_TIMEOUT_SECONDS = 300
+def _pptx_timeout_seconds(raw: Any, default: int, minimum: int, maximum: int) -> int:
+    """Parse a bounded positive timeout setting without letting bad env values break startup."""
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError, OverflowError):
+        value = default
+    return min(max(value, minimum), maximum)
+
+
+# A long-lived model/tool request may legitimately emit SSE keepalives for several
+# minutes. Keep the wall-clock limit configurable, and ensure stale-job recovery
+# cannot kill a worker before that limit plus a recovery grace period.
+PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS = _pptx_timeout_seconds(
+    os.getenv("NABIL_PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS", "900"), 900, 120, 1800)
+PPTX_JOB_STALE_TIMEOUT_SECONDS = max(
+    _pptx_timeout_seconds(os.getenv("NABIL_PPTX_JOB_STALE_TIMEOUT_SECONDS", "1020"), 1020, 180, 2400),
+    PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS + 120)
+
 
 _ALLOWED_SHELL_CALL_STATUSES = frozenset({"", "completed", "ok", "succeeded"})
 _ALLOWED_SHELL_OUTPUT_STATUSES = frozenset({"", "completed", "ok", "succeeded"})
@@ -1119,13 +1135,15 @@ async def _pptx_stream_response_inner(job_id: str, key: str, body: dict) -> dict
                "HTTP-Referer": "https://nabil-powerpoint-studio-lite.onrender.com",
                "X-Title": "NABIL AI Professional PowerPoint Studio"}
     timeout = httpx.Timeout(45, connect=20, write=30, pool=10)
-    _pptx_event(job_id, "provider_timeout_policy", "تم ضبط حد انتظار صامت قدره 45 ثانية وحد اتصال قدره 20 ثانية؛ لا نترك الطلب صامتاً 15 دقيقة.",
+    _pptx_event(job_id, "provider_timeout_policy", "مهلة القراءة الصامتة 45 ثانية؛ مهلة التوليد الكلية قابلة للضبط حتى 30 دقيقة.",
                 details={"connect_timeout_seconds": 20, "read_timeout_seconds": 45,
-                         "write_timeout_seconds": 30, "pool_timeout_seconds": 10})
+                         "write_timeout_seconds": 30, "pool_timeout_seconds": 10,
+                         "total_timeout_seconds": PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS,
+                         "stale_job_timeout_seconds": PPTX_JOB_STALE_TIMEOUT_SECONDS})
     await _pptx_update_job(job_id, progress=10, message="يجري إرسال طلب الإنشاء إلى OpenRouter؛ ننتظر تأكيد الاستلام.")
     _pptx_event(job_id, "openrouter_request_started", "بدأ الاتصال وإرسال طلب POST إلى OpenRouter /responses.", details={
         "endpoint": "/responses", "model": body.get("model"), "stream": True,
-        "tool": "openrouter:shell", "timeout_seconds": 900,
+        "tool": "openrouter:shell", "timeout_seconds": PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS,
     })
     response_obj = None
     event_count = 0
@@ -1231,9 +1249,9 @@ async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
     try:
         return await asyncio.wait_for(_pptx_stream_response_inner(job_id, key, body), timeout=PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS)
     except asyncio.TimeoutError as exc:
-        _pptx_event(job_id, "openrouter_total_timeout", "تجاوز طلب OpenRouter الحد الأقصى الكلي البالغ 4 دقائق؛ أُوقف الانتظار.",
+        _pptx_event(job_id, "openrouter_total_timeout", "تجاوز طلب OpenRouter الحد الأقصى الكلي؛ أُوقف الانتظار.",
                     level="error", details={"total_timeout_seconds": PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS})
-        raise RuntimeError("تجاوز OpenRouter الحد الأقصى الكلي البالغ 4 دقائق دون إكمال الاستجابة.") from exc
+        raise RuntimeError(f"تجاوز OpenRouter الحد الأقصى الكلي البالغ {PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS} ثانية دون إكمال الاستجابة.") from exc
 
 
 async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGenerateRequest, session: str, hold):
