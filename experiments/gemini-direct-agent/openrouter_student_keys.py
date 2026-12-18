@@ -1003,7 +1003,10 @@ async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json",
                "HTTP-Referer": "https://nabil-powerpoint-studio-lite.onrender.com",
                "X-Title": "NABIL AI Professional PowerPoint Studio"}
-    timeout = httpx.Timeout(900, connect=25)
+    timeout = httpx.Timeout(45, connect=20, write=30, pool=10)
+    _pptx_event(job_id, "provider_timeout_policy", "تم ضبط حد انتظار صامت قدره 45 ثانية وحد اتصال قدره 20 ثانية؛ لا نترك الطلب صامتاً 15 دقيقة.",
+                details={"connect_timeout_seconds": 20, "read_timeout_seconds": 45,
+                         "write_timeout_seconds": 30, "pool_timeout_seconds": 10})
     await _pptx_update_job(job_id, progress=10, message="يجري إرسال طلب الإنشاء إلى OpenRouter؛ ننتظر تأكيد الاستلام.")
     _pptx_event(job_id, "openrouter_request_started", "بدأ الاتصال وإرسال طلب POST إلى OpenRouter /responses.", details={
         "endpoint": "/responses", "model": body.get("model"), "stream": True,
@@ -1019,7 +1022,7 @@ async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
             _pptx_event(job_id, "openrouter_http_response", "وصلت استجابة HTTP من OpenRouter.",
                         details={"http_status": response.status_code, "content_type": response.headers.get("content-type", ""),
                                  "request_id": response.headers.get("x-request-id"),
-                                 "openrouter_generation_id": response.headers.get("x-openrouter-generation-id"),
+                                 "generation_id": response.headers.get("x-generation-id") or response.headers.get("x-openrouter-generation-id"),
                                  "retry_after": response.headers.get("retry-after"),
                                  "server": response.headers.get("server")})
             if response.status_code < 200 or response.status_code >= 300:
