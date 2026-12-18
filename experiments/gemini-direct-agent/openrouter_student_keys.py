@@ -650,30 +650,249 @@ async def powerpoint_estimate(payload: PowerPointRequest, request: Request):
     row, key, _ = await _pptx_key_and_row(request)
     return await _pptx_estimate_for(row, key, payload.model)
 
+
+_SHELL_CALL_TYPES = frozenset({"shell_call", "local_shell_call"})
+_SHELL_OUTPUT_TYPES = frozenset({"shell_call_output", "local_shell_call_output"})
+_ALLOWED_SHELL_CALL_STATUSES = frozenset({"", "completed", "ok", "succeeded"})
+_ALLOWED_SHELL_OUTPUT_STATUSES = frozenset({"", "completed", "ok", "succeeded"})
+
+_SENSITIVE_KEY_NAMES = frozenset({
+    "authorization", "api_key", "apikey", "access_token", "refresh_token",
+    "secret", "password", "token", "key"
+})
+
+
+def _redact_string(value: str, max_len: int = 500) -> str:
+    value = re.sub(r"(?i)(Bearer\\s+)[A-Za-z0-9._~+/-]+=*", r"\\1[REDACTED]", value)
+    value = re.sub(r"(?i)(Basic\\s+)[A-Za-z0-9+/=]+", r"\\1[REDACTED]", value)
+    value = re.sub(r"sk-or-v1-[A-Za-z0-9_-]+", "[REDACTED_OPENROUTER_KEY]", value)
+    value = re.sub(r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\\s*[:=]\\s*['\\"]?[^\\s,'\\"}]+", r"\\1=[REDACTED]", value)
+    return value[:max_len]
+
+
+def _redact_value(value: Any, max_str_len: int = 500) -> Any:
+    if isinstance(value, dict):
+        safe = {}
+        for key, item in value.items():
+            key_text = str(key)
+            if key_text.lower() in _SENSITIVE_KEY_NAMES or any(
+                marker in key_text.lower() for marker in ("api_key", "access_token", "refresh_token")
+            ):
+                safe[key_text] = "[REDACTED]"
+            else:
+                safe[key_text] = _redact_value(item, max_str_len=max_str_len)
+        return safe
+    if isinstance(value, list):
+        return [_redact_value(item, max_str_len=max_str_len) for item in value[:50]]
+    if isinstance(value, str):
+        return _redact_string(value, max_len=max_str_len)
+    if isinstance(value, (int, float, bool)) or value is None:
+        return value
+    return _redact_string(str(value), max_len=max_str_len)
+
+
+def _extract_exit_code(item: dict[str, Any]) -> Optional[int]:
+    for name in ("exit_code", "exitCode"):
+        value = item.get(name)
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    return None
+
+
+def _classify_output_item_v5_1(item: dict[str, Any]) -> str:
+    itype = str(item.get("type") or "").strip().lower()
+    if itype in _SHELL_CALL_TYPES:
+        return "shell_call"
+    if itype in _SHELL_OUTPUT_TYPES:
+        return "shell_output"
+    if itype in {"message", "output_text", "input_text", "reasoning", ""}:
+        return "ignored"
+    keys = set(item.keys())
+    if {"commands", "stdout", "stderr", "exit_code"} & keys or (
+        {"call_id", "container_id"} & keys and {"input", "output"} & keys
+    ):
+        return "unknown_exec"
+    return "ignored"
+
+
+def _output_record_succeeded_v5_1(rec: dict[str, Any]) -> bool:
+    if rec.get("has_error"):
+        return False
+    status = str(rec.get("status") or "").strip().lower()
+    if status not in _ALLOWED_SHELL_OUTPUT_STATUSES:
+        return False
+    exit_code = rec.get("exit_code")
+    return isinstance(exit_code, int) and not isinstance(exit_code, bool) and exit_code == 0
+
+
+def _call_record_status_allowed(rec: dict[str, Any]) -> bool:
+    if rec.get("has_error"):
+        return False
+    status = str(rec.get("status") or "").strip().lower()
+    return status in _ALLOWED_SHELL_CALL_STATUSES
+
+
+def _pptx_diagnostics_v5_1(
+    data: dict[str, Any],
+    container_id: Optional[str],
+    file_id: Optional[str],
+) -> dict[str, Any]:
+    outputs = data.get("output") if isinstance(data.get("output"), list) else []
+    calls_by_id: dict[str, list[dict[str, Any]]] = {}
+    calls_without_id: list[dict[str, Any]] = []
+    outputs_by_call_id: dict[str, list[dict[str, Any]]] = {}
+    orphan_shell_outputs: list[dict[str, Any]] = []
+    unknown_exec_types: list[str] = []
+
+    for item in outputs:
+        if not isinstance(item, dict):
+            continue
+        kind = _classify_output_item_v5_1(item)
+        raw_cid = item.get("call_id")
+        call_id = raw_cid.strip() if isinstance(raw_cid, str) and raw_cid.strip() else None
+        if kind in {"shell_call", "shell_output"}:
+            err = item.get("error")
+            record = {
+                "type": item.get("type"),
+                "call_id": call_id,
+                "status": item.get("status"),
+                "exit_code": _extract_exit_code(item),
+                "has_error": err is not None,
+                "error_redacted": _redact_value(err) if err is not None else None,
+                "raw_redacted": _redact_value(item, max_str_len=1500),
+            }
+            if kind == "shell_call":
+                if call_id:
+                    calls_by_id.setdefault(call_id, []).append(record)
+                else:
+                    calls_without_id.append(record)
+            elif call_id:
+                outputs_by_call_id.setdefault(call_id, []).append(record)
+            else:
+                orphan_shell_outputs.append(record)
+        elif kind == "unknown_exec":
+            raw_type = str(item.get("type") or "<missing_type>")
+            unknown_exec_types.append(_redact_string(raw_type, max_len=120))
+
+    all_calls: list[dict[str, Any]] = []
+    duplicate_call_ids: list[str] = []
+    for cid, call_records in calls_by_id.items():
+        is_duplicate = len(call_records) > 1
+        if is_duplicate:
+            duplicate_call_ids.append(cid)
+        paired_outputs = outputs_by_call_id.get(cid, [])
+        paired_exit_codes = [o["exit_code"] for o in paired_outputs if o["exit_code"] is not None]
+        outputs_ok = bool(paired_outputs) and all(
+            _output_record_succeeded_v5_1(o) for o in paired_outputs
+        )
+        for call_rec in call_records:
+            call_exit = call_rec["exit_code"]
+            call_exit_ok = (
+                call_exit is None
+                or (isinstance(call_exit, int) and not isinstance(call_exit, bool) and call_exit == 0)
+            )
+            call_ok = _call_record_status_allowed(call_rec) and call_exit_ok
+            outputs_gate = outputs_ok if paired_outputs else (
+                isinstance(call_exit, int) and not isinstance(call_exit, bool) and call_exit == 0
+            )
+            succeeded = not is_duplicate and call_ok and outputs_gate
+            effective_exit = call_exit
+            if effective_exit is None and paired_exit_codes and outputs_ok:
+                effective_exit = paired_exit_codes[-1]
+            merged = dict(call_rec)
+            merged.update({
+                "duplicate_call_id": is_duplicate,
+                "paired_outputs_count": len(paired_outputs),
+                "paired_exit_codes": paired_exit_codes,
+                "effective_exit_code": effective_exit,
+                "succeeded": succeeded,
+            })
+            all_calls.append(merged)
+
+    for call_rec in calls_without_id:
+        call_exit = call_rec["exit_code"]
+        call_ok = (
+            _call_record_status_allowed(call_rec)
+            and isinstance(call_exit, int)
+            and not isinstance(call_exit, bool)
+            and call_exit == 0
+        )
+        merged = dict(call_rec)
+        merged.update({
+            "duplicate_call_id": False,
+            "paired_outputs_count": 0,
+            "paired_exit_codes": [],
+            "effective_exit_code": call_exit,
+            "succeeded": call_ok,
+        })
+        all_calls.append(merged)
+
+    for cid in sorted(outputs_by_call_id):
+        if cid not in calls_by_id:
+            orphan_shell_outputs.extend(outputs_by_call_id[cid])
+
+    shell_executed = bool(all_calls)
+    shell_completed_ok = (
+        shell_executed
+        and not duplicate_call_ids
+        and not orphan_shell_outputs
+        and all(call["succeeded"] for call in all_calls)
+    )
+    return {
+        "response_status": data.get("status"),
+        "incomplete_details": _redact_value(data.get("incomplete_details")),
+        "error": _redact_value(data.get("error")),
+        "shell_executed": shell_executed,
+        "shell_completed_ok": shell_completed_ok,
+        "unknown_exec_types": sorted(set(unknown_exec_types)),
+        "duplicate_call_ids": sorted(duplicate_call_ids),
+        "orphan_shell_outputs_count": len(orphan_shell_outputs),
+        "orphan_shell_outputs": orphan_shell_outputs[:10],
+        "container_id": container_id,
+        "file_id": file_id,
+        "shell_calls": all_calls[:10],
+    }
+
+
 def _pptx_find_file(data):
-    container_id = file_id = None
-    def walk(value):
+    """Return one unambiguous (container_id, cfile_id) pair from the same object ancestry."""
+    candidates: set[tuple[Optional[str], str]] = set()
+
+    def walk(value: Any, inherited_container: Optional[str] = None):
         if isinstance(value, dict):
-            yield value
-            for v in value.values():
-                yield from walk(v)
+            own = value.get("container_id")
+            current_container = own.strip() if isinstance(own, str) and own.strip() else inherited_container
+            direct = value.get("file_id") or value.get("id")
+            if isinstance(direct, str) and direct.startswith("cfile_"):
+                candidates.add((current_container, direct))
+            files = value.get("files")
+            if isinstance(files, list):
+                for entry in files:
+                    if isinstance(entry, str) and entry.startswith("cfile_"):
+                        candidates.add((current_container, entry))
+                    elif isinstance(entry, dict):
+                        file_value = entry.get("file_id") or entry.get("id")
+                        entry_container = entry.get("container_id")
+                        resolved_container = (
+                            entry_container.strip()
+                            if isinstance(entry_container, str) and entry_container.strip()
+                            else current_container
+                        )
+                        if isinstance(file_value, str) and file_value.startswith("cfile_"):
+                            candidates.add((resolved_container, file_value))
+                        walk(entry, resolved_container)
+            for key, child in value.items():
+                if key != "files":
+                    walk(child, current_container)
         elif isinstance(value, list):
-            for v in value:
-                yield from walk(v)
-    for item in walk(data):
-        if isinstance(item.get("container_id"), str):
-            container_id = item["container_id"]
-        direct = item.get("file_id") or item.get("id")
-        if isinstance(direct, str) and direct.startswith("cfile_"):
-            file_id = direct
-        for f in item.get("files", []) if isinstance(item.get("files"), list) else []:
-            candidate = f if isinstance(f, str) else ((f.get("file_id") or f.get("id")) if isinstance(f, dict) else None)
-            if isinstance(candidate, str) and candidate.startswith("cfile_"):
-                file_id = candidate
-                if isinstance(f, dict):
-                    container_id = container_id or f.get("container_id")
-                container_id = container_id or item.get("container_id")
-    return container_id, file_id
+            for child in value:
+                walk(child, inherited_container)
+
+    walk(data)
+    valid = {(cid, fid) for cid, fid in candidates if cid and fid}
+    if len(valid) != 1:
+        return None, None
+    return next(iter(valid))
 
 async def _pptx_update_job(job_id: str, **values):
     values["updated_at"] = _now()
@@ -765,9 +984,13 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
                          "X-Title":"NABIL AI Professional PowerPoint Studio"}, json=body)
             response.raise_for_status()
             data = response.json()
+        diagnostics = _pptx_diagnostics_v5_1(data, None, None)
+        log.info("PowerPoint OpenRouter diagnostics: %s", json.dumps(diagnostics, ensure_ascii=False, separators=(",", ":")))
+        if not diagnostics["shell_completed_ok"]:
+            raise RuntimeError("لم يثبت اكتمال تنفيذ OpenRouter Shell بنجاح؛ راجع تشخيص المهمة.")
         cid, fid = _pptx_find_file(data)
         if not cid or not fid:
-            raise RuntimeError("لم يُرجع OpenRouter ملف PPTX قابلاً للتنزيل.")
+            raise RuntimeError("لم يُرجع OpenRouter مرجع ملف PPTX وحيداً مرتبطاً بحاويته.")
         usage = data.get("usage") or {}
         actual = float(usage.get("cost") or 0.0)
         if actual <= 0:
