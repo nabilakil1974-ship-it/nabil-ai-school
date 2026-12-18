@@ -60,10 +60,16 @@ def _pptx_cleanup_memory() -> None:
             _PPTX_ARTIFACT_TOKENS.pop(job_id, None)
 
 def _pptx_expire_memory_artifact(job_id: str, expires_at: float) -> None:
-    current = _PPTX_ARTIFACTS.get(job_id)
-    if current and current[1] <= expires_at:
+    artifact = _PPTX_ARTIFACTS.get(job_id)
+    assets = _PPTX_IMAGE_ASSETS.get(job_id)
+    removed = False
+    if artifact and artifact[1] <= expires_at:
         _PPTX_ARTIFACTS.pop(job_id, None)
+        removed = True
+    if assets and assets[1] <= expires_at:
         _PPTX_IMAGE_ASSETS.pop(job_id, None)
+        removed = True
+    if removed or (job_id not in _PPTX_ARTIFACTS and job_id not in _PPTX_IMAGE_ASSETS):
         _PPTX_ARTIFACT_TOKENS.pop(job_id, None)
 
 # ---------------- the Ali pilot: unchanged ----------------
