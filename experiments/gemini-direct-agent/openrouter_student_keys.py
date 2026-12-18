@@ -9,6 +9,7 @@ kept exactly as it was.
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import io
 import json
@@ -37,6 +38,7 @@ log = logging.getLogger(__name__)
 _lock = asyncio.Lock()
 _meta = MetaData()
 _PPTX_ARTIFACTS: Dict[str, tuple[bytes, float]] = {}
+_PPTX_IMAGE_ASSETS: Dict[str, tuple[list[tuple[bytes, str]], float]] = {}
 _PPTX_ARTIFACT_TOKENS: Dict[str, str] = {}
 _PPTX_ARTIFACT_TTL_SECONDS = 1800
 _PPTX_MAX_ARTIFACT_BYTES = 40 * 1024 * 1024
@@ -50,12 +52,18 @@ def _pptx_cleanup_memory() -> None:
     for job_id, (_, expires_at) in list(_PPTX_ARTIFACTS.items()):
         if expires_at <= now:
             _PPTX_ARTIFACTS.pop(job_id, None)
+            _PPTX_IMAGE_ASSETS.pop(job_id, None)
+            _PPTX_ARTIFACT_TOKENS.pop(job_id, None)
+    for job_id, (_, expires_at) in list(_PPTX_IMAGE_ASSETS.items()):
+        if expires_at <= now:
+            _PPTX_IMAGE_ASSETS.pop(job_id, None)
             _PPTX_ARTIFACT_TOKENS.pop(job_id, None)
 
 def _pptx_expire_memory_artifact(job_id: str, expires_at: float) -> None:
     current = _PPTX_ARTIFACTS.get(job_id)
     if current and current[1] <= expires_at:
         _PPTX_ARTIFACTS.pop(job_id, None)
+        _PPTX_IMAGE_ASSETS.pop(job_id, None)
         _PPTX_ARTIFACT_TOKENS.pop(job_id, None)
 
 # ---------------- the Ali pilot: unchanged ----------------
