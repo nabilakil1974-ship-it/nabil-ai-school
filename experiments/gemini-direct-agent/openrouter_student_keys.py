@@ -950,11 +950,14 @@ async def _pptx_finalize_job(job, row):
                                          price_override=final_price,
                                          provider="openrouter-code-key", model="powerpoint")
     except ValueError as billing_error:
-        _pptx_event(job.id, "billing_not_settled", "لم يُخصم شيء: الخصم المحسوب يتجاوز الحجز المؤقت. بقي الملف محفوظاً بانتظار معالجة الحجز.",
+        _pptx_event(job.id, "billing_not_settled", "لم يُخصم شيء: الخصم المحسوب يتجاوز الحجز المؤقت. بقي الملف محفوظاً بانتظار مراجعة الحجز.",
                     level="error", details={"actual_openrouter_cost_usd": actual,
                                             "required_final_charge_usd": final_price,
                                             "temporary_reserved_usd": reserved,
                                             "error": str(billing_error)})
+        await _pptx_update_job(job.id, status="billing_review", progress=96,
+            message="اكتمل ملف PowerPoint وحُفظ، لكن لم يُخصم شيء لأن الحجز المؤقت لم يغطِّ ضعفي التكلفة الفعلية. يحتاج الطلب إلى مراجعة.",
+            error=str(billing_error))
         raise
     charged = float(settlement.get("charged") or 0.0)
     if charged <= 0:
