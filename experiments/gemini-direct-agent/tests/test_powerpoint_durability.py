@@ -161,6 +161,35 @@ class PowerPointDurabilityTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_finalization_routes_preexisting_wrong_charge_to_review_without_recharging(self):
+        async def run():
+            op = "pptx-finalize-wrong-charge-0001"
+            hold = await wallet.hold(self.row, "powerpoint", 1, op, True, reserve_usd=1.0)
+            await wallet.settle(hold, True, real_cost=0.02, key_cost=0.02,
+                                price_override=0.03, provider="fake-openrouter", model="fake-model")
+            now = osk._now()
+            with osk._engine().begin() as conn:
+                conn.execute(osk._pptx_jobs.insert().values(
+                    id="pptx-finalize-wrong-charge-job-0001", code_id=self.code_id, op_id=op,
+                    status="finalizing", progress=98, message="ready",
+                    result=b"validated-pptx-fixture", actual_cost_usd=0.02,
+                    created_at=now, updated_at=now
+                ))
+                job = conn.execute(osk.select(osk._pptx_jobs).where(
+                    osk._pptx_jobs.c.id == "pptx-finalize-wrong-charge-job-0001")).first()
+            saved = await osk._pptx_finalize_job(job, self.row)
+            self.assertEqual(saved.status, "billing_review")
+            self.assertEqual(saved.result, b"validated-pptx-fixture")
+            self.assertAlmostEqual(saved.charged_usd, 0.03, places=6)
+            with wallet._engine().connect() as conn:
+                rows = conn.execute(wallet.select(wallet.ops).where(
+                    wallet.ops.c.code_id == self.code_id, wallet.ops.c.op_id == op)).fetchall()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0].status, "charged")
+            self.assertAlmostEqual(rows[0].price_usd, 0.03, places=6)
+
+        asyncio.run(run())
+
     def test_finalization_completes_if_charge_committed_but_balance_refresh_fails(self):
         async def run():
             op = "pptx-finalize-refresh-failure-0001"
