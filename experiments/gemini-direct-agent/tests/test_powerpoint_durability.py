@@ -113,11 +113,17 @@ class PowerPointDurabilityTests(unittest.TestCase):
             ))
         self.assertIsNotNone(osk.row_by_session(session), "test session must resolve before HTTP request")
 
+        # Build a real OOXML PowerPoint fixture, not a ZIP that merely has .pptx-like filenames.
+        from pptx import Presentation
+        from pptx.util import Inches, Pt
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        textbox = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(8), Inches(1))
+        paragraph = textbox.text_frame.paragraphs[0]
+        paragraph.text = "Plant Transport — Integration Test"
+        paragraph.font.size = Pt(24)
         pptx = io.BytesIO()
-        with zipfile.ZipFile(pptx, "w") as archive:
-            archive.writestr("ppt/presentation.xml", "<presentation/>")
-            archive.writestr("ppt/slides/slide1.xml", "<slide/>")
-            archive.writestr("ppt/media/image1.png", b"fake-image")
+        presentation.save(pptx)
         pptx_bytes = pptx.getvalue()
 
         class ApiResponse:
@@ -260,6 +266,10 @@ class PowerPointDurabilityTests(unittest.TestCase):
                                       headers=headers)
                 self.assertEqual(download.status_code, 200, download.text)
                 self.assertEqual(download.content, pptx_bytes)
+                # Re-open the delivered bytes with python-pptx and inspect actual slide content.
+                delivered = Presentation(io.BytesIO(download.content))
+                self.assertEqual(len(delivered.slides), 1)
+                self.assertIn("Plant Transport", delivered.slides[0].shapes[0].text)
                 library = client.get("/api/student/code/powerpoint/library", headers=headers)
                 self.assertEqual(library.status_code, 200, library.text)
                 self.assertEqual(len(library.json()["items"]), 1)
