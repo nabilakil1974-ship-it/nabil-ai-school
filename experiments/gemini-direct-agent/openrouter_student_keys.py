@@ -1093,8 +1093,8 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         image_items = [x for x in (data.get("output") or []) if isinstance(x, dict)
             and x.get("type") == "openrouter:image_generation" and x.get("result")]
         image_count = len(image_items)
-        if image_count < 2 or image_count > PPTX_IMAGE_COUNT:
-            raise RuntimeError(f"عدد الصور المولدة غير مطابق للمواصفات (المطلوب 2 إلى {PPTX_IMAGE_COUNT}).")
+        if image_count != PPTX_IMAGE_COUNT:
+            raise RuntimeError(f"عدد الصور المولدة غير مطابق للمواصفات (المطلوب {PPTX_IMAGE_COUNT} صور).")
         with _engine().connect() as conn:
             received = conn.execute(select(_pptx_jobs).where(
                 _pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
