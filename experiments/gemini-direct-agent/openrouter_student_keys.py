@@ -1188,14 +1188,27 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
     import wallet
     image_count = 0
     image_cost = 0.0
+    initial_spent = float(row.spent_usd or 0.0)
     try:
-        await _pptx_update_job(job_id, status="running", progress=3, message="بدأ إعداد الدرس والصور التعليمية.")
-        await _pptx_update_job(job_id, progress=8, message="يجري إعداد المحتوى والشرائح والصور.")
+        await _pptx_update_job(job_id, status="running", progress=3, message="يجري تحليل الدرس وإعداد مخطط الصور.")
+        prompts, planner_cost = await _pptx_plan_images(key, payload)
+        assets: list[tuple[bytes, str]] = []
+        for index, image_prompt in enumerate(prompts):
+            raw_image, mime, cost = await _pptx_generate_image(key, image_prompt)
+            assets.append((raw_image, mime))
+            image_count += 1
+            image_cost += cost if cost > 0 else float(wallet.config()["rates"]["image"])
+            await _pptx_update_job(job_id, progress=12 + int(4 * image_count),
+                message=f"تم توليد الصورة التعليمية {image_count}/{PPTX_IMAGE_COUNT} بجودة 2K.")
+        expires_at = time.monotonic() + _PPTX_ARTIFACT_TTL_SECONDS
+        _PPTX_IMAGE_ASSETS[job_id] = (assets, expires_at)
+        asyncio.get_running_loop().call_later(_PPTX_ARTIFACT_TTL_SECONDS,
+            _pptx_expire_memory_artifact, job_id, expires_at)
+
+        await _pptx_update_job(job_id, progress=35, message="اكتملت الصور؛ يجري بناء العرض التعليمي.")
         body = {"model": payload.model, "instructions": PPTX_SYSTEM_PROMPT,
             "input": _pptx_prompt(payload, job_id, callback_token),
             "tools": [
-                {"type": "openrouter:image_generation", "parameters": {
-                    "model": PPTX_IMAGE_MODEL, "resolution": "2K", "aspect_ratio": "16:9", "background": "opaque"}},
                 {"type": "openrouter:shell", "parameters": {"engine": "openrouter", "environment": {
                     "type": "container_auto", "network_policy": {"type": "allowlist",
                     "allowed_domains": ["registry.npmjs.org", "*.npmjs.org", "nabil-powerpoint-studio-lite.onrender.com"]}}}}
@@ -1211,12 +1224,7 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         log.info("PowerPoint OpenRouter diagnostics: %s", json.dumps(diagnostics, ensure_ascii=False, separators=(",", ":")))
         if not diagnostics["shell_completed_ok"]:
             raise RuntimeError("لم يثبت اكتمال تنفيذ OpenRouter Shell بنجاح؛ راجع تشخيص المهمة.")
-        image_items = [x for x in (data.get("output") or []) if isinstance(x, dict)
-            and x.get("type") == "openrouter:image_generation" and x.get("result")]
-        image_count = len(image_items)
-        image_cost = round(float(wallet.config()["rates"]["image"]) * min(image_count, PPTX_IMAGE_COUNT), 4)
-        if image_count != PPTX_IMAGE_COUNT:
-            raise RuntimeError(f"عدد الصور المولدة غير مطابق للمواصفات (المطلوب {PPTX_IMAGE_COUNT} صور).")
+        _PPTX_IMAGE_ASSETS.pop(job_id, None)
         with _engine().connect() as conn:
             received = conn.execute(select(_pptx_jobs).where(
                 _pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
@@ -1226,12 +1234,14 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         report = _pptx_validate_artifact(artifact[0])
         if report["media"] < image_count or report["visual_slides"] < 2:
             raise RuntimeError("عدد الصور/الوسائط المضمّنة أقل من الصور التي وُلّدت؛ لا يُسلّم العرض.")
-        usage = data.get("usage") or {}
-        actual = float(usage.get("cost") or 0.0)
-        if actual <= 0:
+        shell_cost = float((data.get("usage") or {}).get("cost") or 0.0)
+        actual_text = planner_cost + shell_cost
+        if actual_text <= 0:
             await _refresh(row)
             refreshed = row_by_session(session)
-            actual = max(0.0, float(refreshed.spent_usd or 0.0) - float(row.spent_usd or 0.0)) if refreshed else 0.0
+            actual_total_key = max(0.0, float(refreshed.spent_usd or 0.0) - initial_spent) if refreshed else 0.0
+            actual_text = max(0.0, actual_total_key - image_cost)
+        actual = actual_text + image_cost
         await _pptx_update_job(job_id, status="finalizing", progress=96,
             message="اجتاز الملف فحص الجودة؛ يجري تثبيت الرصيد قبل التنزيل.",
             actual_cost_usd=actual, actual_image_cost_usd=image_cost, generated_images=image_count,
@@ -1246,6 +1256,7 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
             log.exception("PowerPoint job %s awaits idempotent settlement recovery", job_id)
             return
         _PPTX_ARTIFACTS.pop(job_id, None)
+        _PPTX_IMAGE_ASSETS.pop(job_id, None)
         _PPTX_ARTIFACT_TOKENS.pop(job_id, None)
         if hold is not None:
             try:
@@ -1255,7 +1266,8 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         if image_hold is not None:
             try:
                 if image_count:
-                    await wallet.settle(image_hold, True, units=min(image_count, PPTX_IMAGE_COUNT), real_cost=image_cost, key_cost=image_cost,
+                    await wallet.settle(image_hold, True, units=min(image_count, PPTX_IMAGE_COUNT),
+                        real_cost=image_cost, key_cost=image_cost,
                         provider="openrouter-image-generation", model=PPTX_IMAGE_MODEL)
                 else:
                     await wallet.settle(image_hold, False, provider="openrouter-image-generation", model=PPTX_IMAGE_MODEL)
