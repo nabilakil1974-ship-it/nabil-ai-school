@@ -33,6 +33,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
 
     def setUp(self):
         with osk._engine().begin() as conn:
+            conn.execute(osk._pptx_events.delete())
             conn.execute(osk._pptx_jobs.delete())
             conn.execute(wallet.ops.delete())
             conn.execute(osk._sessions.delete())
@@ -136,12 +137,43 @@ class PowerPointDurabilityTests(unittest.TestCase):
             raise AssertionError("Unexpected OpenRouter endpoint: " + path)
 
         class FakeHttpResponse:
+            status_code = 200
+            headers = {"content-type": "text/event-stream"}
             def __init__(self, content=b"", body=None):
                 self.content, self.body = content, body or {}
             def raise_for_status(self):
                 return None
             def json(self):
                 return self.body
+            async def aiter_lines(self):
+                output = [
+                    {"type": "shell_call", "call_id": "shell_test", "status": "completed"},
+                    {"type": "shell_call_output", "call_id": "shell_test", "status": "completed", "exit_code": 0},
+                    {"content": [{"container_id": "container_test",
+                        "files": [{"file_id": "cfile_test"}]}]}
+                ]
+                events = [
+                    {"type": "response.created", "response": {"id": "resp_test", "model": "fake/model"}},
+                    {"type": "response.in_progress"},
+                    {"type": "response.output_item.added", "item": output[0]},
+                    {"type": "response.output_item.done", "item": output[1]},
+                    {"type": "response.completed", "response": {"status": "completed",
+                        "usage": {"cost": 0.02}, "output": output}},
+                ]
+                import json
+                for event in events:
+                    yield "data: " + json.dumps(event)
+                    yield ""
+                yield "data: [DONE]"
+                yield ""
+
+        class FakeStreamContext:
+            def __init__(self, response):
+                self.response = response
+            async def __aenter__(self):
+                return self.response
+            async def __aexit__(self, *args):
+                return False
 
         class FakeAsyncClient:
             post_calls = 0
@@ -152,17 +184,9 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 return self
             async def __aexit__(self, *args):
                 return False
-            async def post(self, *args, **kwargs):
+            def stream(self, *args, **kwargs):
                 type(self).post_calls += 1
-                return FakeHttpResponse(body={
-                    "usage": {"cost": 0.02},
-                    "output": [
-                        {"type": "shell_call", "call_id": "shell_test", "status": "completed"},
-                        {"type": "shell_call_output", "call_id": "shell_test", "status": "completed", "exit_code": 0},
-                        {"content": [{"container_id": "container_test",
-                            "files": [{"file_id": "cfile_test"}]}]}
-                    ]
-                })
+                return FakeStreamContext(FakeHttpResponse())
             async def get(self, *args, **kwargs):
                 type(self).get_calls += 1
                 if type(self).get_calls == 1:
@@ -205,6 +229,18 @@ class PowerPointDurabilityTests(unittest.TestCase):
                     saved_job = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
                 self.assertEqual(saved_job.container_id, "container_test")
                 self.assertEqual(saved_job.file_id, "cfile_test")
+                trace = client.get(f"/api/student/code/powerpoint/jobs/{job_id}/trace", headers=headers)
+                self.assertEqual(trace.status_code, 200, trace.text)
+                stages = [event["stage"] for event in trace.json()["events"]]
+                self.assertIn("job_queued", stages)
+                self.assertIn("openrouter_request_sent", stages)
+                self.assertIn("openrouter_http_response", stages)
+                self.assertIn("model_processing", stages)
+                self.assertIn("shell_call_issued", stages)
+                self.assertIn("shell_execution_result", stages)
+                self.assertIn("model_response_completed", stages)
+                self.assertIn("artifact_identified", stages)
+                self.assertIn("artifact_downloaded", stages)
 
                 # A retry with the same operation ID must return the saved job, not call OpenRouter again.
                 retry = client.post("/api/student/code/powerpoint/generate",
