@@ -1028,7 +1028,7 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
     except Exception as exc:
         with _engine().connect() as conn:
             current = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
-        if current and current.status in ("finalizing", "completed"):
+        if current and current.status in ("finalizing", "completed", "billing_review"):
             log.exception("PowerPoint job %s has a persisted artifact; preserving finalization state", job_id)
             return
         _pptx_event(job_id, "artifact_download_failed", "فشل تنزيل الملف؛ سيُعاد تنزيل الملف نفسه دون إعادة التوليد.",
