@@ -277,7 +277,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 url = str(args[0]) if args else ""
                 request_body = kwargs.get("json") or {}
                 if url.endswith("/images"):
-                    image_raw = b"\\x89PNG\\r\\n\\x1a\\n" + (b"mock-image-data-" * 100)
+                    image_raw = b"\x89PNG\r\n\x1a\n" + (b"mock-image-data-" * 100)
                     encoded = osk.base64.b64encode(image_raw).decode("ascii")
                     return FakeHttpResponse(body={"data": [{"b64_json": encoded, "media_type": "image/png"}],
                                                   "usage": {"cost": 0.0504}})
@@ -293,7 +293,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                         osk._pptx_jobs.c.op_id == "mock-e2e-powerpoint-op-0001")).first()
                     conn.execute(osk.update(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job.id).values(
                         status="artifact_received", slides=8, media=4))
-                self.assert_assets = osk._PPTX_IMAGE_ASSETS.get(job.id)
+                self.self_assets = osk._PPTX_IMAGE_ASSETS.get(job.id)
                 if not self.self_assets_ready():
                     raise AssertionError("four image assets were not prepared before Shell")
                 osk._PPTX_ARTIFACTS[job.id] = (pptx_bytes, osk.time.monotonic() + osk._PPTX_ARTIFACT_TTL_SECONDS)
