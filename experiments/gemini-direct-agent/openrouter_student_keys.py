@@ -162,7 +162,7 @@ def _add_missing_columns(engine) -> None:
             "actual_cost_usd": "FLOAT", "actual_image_cost_usd": "FLOAT",
             "generated_images": "INTEGER NOT NULL DEFAULT 0",
             "title": "VARCHAR(180)", "subject": "VARCHAR(100)",
-            "grade": "VARCHAR(80)", "language": "VARCHAR(40)",
+            "grade": "VARCHAR(80)", "language": "VARCHAR(40)", "model": "VARCHAR(120)",
             "download_attempts": "INTEGER NOT NULL DEFAULT 0",
         }
         for name, sql_type in additions.items():
