@@ -1133,6 +1133,24 @@ def _pptx_validate_artifact(raw: bytes) -> dict[str, Any]:
         raise RuntimeError("تحتوي حزمة PowerPoint على XML غير صالح.") from exc
 
 
+@router.get("/api/internal/powerpoint/jobs/{job_id}/assets/{index}")
+async def powerpoint_get_image_asset(job_id: str, index: int, request: Request):
+    _pptx_cleanup_memory()
+    supplied = request.headers.get("x-nabil-artifact-token", "")
+    expected = _PPTX_ARTIFACT_TOKENS.get(job_id, "")
+    if not supplied or not expected or not secrets.compare_digest(supplied, expected):
+        raise HTTPException(status_code=403, detail="رمز الوصول إلى الصورة غير صالح.")
+    entry = _PPTX_IMAGE_ASSETS.get(job_id)
+    if not entry:
+        raise HTTPException(status_code=410, detail="انتهت مدة الصور المؤقتة أو لم تُجهّز بعد.")
+    assets, _expires_at = entry
+    if index < 0 or index >= len(assets):
+        raise HTTPException(status_code=404, detail="الصورة المؤقتة غير موجودة.")
+    raw, mime = assets[index]
+    return Response(content=raw, media_type=mime,
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"})
+
+
 @router.post("/api/internal/powerpoint/jobs/{job_id}/artifact")
 async def powerpoint_receive_artifact(job_id: str, request: Request):
     """Accept the PPTX from OpenRouter Shell directly into RAM; never persist the bytes."""
