@@ -50,7 +50,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
     def test_schema_has_persisted_library_metadata(self):
         from sqlalchemy import inspect
         columns = {c["name"] for c in inspect(osk._engine()).get_columns("nabil_powerpoint_jobs")}
-        self.assertTrue({"result", "status", "code_id", "op_id", "title", "subject", "grade", "language", "model"} <= columns)
+        self.assertTrue({"result", "status", "code_id", "op_id", "title", "subject", "grade", "language", "model", "container_id", "file_id", "download_attempts"} <= columns)
 
 
     def test_legacy_database_migration_adds_library_columns(self):
@@ -63,7 +63,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
         code_columns = {c["name"] for c in inspect(engine).get_columns("nabil_access_codes")}
         job_columns = {c["name"] for c in inspect(engine).get_columns("nabil_powerpoint_jobs")}
         self.assertIn("student_name", code_columns)
-        self.assertTrue({"actual_cost_usd", "title", "subject", "grade", "language", "model"} <= job_columns)
+        self.assertTrue({"actual_cost_usd", "title", "subject", "grade", "language", "model", "container_id", "file_id", "download_attempts"} <= job_columns)
         engine.dispose()
 
     def test_wallet_success_charges_once_and_retries_are_idempotent(self):
