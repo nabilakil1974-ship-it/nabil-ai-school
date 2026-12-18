@@ -73,7 +73,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                     "</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>")
                 archive.writestr(f"ppt/slides/_rels/slide{i}.xml.rels",
                     "<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'>"
-                    f"<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='../media/image{(i - 1) % 4 + 1}.png'/>"
+                    f"<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='../media/image{(i - 1) % 2 + 1}.png'/>"
                     "</Relationships>")
                 archive.writestr(f"ppt/notesSlides/notesSlide{i}.xml",
                     "<p:notes xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main'/>")
@@ -227,8 +227,6 @@ class PowerPointDurabilityTests(unittest.TestCase):
             archive.writestr("ppt/presentation.xml", "<presentation/>")
             archive.writestr("ppt/media/image1.png", b"fake-image-bytes-one-" * 300)
             archive.writestr("ppt/media/image2.png", b"fake-image-bytes-two-" * 300)
-            archive.writestr("ppt/media/image3.png", b"fake-image-bytes-three-" * 300)
-            archive.writestr("ppt/media/image4.png", b"fake-image-bytes-four-" * 300)
             for i in range(1, 9):
                 slide = (
                     "<p:sld xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main' "
@@ -252,7 +250,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
         validation = osk._pptx_validate_artifact(pptx_bytes)
         self.assertTrue(validation["valid"])
         self.assertEqual(validation["slides"], 8)
-        self.assertEqual(validation["media"], 4)
+        self.assertEqual(validation["media"], 2)
         self.assertEqual(validation["notes"], 8)
 
         class ApiResponse:
@@ -366,7 +364,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(status.status_code, 200, status.text)
                 self.assertEqual(status.json()["status"], "completed", status.text)
                 self.assertEqual(status.json()["slides"], 8)
-                self.assertEqual(status.json()["media"], 4)
+                self.assertEqual(status.json()["media"], 2)
                 # The PPTX exists only in process memory; no file was persisted in the DB.
                 with osk._engine().connect() as conn:
                     stored = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
