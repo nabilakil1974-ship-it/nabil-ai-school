@@ -100,6 +100,8 @@ def validate_deck(data: Any) -> dict:
                         clean_rows.append(cells)
             if len(clean_rows) < 2:
                 raise ValueError(f"يحتاج الجدول في الشريحة {index} إلى صفين وعمودين على الأقل.")
+            if len({len(row) for row in clean_rows}) != 1:
+                raise ValueError(f"عدد أعمدة الجدول في الشريحة {index} غير متطابق بين الصفوف.")
             visual = {**visual, "rows": clean_rows}
             visual_count += 1
         notes = _clean_text(raw.get("teacher_notes"), 5000)
