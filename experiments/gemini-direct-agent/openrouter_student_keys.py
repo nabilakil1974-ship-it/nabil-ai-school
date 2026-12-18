@@ -598,7 +598,7 @@ PPTX_IMAGE_PLANNER_PROMPT = """أنت مهندس أوصاف صور تعليمي�
 def _pptx_prompt(p: PowerPointRequest, job_id: str, callback_token: str) -> str:
     callback_url = f"{_PPTX_PUBLIC_URL}/api/internal/powerpoint/jobs/{job_id}/artifact"
     asset_base = f"{_PPTX_PUBLIC_URL}/api/internal/powerpoint/jobs/{job_id}/assets"
-    assets = "\\n".join(
+    assets = "\n".join(
         f"الصورة {i + 1}: GET {asset_base}/{i} مع Header: x-nabil-artifact-token: {callback_token}"
         for i in range(PPTX_IMAGE_COUNT)
     )
@@ -652,7 +652,7 @@ async def _pptx_plan_images(key: str, payload: PowerPointRequest) -> tuple[list[
     request_body = {
         "model": payload.model,
         "instructions": PPTX_IMAGE_PLANNER_PROMPT,
-        "input": f"عنوان الدرس: {payload.title}\\nالصف: {payload.grade}\\nاللغة: {payload.language}\\nاستنتج المادة تلقائياً، ثم أنشئ أربعة أوصاف صور مختلفة ومتكاملة تخدم تسلسل الدرس.",
+        "input": f"عنوان الدرس: {payload.title}\nالصف: {payload.grade}\nاللغة: {payload.language}\nاستنتج المادة تلقائياً، ثم أنشئ أربعة أوصاف صور مختلفة ومتكاملة تخدم تسلسل الدرس.",
         "max_output_tokens": 2500,
     }
     async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=25)) as client:
@@ -688,9 +688,9 @@ async def _pptx_generate_image(key: str, prompt: str) -> tuple[bytes, str, float
         raw = base64.b64decode(encoded, validate=True)
     except Exception as exc:
         raise RuntimeError("تعذّر فك بيانات الصورة التي أعادها OpenRouter.") from exc
-    if raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
         mime = "image/png"
-    elif raw.startswith(b"\\xff\\xd8\\xff"):
+    elif raw.startswith(b"\xff\xd8\xff"):
         mime = "image/jpeg"
     elif raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
         mime = "image/webp"
