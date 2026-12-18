@@ -1054,14 +1054,14 @@ async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
                 elif etype in ("response.output_item.added", "response.output_item.done"):
                     item = event.get("item") or {}
                     itype = str(item.get("type") or "")
-                    if itype in _SHELL_CALL_TYPES:
+                    if itype in _SHELL_CALL_TYPES and etype == "response.output_item.added":
                         shell_calls += 1
                         last_stage = "shell_call"
                         await _pptx_update_job(job_id, progress=28, message=f"النموذج أصدر استدعاء Shell رقم {shell_calls}.")
                         _pptx_event(job_id, "shell_call_issued", f"النموذج أصدر استدعاء Shell رقم {shell_calls}.",
                                     details={"event": etype, "call_id": item.get("call_id") or item.get("id"),
                                              "status": item.get("status")})
-                    elif itype in _SHELL_OUTPUT_TYPES:
+                    elif itype in _SHELL_OUTPUT_TYPES and etype == "response.output_item.done":
                         shell_outputs += 1
                         last_stage = "shell_output"
                         await _pptx_update_job(job_id, progress=55, message=f"وصل ناتج تنفيذ Shell رقم {shell_outputs}.")
