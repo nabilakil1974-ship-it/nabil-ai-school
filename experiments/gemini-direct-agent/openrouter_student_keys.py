@@ -32,6 +32,7 @@ from sqlalchemy import Column, DateTime, Float, Integer, LargeBinary, MetaData, 
 import auth_routes
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 _lock = asyncio.Lock()
 _meta = MetaData()
 
