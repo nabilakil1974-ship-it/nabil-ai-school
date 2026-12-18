@@ -407,5 +407,13 @@ class PowerPointRendererValidationTests(unittest.TestCase):
             validate_deck(broken)
 
 
+    def test_overlong_slide_text_is_rejected_before_rendering(self):
+        from pptx_renderer import validate_deck
+        broken = json.loads(json.dumps(self.deck))
+        broken["slides"][0]["body"] = "x" * 301
+        with self.assertRaisesRegex(ValueError, "نص الشريحة"):
+            validate_deck(broken)
+
+
 if __name__ == "__main__":
     unittest.main()
