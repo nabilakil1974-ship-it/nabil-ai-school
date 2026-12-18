@@ -406,6 +406,24 @@ def row_by_session(s: str):
         return conn.execute(q).first()
 
 
+
+@router.post("/api/internal/student/openrouter-key")
+async def internal_student_openrouter_key(request: Request):
+    """Server-to-server only: resolve the OpenRouter key for this exact activated student session."""
+    import wallet
+    wallet._server(request)
+    session = request.headers.get("x-nabil-code-session", "")
+    row = row_by_session(session)
+    if row is None or row.status != "active" or not row.key_encrypted:
+        raise HTTPException(status_code=401, detail="كود الطالب غير صالح أو لا يملك مفتاح OpenRouter نشطاً.")
+    if "ask" not in PACKAGES.get(row.package, {}).get("services", []):
+        raise HTTPException(status_code=403, detail="خدمة الأستاذ الأزرق غير متاحة ضمن باقتك.")
+    try:
+        key = _cipher().decrypt(row.key_encrypted.encode()).decode()
+    except Exception:
+        raise HTTPException(status_code=503, detail="تعذّر فتح مفتاح OpenRouter الخاص بك.")
+    return {"key": key, "provider": "openrouter"}
+
 def _row_for(request: Request):
     r = row_by_session(request.headers.get("x-nabil-code-session", ""))
     if not r:
