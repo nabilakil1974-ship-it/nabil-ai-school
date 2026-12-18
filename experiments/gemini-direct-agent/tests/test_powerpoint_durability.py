@@ -233,7 +233,8 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(trace.status_code, 200, trace.text)
                 stages = [event["stage"] for event in trace.json()["events"]]
                 self.assertIn("job_queued", stages)
-                self.assertIn("openrouter_request_sent", stages)
+                self.assertIn("openrouter_request_started", stages)
+                self.assertIn("openrouter_request_accepted", stages)
                 self.assertIn("openrouter_http_response", stages)
                 self.assertIn("model_processing", stages)
                 self.assertIn("shell_call_issued", stages)
