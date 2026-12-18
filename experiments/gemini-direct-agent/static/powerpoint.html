@@ -49,8 +49,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
 <div class="field wide"><label for="instructions">تعليمات إضافية (اختياري)</label><textarea id="instructions" maxlength="2500" placeholder="المحاور المطلوبة، المنهاج، عدد الأمثلة، أسلوب العرض…"></textarea></div>
 </div>
-<div class="actions"><button class="primary" id="estimateBtn">احسب نسبة الخصم قبل الإنشاء</button></div>
-<div id="estimate"><div>نسبة الخصم المتوقعة من رصيد اشتراكك: <strong id="cost"></strong></div><div class="hint" id="range"></div><div class="hint">لن يبدأ نبيل إعداد العرض قبل موافقتك الصريحة. يُحدّث رصيد اشتراكك بعد اكتمال الإنشاء وفق النتيجة الفعلية.</div><div class="actions"><button class="primary" id="createBtn">أوافق على نسبة الخصم — أنشئ العرض</button><button class="secondary" id="cancelBtn">إلغاء</button></div></div>
+<div class="actions"><button class="primary" id="estimateBtn">احسب التكلفة التقديرية قبل الإنشاء</button></div>
+<div id="estimate"><div>تقدير مبدئي للخصم النهائي المحتمل (للاطلاع فقط، وليس خصماً): <strong id="cost"></strong></div><div class="hint" id="range"></div><div class="hint" style="border:1px solid #55758a;border-radius:9px;padding:10px;margin-top:9px">لا يوجد خصم عند بدء الطلب أو إرساله إلى OpenRouter أو أثناء التوليد. قد يُحجز مبلغ مؤقتاً من الرصيد المتاح لتأمين الطلب، وهذا الحجز ليس خصماً نهائياً. إذا فشل الإنشاء يُحرّر الحجز ولا يُخصم شيء. لا يُسجّل الخصم النهائي إلا بعد تنزيل ملف PowerPoint من OpenRouter، والتحقق من سلامة الملف وحفظه كاملاً وجاهزاً للتنزيل. قيمة الخصم النهائي = ضعفا التكلفة الفعلية التي احتسبها OpenRouter.</div><div class="hint">موافقتك أدناه هي لبدء الإنشاء والحجز المؤقت فقط، وليست موافقة على خصم النسبة التقديرية.</div><div class="actions"><button class="primary" id="createBtn">أوافق على بدء الإنشاء والحجز المؤقت</button><button class="secondary" id="cancelBtn">إلغاء</button></div></div>
 <div id="balancePanel" style="margin-top:14px;padding:14px;border:1px solid #31566b;border-radius:12px;background:#081b29;display:none"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>رصيد اشتراكك</strong><strong id="balancePercent">—</strong></div><div style="height:9px;background:#20394b;border-radius:9px;overflow:hidden;margin:9px 0"><div id="balanceBar" style="height:100%;width:0;background:#36c5a0;transition:width .3s"></div></div><div id="balanceChange" class="hint" style="margin-top:7px"></div></div>
 <div id="status" role="status">بانتظار التحقق من كود NABIL AI النشط…</div>
 <section id="tracePanel" style="display:none;margin-top:14px;padding:14px;border:1px solid #31566b;border-radius:12px;background:#081b29">
@@ -143,14 +143,14 @@ $("estimateBtn").addEventListener("click",async()=>{
  const p=payload();
  if(!ready){status("فعّل كود اشتراكك من منصة NABIL AI أولاً.");return;}
  if(!p.title||!p.subject||!p.grade){status("أكمل عنوان الدرس والمادة والصف.");return;}
- busy(true);$("estimate").style.display="none";status("جارٍ حساب تكلفة OpenRouter التقديرية ونسبة الخصم النهائي المتوقعة…");
+ busy(true);$("estimate").style.display="none";status("جارٍ حساب تقدير التكلفة فقط؛ لا يحدث أي خصم في هذه الخطوة…");
  try{
   const {data}=await api("/api/student/code/powerpoint/estimate",p);
   lastEstimate=data;approved=p;
    $("cost").textContent=Number(data.estimated_deduction_percent||0).toFixed(1)+"%";
    $("range").textContent="المتبقي حالياً: "+Number(data.balance_percent_left||0).toFixed(0)+"% من رصيد اشتراكك. الخصم النهائي = ضعفا تكلفة OpenRouter الفعلية، ولا يتم إلا بعد تنزيل ملف PPTX والتحقق من سلامته وتجهيزه. قبل ذلك يُحجز مبلغ مؤقت فقط ولا يُخصم.";
   $("estimate").style.display="block";
-  status("راجع النسبة التقديرية. موافقتك تنشئ حجزاً مؤقتاً فقط؛ الخصم النهائي لا يحدث إلا بعد اكتمال تنزيل ملف PPTX والتحقق منه.");
+  status("هذا تقدير وليس خصماً. موافقتك تبدأ الإنشاء وتحجز مبلغاً مؤقتاً فقط؛ الخصم النهائي مشروط باكتمال ملف PPTX والتحقق منه وحفظه جاهزاً للتنزيل.");
   $("createBtn").disabled=false;
  }catch(e){status(e.message);}finally{busy(false);}
 });
