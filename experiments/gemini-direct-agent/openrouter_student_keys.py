@@ -113,7 +113,7 @@ _sessions = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
 )
 
-# Durable job ledger and completed PPTX artifact, stored in the persistent database.
+# Minimal durable job/billing metadata only. PPTX and image bytes stay in process RAM; no file/blob/library is persisted.
 _pptx_jobs = Table(
     "nabil_powerpoint_jobs", _meta,
     Column("id", String(64), primary_key=True), Column("code_id", Integer, nullable=False, index=True),
@@ -1323,10 +1323,11 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
     now = _now()
     try:
         with _engine().begin() as conn:
+            # Keep only operational/billing metadata. Never persist lesson title, subject,
+            # grade, language, slide content, images, or PPTX bytes in the database.
             conn.execute(insert(_pptx_jobs).values(id=job_id, code_id=row.id, op_id=payload.op,
                 status="queued", progress=1, message="تم تسجيل الطلب للتنفيذ المؤقت.",
-                title=payload.title, subject=payload.subject, grade=payload.grade,
-                language=payload.language, model=payload.model, created_at=now, updated_at=now))
+                model=payload.model, created_at=now, updated_at=now))
     except Exception:
         # A concurrent retry may have inserted the unique op_id first. Never release
         # its reservation; return that existing job instead.
