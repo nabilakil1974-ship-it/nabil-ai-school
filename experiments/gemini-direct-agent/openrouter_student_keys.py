@@ -724,7 +724,7 @@ async def _pptx_estimate_for(row, key: str, model: str):
         raise HTTPException(status_code=400, detail="النموذج المختار غير متاح على مفتاح كودك.")
     pricing = item.get("pricing") or {}
     try:
-        model_cost = 10500 * float(pricing.get("prompt") or 0) + 14000 * float(pricing.get("completion") or 0)
+        model_cost = 12500 * float(pricing.get("prompt") or 0) + 15500 * float(pricing.get("completion") or 0)
     except (TypeError, ValueError):
         raise HTTPException(status_code=502, detail="تعذّر قراءة تسعير النموذج.")
     shell_cost = 120 * 0.0001
