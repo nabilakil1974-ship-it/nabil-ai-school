@@ -226,10 +226,13 @@ class Hold:
         self.code_id, self.op_id, self.service, self.held, self.already = code_id, op_id, service, held, already
 
 
-async def hold(row, service: str, units: float, op_id: str, approved: bool) -> Hold:
+async def hold(row, service: str, units: float, op_id: str, approved: bool, reserve_usd: Optional[float] = None) -> Hold:
     cfg = config()
     q = quote(service, units, cfg)
     need = cfg["prices"][service]["need"]
+    reserve = max(float(q["hold"]), float(reserve_usd or 0.0))
+    if not math.isfinite(reserve) or reserve <= 0:
+        raise HTTPException(status_code=400, detail="قيمة الحجز المؤقت غير صالحة.")
     if need not in osk.PACKAGES[row.package]["services"]:
         raise HTTPException(status_code=403, detail={"wallet": "package", "message": f"هالخدمة مش ضمن باقة {osk.PACKAGES[row.package]['label']}."})
     op_id = (op_id or secrets.token_hex(12))[:120]
@@ -243,8 +246,8 @@ async def hold(row, service: str, units: float, op_id: str, approved: bool) -> H
                 return Hold(row.id, op_id, service, old.held_usd)
             fresh = c.execute(select(osk._codes).where(osk._codes.c.id == row.id)).first()
             t = totals(fresh, c)
-            if fresh.status == "exhausted" or t["available_usd"] + 1e-9 < q["hold"]:
-                msg = NEW_CODE if t["left_usd"] <= 1e-6 else f"رصيدك ما بيكفّي لهالخدمة (باقي {t['percent_left']}%). اطلب كود جديد — 70114995 (الأستاذ نبيل، واتساب)"
+            if fresh.status == "exhausted" or t["available_usd"] + 1e-9 < reserve:
+                msg = NEW_CODE if t["left_usd"] <= 1e-6 else f"رصيدك المتاح لا يكفي لحجز الحد الأعلى المؤقت لهذه الخدمة (باقي {t['percent_left']}%). اطلب كود جديد — 70114995 (الأستاذ نبيل، واتساب)"
                 raise HTTPException(status_code=402, detail={"wallet": "empty", "message": msg, "phone": "70114995", "percent_left": t["percent_left"]})
             if not approved and q["kind"] == "fixed":           # the price first, as a % of what is left; nothing runs before «موافق»
                 share = 100 * q["price"] / t["left_usd"] if t["left_usd"] > 0 else 100
@@ -253,16 +256,16 @@ async def hold(row, service: str, units: float, op_id: str, approved: bool) -> H
                                                                        "text": f"{q['label']}: بينخصم {_pct(share)} من رصيدك الباقي"}})
             exp = _now() + timedelta(minutes=HOLD_MINUTES.get(service, 20))
             if old is not None:
-                c.execute(update(ops).where(ops.c.id == old.id).values(status="held", held_usd=q["hold"], units=units, expires_at=exp, service=service))
+                c.execute(update(ops).where(ops.c.id == old.id).values(status="held", held_usd=reserve, units=units, expires_at=exp, service=service))
             else:
-                c.execute(insert(ops).values(code_id=row.id, op_id=op_id, service=service, units=units, held_usd=q["hold"],
+                c.execute(insert(ops).values(code_id=row.id, op_id=op_id, service=service, units=units, held_usd=reserve,
                                              status="held", expires_at=exp, created_at=_now()))
-    return Hold(row.id, op_id, service, q["hold"])
+    return Hold(row.id, op_id, service, reserve)
 
 
 async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: float = 0, out_chars: float = 0,
                  real_cost: Optional[float] = None, key_cost: float = 0.0, provider: str = "", model: str = "",
-                 on_key: bool = False) -> Dict[str, Any]:
+                 on_key: bool = False, price_override: Optional[float] = None) -> Dict[str, Any]:
     """Success → charged once (never more than was reserved); failure → released, nothing taken."""
     if h is None or h.already:
         return {"charged": 0.0, "already": bool(h and h.already)}
@@ -277,7 +280,13 @@ async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: 
                 c.execute(update(ops).where(ops.c.id == r.id).values(status="released", settled_at=_now(), provider=provider[:40], model=model[:80]))
                 return {"charged": 0.0, "released": True}
             n = r.units if units is None else units
-            if p["kind"] == "fixed":
+            if price_override is not None:
+                price = float(price_override)
+                if not math.isfinite(price) or price < 0:
+                    raise ValueError("قيمة التسوية النهائية غير صالحة.")
+                if price > float(r.held_usd) + 1e-9:
+                    raise ValueError(f"التكلفة النهائية {price:.6f}$ تتجاوز الحجز المؤقت {r.held_usd:.6f}$؛ لم يُخصم شيء.")
+            elif p["kind"] == "fixed":
                 price = fixed_price(p, n)
                 real = float(p.get("real") or 0) * math.ceil(max(n, 1) / max(int(p.get("per") or 1), 1)) if real_cost is None else real_cost
             else:
@@ -287,7 +296,7 @@ async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: 
                     market = max(market, key_cost)              # what the paid key really cost is the market price
                 price = market * float(p.get("markup") or 1)
                 real = market if real_cost is None else real_cost
-            price = round(min(price, r.held_usd), 6)
+            price = round(price if price_override is not None else min(price, r.held_usd), 6)
             key_cost = min(key_cost, price)
             c.execute(update(ops).where(ops.c.id == r.id).values(
                 status="charged", price_usd=price, real_cost_usd=round(real, 6), key_cost_usd=round(key_cost, 6),
