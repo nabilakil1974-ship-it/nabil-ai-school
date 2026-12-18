@@ -33,7 +33,7 @@ jobs:
         run: |
           python -m py_compile experiments/gemini-direct-agent/openrouter_student_keys.py
           python -m py_compile experiments/gemini-direct-agent/wallet.py
-      - name: Test durable PowerPoint storage and wallet idempotency
+      - name: Test ephemeral PowerPoint delivery and wallet idempotency
         run: python -m unittest discover -s experiments/gemini-direct-agent/tests -p "test_powerpoint_*.py" -v
       - name: Check PowerPoint browser JavaScript
         run: |
