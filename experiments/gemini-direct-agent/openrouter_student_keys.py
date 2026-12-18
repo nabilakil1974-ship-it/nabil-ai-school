@@ -662,8 +662,8 @@ async def _pptx_estimate_for(row, key: str, model: str):
         model_cost = 10500 * float(pricing.get("prompt") or 0) + 14000 * float(pricing.get("completion") or 0)
     except (TypeError, ValueError):
         raise HTTPException(status_code=502, detail="تعذّر قراءة تسعير النموذج.")
-    shell_cost = 120 * 0.0001
-    model_estimate = round(model_cost + shell_cost, 4)
+    # Shell/container execution has been removed; estimate only the model generation cost.
+    model_estimate = round(model_cost, 4)
     # Student's final price is exactly 2x the actual OpenRouter cost.
     # Estimate a likely charge, and temporarily reserve a wider ceiling (3.2x provider estimate).
     total = round(model_estimate * 2.0, 4)
