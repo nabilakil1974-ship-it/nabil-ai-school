@@ -384,7 +384,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 review_items = review_library.json()["items"]
                 self.assertEqual(len(review_items), 2)
                 review_item = next(item for item in review_items
-                                   if item["id"] == "mock-billing-review-job-0001")
+                                   if item["job_id"] == "mock-billing-review-job-0001")
                 self.assertEqual(review_item["status"], "billing_review")
                 self.assertIn("مراجعة التكلفة", review_item["message"])
                 review_download = client.get(
