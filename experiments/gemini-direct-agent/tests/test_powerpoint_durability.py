@@ -56,6 +56,54 @@ class PowerPointDurabilityTests(unittest.TestCase):
         self.assertNotIn("file_id", columns)
 
 
+    def test_internal_artifact_callback_requires_token_and_keeps_bytes_in_memory(self):
+        job_id = "callback-test-job-0001"
+        pptx = io.BytesIO()
+        with zipfile.ZipFile(pptx, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("[Content_Types].xml", "<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'/>")
+            archive.writestr("ppt/presentation.xml", "<presentation/>")
+            for n in range(1, 5):
+                archive.writestr(f"ppt/media/image{n}.png", (f"test-image-{n}-" * 300).encode())
+            for i in range(1, 9):
+                archive.writestr(f"ppt/slides/slide{i}.xml",
+                    "<p:sld xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main' "
+                    "xmlns:a='http://schemas.openxmlformats.org/drawingml/2006/main'>"
+                    "<p:cSld><p:spTree><p:pic/><p:sp><p:txBody><a:p><a:r><a:t>"
+                    f"NABIL AI callback slide {i}"
+                    "</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>")
+                archive.writestr(f"ppt/slides/_rels/slide{i}.xml.rels",
+                    "<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'>"
+                    f"<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='../media/image{(i - 1) % 4 + 1}.png'/>"
+                    "</Relationships>")
+                archive.writestr(f"ppt/notesSlides/notesSlide{i}.xml",
+                    "<p:notes xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main'/>")
+        raw = pptx.getvalue()
+        with osk._engine().begin() as conn:
+            conn.execute(osk.insert(osk._pptx_jobs).values(
+                id=job_id, code_id=self.code_id, op_id="callback-operation-0001",
+                status="running", progress=20, message="running",
+                created_at=osk._now(), updated_at=osk._now()))
+        osk._PPTX_ARTIFACT_TOKENS[job_id] = "callback-secret"
+        app = FastAPI()
+        app.include_router(osk.router)
+        with TestClient(app) as client:
+            denied = client.post(f"/api/internal/powerpoint/jobs/{job_id}/artifact",
+                content=raw, headers={"Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation"})
+            self.assertEqual(denied.status_code, 403)
+            accepted = client.post(f"/api/internal/powerpoint/jobs/{job_id}/artifact",
+                content=raw, headers={"Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                                      "x-nabil-artifact-token": "callback-secret"})
+            self.assertEqual(accepted.status_code, 200, accepted.text)
+            self.assertTrue(accepted.json()["accepted"])
+            self.assertEqual(accepted.json()["slides"], 8)
+            self.assertEqual(accepted.json()["media"], 4)
+        self.assertEqual(osk._PPTX_ARTIFACTS[job_id][0], raw)
+        with osk._engine().connect() as conn:
+            stored = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
+        self.assertFalse(hasattr(stored, "result"))
+        osk._PPTX_ARTIFACTS.pop(job_id, None)
+        osk._PPTX_ARTIFACT_TOKENS.pop(job_id, None)
+
     def test_legacy_database_migration_adds_library_columns(self):
         from sqlalchemy import create_engine, inspect, text
         engine = create_engine("sqlite://")
