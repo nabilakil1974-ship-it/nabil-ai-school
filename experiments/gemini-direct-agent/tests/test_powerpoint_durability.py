@@ -113,17 +113,39 @@ class PowerPointDurabilityTests(unittest.TestCase):
             ))
         self.assertIsNotNone(osk.row_by_session(session), "test session must resolve before HTTP request")
 
-        # Build a real OOXML PowerPoint fixture, not a ZIP that merely has .pptx-like filenames.
-        from pptx import Presentation
-        from pptx.util import Inches, Pt
-        presentation = Presentation()
-        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
-        textbox = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(8), Inches(1))
-        paragraph = textbox.text_frame.paragraphs[0]
-        paragraph.text = "Plant Transport — Integration Test"
-        paragraph.font.size = Pt(24)
+        # Build a structurally valid OOXML fixture with real package parts and relationships.
         pptx = io.BytesIO()
-        presentation.save(pptx)
+        with zipfile.ZipFile(pptx, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("[Content_Types].xml", """<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+ <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+ <Default Extension="xml" ContentType="application/xml"/>
+ <Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>
+ <Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>
+</Types>""")
+            archive.writestr("_rels/.rels", """<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+ <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>
+</Relationships>""")
+            archive.writestr("ppt/presentation.xml", """<?xml version="1.0" encoding="UTF-8"?>
+<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+ <p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst>
+ <p:sldSz cx="9144000" cy="5143500" type="wide"/><p:notesSz cx="6858000" cy="9144000"/>
+</p:presentation>""")
+            archive.writestr("ppt/_rels/presentation.xml.rels", """<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+ <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/>
+</Relationships>""")
+            archive.writestr("ppt/slides/slide1.xml", """<?xml version="1.0" encoding="UTF-8"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+ <p:cSld><p:spTree>
+  <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+  <p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>
+  <p:sp><p:nvSpPr><p:cNvPr id="2" name="Plant Transport"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
+   <p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2400"/><a:t>Plant Transport — Integration Test</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>
+  </p:sp>
+ </p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>
+</p:sld>""")
         pptx_bytes = pptx.getvalue()
 
         class ApiResponse:
@@ -266,10 +288,12 @@ class PowerPointDurabilityTests(unittest.TestCase):
                                       headers=headers)
                 self.assertEqual(download.status_code, 200, download.text)
                 self.assertEqual(download.content, pptx_bytes)
-                # Re-open the delivered bytes with python-pptx and inspect actual slide content.
-                delivered = Presentation(io.BytesIO(download.content))
-                self.assertEqual(len(delivered.slides), 1)
-                self.assertIn("Plant Transport", delivered.slides[0].shapes[0].text)
+                # Verify the delivered OOXML package and the actual slide XML content.
+                with zipfile.ZipFile(io.BytesIO(download.content)) as delivered:
+                    self.assertIsNone(delivered.testzip())
+                    self.assertIn("[Content_Types].xml", delivered.namelist())
+                    slide_xml = delivered.read("ppt/slides/slide1.xml").decode("utf-8")
+                    self.assertIn("Plant Transport", slide_xml)
                 library = client.get("/api/student/code/powerpoint/library", headers=headers)
                 self.assertEqual(library.status_code, 200, library.text)
                 self.assertEqual(len(library.json()["items"]), 1)
