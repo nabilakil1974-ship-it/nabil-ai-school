@@ -97,6 +97,40 @@ class PowerPointDurabilityTests(unittest.TestCase):
             self.assertEqual(row.status, "released")
         asyncio.run(run())
 
+    def test_pptx_quality_gate_rejects_missing_real_media_relationships(self):
+        pptx = io.BytesIO()
+        with zipfile.ZipFile(pptx, "w") as archive:
+            archive.writestr("[Content_Types].xml", "<Types/>")
+            archive.writestr("ppt/presentation.xml", "<presentation/>")
+            archive.writestr("ppt/media/image1.png", b"x" * 3000)
+            for i in range(1, 9):
+                archive.writestr(f"ppt/slides/slide{i}.xml",
+                    f"<p:sld xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main' "
+                    f"xmlns:a='http://schemas.openxmlformats.org/drawingml/2006/main'><p:spTree><p:sp>"
+                    f"<a:t>NABIL AI {i}</a:t></p:sp></p:spTree></p:sld>")
+                archive.writestr(f"ppt/notesSlides/notesSlide{i}.xml", "<notes/>")
+        with self.assertRaisesRegex(RuntimeError, "غير مرتبطة بأي شريحة"):
+            osk._pptx_validate_artifact(pptx.getvalue())
+
+    def test_pptx_quality_gate_rejects_duplicate_slides(self):
+        pptx = io.BytesIO()
+        with zipfile.ZipFile(pptx, "w") as archive:
+            archive.writestr("[Content_Types].xml", "<Types/>")
+            archive.writestr("ppt/presentation.xml", "<presentation/>")
+            archive.writestr("ppt/media/image1.png", b"x" * 3000)
+            for i in range(1, 9):
+                archive.writestr(f"ppt/slides/slide{i}.xml",
+                    "<p:sld xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main' "
+                    "xmlns:a='http://schemas.openxmlformats.org/drawingml/2006/main'><p:spTree>"
+                    "<p:pic/><p:sp><a:t>NABIL AI repeated</a:t></p:sp></p:spTree></p:sld>")
+                archive.writestr(f"ppt/slides/_rels/slide{i}.xml.rels",
+                    "<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'>"
+                    "<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='../media/image1.png'/>"
+                    "</Relationships>")
+                archive.writestr(f"ppt/notesSlides/notesSlide{i}.xml", "<notes/>")
+        with self.assertRaisesRegex(RuntimeError, "شريحة مكررة"):
+            osk._pptx_validate_artifact(pptx.getvalue())
+
     def test_nested_openrouter_file_reference_is_found(self):
         cid, fid = osk._pptx_find_file({"output": [{"content": [{"container_id": "container_test",
             "files": [{"file_id": "cfile_test"}]}]}]})
@@ -113,11 +147,35 @@ class PowerPointDurabilityTests(unittest.TestCase):
         self.assertIsNotNone(osk.row_by_session(session), "test session must resolve before HTTP request")
 
         pptx = io.BytesIO()
-        with zipfile.ZipFile(pptx, "w") as archive:
+        with zipfile.ZipFile(pptx, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("[Content_Types].xml", "<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'/>")
             archive.writestr("ppt/presentation.xml", "<presentation/>")
-            archive.writestr("ppt/slides/slide1.xml", "<slide/>")
-            archive.writestr("ppt/media/image1.png", b"fake-image")
+            archive.writestr("ppt/media/image1.png", b"fake-image-bytes-" * 300)
+            for i in range(1, 9):
+                slide = (
+                    "<p:sld xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main' "
+                    "xmlns:a='http://schemas.openxmlformats.org/drawingml/2006/main'>"
+                    "<p:cSld><p:spTree><p:pic/><p:sp><p:txBody><a:p><a:r><a:t>"
+                    f"NABIL AI lesson slide {i}"
+                    "</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"
+                )
+                archive.writestr(f"ppt/slides/slide{i}.xml", slide)
+                archive.writestr(
+                    f"ppt/slides/_rels/slide{i}.xml.rels",
+                    "<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'>"
+                    "<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='../media/image1.png'/>"
+                    "</Relationships>"
+                )
+                archive.writestr(
+                    f"ppt/notesSlides/notesSlide{i}.xml",
+                    "<p:notes xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main'/>"
+                )
         pptx_bytes = pptx.getvalue()
+        validation = osk._pptx_validate_artifact(pptx_bytes)
+        self.assertTrue(validation["valid"])
+        self.assertEqual(validation["slides"], 8)
+        self.assertEqual(validation["media"], 1)
+        self.assertEqual(validation["notes"], 8)
 
         class ApiResponse:
             status_code = 200
