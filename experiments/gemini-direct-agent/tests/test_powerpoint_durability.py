@@ -104,7 +104,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
             self.assertEqual(accepted.status_code, 200, accepted.text)
             self.assertTrue(accepted.json()["accepted"])
             self.assertEqual(accepted.json()["slides"], 8)
-            self.assertEqual(accepted.json()["media"], 4)
+            self.assertEqual(accepted.json()["media"], 2)
         self.assertEqual(osk._PPTX_ARTIFACTS[job_id][0], raw)
         with osk._engine().connect() as conn:
             stored = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
@@ -239,7 +239,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 archive.writestr(
                     f"ppt/slides/_rels/slide{i}.xml.rels",
                     "<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'>"
-                    f"<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='../media/image{(i - 1) % 4 + 1}.png'/>"
+                    f"<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='../media/image{(i - 1) % 2 + 1}.png'/>"
                     "</Relationships>"
                 )
                 archive.writestr(
@@ -314,10 +314,10 @@ class PowerPointDurabilityTests(unittest.TestCase):
                     job = conn.execute(osk.select(osk._pptx_jobs).where(
                         osk._pptx_jobs.c.op_id == "mock-e2e-powerpoint-op-0001")).first()
                     conn.execute(osk.update(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job.id).values(
-                        status="artifact_received", slides=8, media=4))
+                        status="artifact_received", slides=8, media=2))
                 self.self_assets = osk._PPTX_IMAGE_ASSETS.get(job.id)
                 if not self.self_assets_ready():
-                    raise AssertionError("four image assets were not prepared before Shell")
+                    raise AssertionError("two image assets were not prepared before Shell")
                 osk._PPTX_ARTIFACTS[job.id] = (pptx_bytes, osk.time.monotonic() + osk._PPTX_ARTIFACT_TTL_SECONDS)
                 return FakeHttpResponse(body={
                     "usage": {"cost": 0.02},
