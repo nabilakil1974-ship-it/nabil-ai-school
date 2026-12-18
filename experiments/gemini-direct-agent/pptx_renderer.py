@@ -264,6 +264,88 @@ def _visual(slide, visual: dict, rtl: bool):
                          bold=(ri == 0), align=PP_ALIGN.CENTER, rtl=rtl, margin=0.02)
 
 
+
+def _validate_pptx_package(raw: bytes, expected_slides: int) -> dict:
+    """Inspect the actual OOXML package, not just the in-memory slide model."""
+    import hashlib
+    import xml.etree.ElementTree as ET
+
+    if not isinstance(raw, (bytes, bytearray)) or len(raw) < 2048:
+        raise RuntimeError("ملف PowerPoint فارغ أو غير مكتمل.")
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            bad = zf.testzip()
+            if bad:
+                raise RuntimeError(f"ملف PPTX تالف داخل الحزمة: {bad}")
+            names = set(zf.namelist())
+            required = {
+                "[Content_Types].xml", "_rels/.rels",
+                "ppt/presentation.xml", "ppt/_rels/presentation.xml.rels",
+            }
+            missing = sorted(required - names)
+            if missing:
+                raise RuntimeError("أجزاء OOXML الأساسية مفقودة: " + ", ".join(missing))
+            slide_names = sorted(
+                (n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
+                key=lambda n: int(re.search(r"slide(\d+)", n).group(1)),
+            )
+            note_names = sorted(
+                (n for n in names if re.fullmatch(r"ppt/notesSlides/notesSlide\d+\.xml", n)),
+                key=lambda n: int(re.search(r"notesSlide(\d+)", n).group(1)),
+            )
+            if len(slide_names) != expected_slides or not 16 <= len(slide_names) <= 24:
+                raise RuntimeError("عدد الشرائح الفعلي داخل PPTX لا يطابق العدد المتوقع أو خارج النطاق التعليمي.")
+            if len(note_names) != len(slide_names):
+                raise RuntimeError("ملاحظات الأستاذ غير موجودة لكل شريحة.")
+            ns = {
+                "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
+                "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
+            }
+            seen_content = set()
+            total_shapes = 0
+            for index, slide_name in enumerate(slide_names, 1):
+                root = ET.fromstring(zf.read(slide_name))
+                texts = [
+                    (node.text or "").strip()
+                    for node in root.findall(".//a:t", ns)
+                    if (node.text or "").strip()
+                ]
+                if "NABIL AI" not in texts:
+                    raise RuntimeError(f"ترويسة NABIL AI مفقودة من الشريحة {index}.")
+                meaningful = [t for t in texts if t != "NABIL AI" and not re.fullmatch(r"\d{1,3}", t)]
+                if not meaningful:
+                    raise RuntimeError(f"الشريحة {index} فارغة أو لا تحتوي محتوى تعليمياً.")
+                normalized = " | ".join(meaningful)
+                digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+                if digest in seen_content:
+                    raise RuntimeError(f"اكتُشفت شريحة مكررة في المحتوى عند الشريحة {index}.")
+                seen_content.add(digest)
+                shape_count = len(root.findall(".//p:sp", ns)) + len(root.findall(".//p:pic", ns)) + len(root.findall(".//p:graphicFrame", ns))
+                if shape_count < 4:
+                    raise RuntimeError(f"الشريحة {index} لا تحتوي عناصر تصميم ومحتوى كافية.")
+                total_shapes += shape_count
+                notes_root = ET.fromstring(zf.read(note_names[index - 1]))
+                note_text = " ".join(
+                    (node.text or "").strip()
+                    for node in notes_root.findall(".//a:t", ns)
+                    if (node.text or "").strip()
+                )
+                if len(note_text) < 10:
+                    raise RuntimeError(f"ملاحظات الأستاذ فارغة أو ناقصة في الشريحة {index}.")
+            return {
+                "slides": len(slide_names),
+                "notes": len(note_names),
+                "shapes": total_shapes,
+                "media": sum(1 for n in names if n.startswith("ppt/media/") and not n.endswith("/")),
+                "bytes": len(raw),
+                "valid": True,
+            }
+    except zipfile.BadZipFile as exc:
+        raise RuntimeError("الملف الناتج ليس حزمة PPTX سليمة.") from exc
+    except ET.ParseError as exc:
+        raise RuntimeError("تحتوي حزمة PowerPoint على XML غير صالح.") from exc
+
+
 def render_pptx(deck: Any) -> tuple[bytes, int, int]:
     data = validate_deck(deck)
     prs = Presentation()
@@ -323,15 +405,5 @@ def render_pptx(deck: Any) -> tuple[bytes, int, int]:
     prs.save(stream)
     raw = stream.getvalue()
     import zipfile
-    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-        bad = zf.testzip()
-        names = set(zf.namelist())
-        if bad or "ppt/presentation.xml" not in names:
-            raise RuntimeError("فشل فحص بنية ملف PowerPoint الناتج.")
-        slides = [n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
-        if len(slides) != len(data["slides"]):
-            raise RuntimeError("عدد الشرائح داخل الملف لا يطابق المحتوى المرسل.")
-        if not all(b"NABIL AI" in zf.read(n) for n in slides):
-            raise RuntimeError("هوية NABIL AI غير موجودة في إحدى الشرائح.")
-        media = [n for n in names if n.startswith("ppt/media/")]
-    return raw, len(slides), len(media)
+    report = _validate_pptx_package(raw, len(data["slides"]))
+    return raw, report["slides"], report["media"]
