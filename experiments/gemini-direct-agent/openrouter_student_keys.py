@@ -648,7 +648,7 @@ async def _pptx_estimate_for(row, key: str, model: str):
     quote = wallet.quote("powerpoint")
     image_quote = wallet.quote("images", PPTX_IMAGE_COUNT)
     image_provider_estimate = round(float(wallet.config()["rates"]["image"]) * PPTX_IMAGE_COUNT, 4)
-    total = round(float(quote["price"]) + model_estimate + float(image_quote["price"]) + image_provider_estimate, 4)
+    total = round(max(float(quote["price"]), model_estimate) + float(image_quote["price"]), 4)
     upper = round(total + max(0.05, model_estimate * 0.6), 4)
     await _refresh(row)
     with _engine().connect() as conn:
@@ -945,7 +945,7 @@ async def _pptx_finalize_job(job, row):
     image_op = (job.op_id + "-images")[:120]
     image_hold = wallet.Hold(row.id, image_op, "images", 0.0)
     if int(job.generated_images or 0) > 0:
-        image_settlement = await wallet.settle(image_hold, True, real_cost=actual_image, key_cost=actual_image,
+        image_settlement = await wallet.settle(image_hold, True, units=int(job.generated_images), real_cost=actual_image, key_cost=actual_image,
             provider="openrouter-image-generation", model=PPTX_IMAGE_MODEL)
         charged += float(image_settlement.get("charged") or 0.0)
     else:
@@ -1093,6 +1093,7 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         image_items = [x for x in (data.get("output") or []) if isinstance(x, dict)
             and x.get("type") == "openrouter:image_generation" and x.get("result")]
         image_count = len(image_items)
+        image_cost = round(float(wallet.config()["rates"]["image"]) * min(image_count, PPTX_IMAGE_COUNT), 4)
         if image_count != PPTX_IMAGE_COUNT:
             raise RuntimeError(f"عدد الصور المولدة غير مطابق للمواصفات (المطلوب {PPTX_IMAGE_COUNT} صور).")
         with _engine().connect() as conn:
@@ -1110,7 +1111,6 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
             await _refresh(row)
             refreshed = row_by_session(session)
             actual = max(0.0, float(refreshed.spent_usd or 0.0) - float(row.spent_usd or 0.0)) if refreshed else 0.0
-        image_cost = round(float(wallet.config()["rates"]["image"]) * image_count, 4)
         await _pptx_update_job(job_id, status="finalizing", progress=96,
             message="اجتاز الملف فحص الجودة؛ يجري تثبيت الرصيد قبل التنزيل.",
             actual_cost_usd=actual, actual_image_cost_usd=image_cost, generated_images=image_count,
@@ -1134,7 +1134,7 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         if image_hold is not None:
             try:
                 if image_count:
-                    await wallet.settle(image_hold, True, real_cost=image_cost, key_cost=image_cost,
+                    await wallet.settle(image_hold, True, units=min(image_count, PPTX_IMAGE_COUNT), real_cost=image_cost, key_cost=image_cost,
                         provider="openrouter-image-generation", model=PPTX_IMAGE_MODEL)
                 else:
                     await wallet.settle(image_hold, False, provider="openrouter-image-generation", model=PPTX_IMAGE_MODEL)
