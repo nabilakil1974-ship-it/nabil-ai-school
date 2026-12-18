@@ -1066,6 +1066,76 @@ async def _pptx_finalize_job(job, row):
 
 
 
+def _pptx_visual_layout_report(zf: zipfile.ZipFile, slide_names: list[str]) -> dict[str, Any]:
+    """Validate header bounds, collisions, and dominant RTL/LTR paragraph settings."""
+    import xml.etree.ElementTree as ET
+    ns = {"a":"http://schemas.openxmlformats.org/drawingml/2006/main",
+          "p":"http://schemas.openxmlformats.org/presentationml/2006/main"}
+    emu = 914400
+    presentation = ET.fromstring(zf.read("ppt/presentation.xml"))
+    size = presentation.find(".//p:sldSz", ns)
+    if size is None:
+        raise RuntimeError("تعذّر تحديد أبعاد الشرائح لفحص الترويسة.")
+    sw, sh = int(size.attrib["cx"]), int(size.attrib["cy"])
+
+    def get_box(element, kind):
+        xfrm = element.find("./p:xfrm", ns) if kind == "graphicFrame" else element.find("./p:spPr/a:xfrm", ns)
+        if xfrm is None: return None
+        off, ext = xfrm.find("a:off", ns), xfrm.find("a:ext", ns)
+        if off is None or ext is None: return None
+        x, y = int(off.attrib["x"]), int(off.attrib["y"])
+        return x, y, x + int(ext.attrib["cx"]), y + int(ext.attrib["cy"])
+
+    report = []
+    for slide_name in slide_names:
+        root = ET.fromstring(zf.read(slide_name))
+        elements, paragraphs, headers = [], [], []
+        for kind, tag in (("sp","p:sp"),("pic","p:pic"),("graphicFrame","p:graphicFrame")):
+            for element in root.findall(f".//{tag}", ns):
+                text_value = "".join(n.text or "" for n in element.findall(".//a:t", ns))
+                box = get_box(element, kind)
+                if box is not None: elements.append((element,text_value,box))
+                if kind == "sp" and "NABIL AI" in text_value: headers.append((element,box))
+                if kind == "sp":
+                    for para in element.findall(".//a:p", ns):
+                        value = "".join(n.text or "" for n in para.findall(".//a:t", ns)).strip()
+                        if value: paragraphs.append((para,value,"NABIL AI" in text_value))
+        if len(headers) != 1 or headers[0][1] is None:
+            raise RuntimeError(f"ترويسة NABIL AI غير واضحة أو مكررة في {slide_name}.")
+        header, box = headers[0]; x1,y1,x2,y2 = box
+        if not (0 <= x1 < x2 <= sw and 0 <= y1 < y2 <= sh):
+            raise RuntimeError(f"ترويسة NABIL AI خارج حدود الشريحة: {slide_name}.")
+        if y2 > int(.85*emu) or x1 < int(.10*emu) or x2 > sw-int(.10*emu):
+            raise RuntimeError(f"موضع ترويسة NABIL AI خارج نطاق الشريط العلوي الآمن: {slide_name}.")
+        if x2-x1 < int(1.25*emu) or y2-y1 > int(.75*emu):
+            raise RuntimeError(f"أبعاد ترويسة NABIL AI غير مناسبة أو قد تؤدي إلى قصّها: {slide_name}.")
+        for element, other_text, other in elements:
+            if element is header: continue
+            ox1,oy1,ox2,oy2=other
+            intersects=max(x1,ox1)<min(x2,ox2) and max(y1,oy1)<min(y2,oy2)
+            background_only=not other_text.strip() and ox1<=x1 and oy1<=y1 and ox2>=x2 and oy2>=y2
+            if intersects and not background_only:
+                raise RuntimeError(f"ترويسة NABIL AI تتداخل مع عنصر آخر في {slide_name}.")
+        arabic=sum(1 for _,v,b in paragraphs if not b for c in v if "\u0600"<=c<="\u08FF")
+        latin=sum(1 for _,v,b in paragraphs if not b for c in v if ("A"<=c<="Z") or ("a"<=c<="z"))
+        if arabic+latin == 0: raise RuntimeError(f"لا توجد نصوص كافية لتحديد اتجاه الشريحة: {slide_name}.")
+        rtl_expected=arabic>latin
+        for para,_,brand in paragraphs:
+            ppr=para.find("a:pPr",ns)
+            if ppr is None: raise RuntimeError(f"فقرة بلا خصائص اتجاه ومحاذاة في {slide_name}.")
+            rtl,align=ppr.attrib.get("rtl"),ppr.attrib.get("algn")
+            if brand:
+                if rtl not in ("0","false") or align not in ("l","ctr"):
+                    raise RuntimeError(f"يجب أن تبقى علامة NABIL AI باتجاه LTR ومحاذاة سليمة في {slide_name}.")
+            elif rtl_expected:
+                if rtl not in ("1","true") or align not in ("r","ctr"):
+                    raise RuntimeError(f"اتجاه RTL أو محاذاة النص العربي غير صحيحة في {slide_name}.")
+            elif rtl not in ("0","false") or align not in ("l","ctr"):
+                raise RuntimeError(f"اتجاه LTR أو محاذاة النص اللاتيني غير صحيحة في {slide_name}.")
+        report.append({"slide":slide_name,"header":"valid","direction":"RTL" if rtl_expected else "LTR"})
+    return {"slides_checked":len(report),"layout":report}
+
+
 def _pptx_validate_artifact(raw: bytes) -> dict[str, Any]:
     """Validate the real PPTX package before temporary delivery or wallet settlement."""
     import hashlib
@@ -1129,7 +1199,9 @@ def _pptx_validate_artifact(raw: bytes) -> dict[str, Any]:
                 raise RuntimeError("التوزيع البصري ضعيف: عدد الشرائح التي تتضمن صوراً أو مخططات أقل من المطلوب.")
             if len(notes_names) < len(slide_names):
                 raise RuntimeError("ملاحظات الأستاذ غير موجودة لكل الشرائح.")
+            layout_report = _pptx_visual_layout_report(zf, slide_names)
             return {"slides":len(slide_names),"media":len(referenced_media),"notes":len(notes_names),
+                    "layout":layout_report,
                     "visual_slides":len(visual_slides),"bytes":len(raw),"valid":True}
     except zipfile.BadZipFile as exc:
         raise RuntimeError("الملف الناتج ليس حزمة PPTX/ZIP سليمة.") from exc

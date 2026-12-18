@@ -33,8 +33,25 @@ jobs:
         run: |
           python -m py_compile experiments/gemini-direct-agent/openrouter_student_keys.py
           python -m py_compile experiments/gemini-direct-agent/wallet.py
-      - name: Test ephemeral PowerPoint delivery and wallet idempotency
+      - name: Install LibreOffice renderer and PptxGenJS fixture engine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libreoffice-impress poppler-utils fonts-noto-core
+          npm install --prefix /tmp/nabil-pptx pptxgenjs
+      - name: Test ephemeral PowerPoint delivery and RTL/LTR visual quality
+        env:
+          NODE_PATH: /tmp/nabil-pptx/node_modules
+          PPTXGENJS_MODULE: /tmp/nabil-pptx/node_modules/pptxgenjs
+          PPTX_FIXTURE_DIR: /tmp/nabil-pptx-visual/fixtures
+          PPTX_PREVIEW_DIR: /tmp/nabil-pptx-visual/previews
         run: python -m unittest discover -s experiments/gemini-direct-agent/tests -p "test_powerpoint_*.py" -v
+      - name: Upload RTL/LTR visual preview artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: powerpoint-rtl-ltr-visual-previews
+          path: /tmp/nabil-pptx-visual/previews/*
+          if-no-files-found: error
+          retention-days: 7
       - name: Check PowerPoint browser JavaScript
         run: |
           python - <<'PY'

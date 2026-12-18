@@ -61,15 +61,17 @@ class PowerPointDurabilityTests(unittest.TestCase):
         pptx = io.BytesIO()
         with zipfile.ZipFile(pptx, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("[Content_Types].xml", "<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'/>")
-            archive.writestr("ppt/presentation.xml", "<presentation/>")
+            archive.writestr("ppt/presentation.xml", "<p:presentation xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main'><p:sldSz cx='12192000' cy='6858000'/></p:presentation>")
             for n in range(1, 5):
                 archive.writestr(f"ppt/media/image{n}.png", (f"test-image-{n}-" * 300).encode())
             for i in range(1, 9):
                 archive.writestr(f"ppt/slides/slide{i}.xml",
                     "<p:sld xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main' "
                     "xmlns:a='http://schemas.openxmlformats.org/drawingml/2006/main'>"
-                    "<p:cSld><p:spTree><p:pic/><p:sp><p:txBody><a:p><a:r><a:t>"
-                    f"NABIL AI callback slide {i}"
+                    "<p:cSld><p:spTree><p:pic/>"
+                    "<p:sp><p:spPr><a:xfrm><a:off x='384048' y='164592'/><a:ext cx='2057400' cy='384048'/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr rtl='0' algn='l'/><a:r><a:t>NABIL AI</a:t></a:r></a:p></p:txBody></p:sp>"
+                    "<p:sp><p:spPr><a:xfrm><a:off x='1000000' y='1000000'/><a:ext cx='5000000' cy='1000000'/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr rtl='0' algn='l'/><a:r><a:t>callback slide "
+                    f"{i}"
                     "</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>")
                 archive.writestr(f"ppt/slides/_rels/slide{i}.xml.rels",
                     "<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'>"
@@ -176,7 +178,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
         pptx = io.BytesIO()
         with zipfile.ZipFile(pptx, "w") as archive:
             archive.writestr("[Content_Types].xml", "<Types/>")
-            archive.writestr("ppt/presentation.xml", "<presentation/>")
+            archive.writestr("ppt/presentation.xml", "<p:presentation xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main'><p:sldSz cx='12192000' cy='6858000'/></p:presentation>")
             archive.writestr("ppt/media/image1.png", b"x" * 3000)
             for i in range(1, 9):
                 archive.writestr(f"ppt/slides/slide{i}.xml",
@@ -191,7 +193,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
         pptx = io.BytesIO()
         with zipfile.ZipFile(pptx, "w") as archive:
             archive.writestr("[Content_Types].xml", "<Types/>")
-            archive.writestr("ppt/presentation.xml", "<presentation/>")
+            archive.writestr("ppt/presentation.xml", "<p:presentation xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main'><p:sldSz cx='12192000' cy='6858000'/></p:presentation>")
             archive.writestr("ppt/media/image1.png", b"x" * 3000)
             for i in range(1, 9):
                 archive.writestr(f"ppt/slides/slide{i}.xml",
@@ -224,15 +226,17 @@ class PowerPointDurabilityTests(unittest.TestCase):
         pptx = io.BytesIO()
         with zipfile.ZipFile(pptx, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("[Content_Types].xml", "<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'/>")
-            archive.writestr("ppt/presentation.xml", "<presentation/>")
+            archive.writestr("ppt/presentation.xml", "<p:presentation xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main'><p:sldSz cx='12192000' cy='6858000'/></p:presentation>")
             archive.writestr("ppt/media/image1.png", b"fake-image-bytes-one-" * 300)
             archive.writestr("ppt/media/image2.png", b"fake-image-bytes-two-" * 300)
             for i in range(1, 9):
                 slide = (
                     "<p:sld xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main' "
                     "xmlns:a='http://schemas.openxmlformats.org/drawingml/2006/main'>"
-                    "<p:cSld><p:spTree><p:pic/><p:sp><p:txBody><a:p><a:r><a:t>"
-                    f"NABIL AI lesson slide {i}"
+                    "<p:cSld><p:spTree><p:pic/>"
+                    "<p:sp><p:spPr><a:xfrm><a:off x='384048' y='164592'/><a:ext cx='2057400' cy='384048'/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr rtl='0' algn='l'/><a:r><a:t>NABIL AI</a:t></a:r></a:p></p:txBody></p:sp>"
+                    "<p:sp><p:spPr><a:xfrm><a:off x='1000000' y='1000000'/><a:ext cx='5000000' cy='1000000'/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr rtl='0' algn='l'/><a:r><a:t>lesson slide "
+                    f"{i}"
                     "</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"
                 )
                 archive.writestr(f"ppt/slides/slide{i}.xml", slide)
