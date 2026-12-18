@@ -660,6 +660,7 @@ async def _pptx_plan_images(key: str, payload: PowerPointRequest) -> tuple[list[
         "instructions": PPTX_IMAGE_PLANNER_PROMPT,
         "input": f"عنوان الدرس: {payload.title}\nالصف: {payload.grade}\nاللغة: {payload.language}\nاستنتج المادة تلقائياً، ثم أنشئ أربعة أوصاف صور مختلفة ومتكاملة تخدم تسلسل الدرس.",
         "max_output_tokens": 2500,
+        "store": False,
     }
     async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=25)) as client:
         response = await client.post(BASE + "/responses",
@@ -1219,7 +1220,7 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
                 {"type": "openrouter:shell", "parameters": {"engine": "openrouter", "environment": {
                     "type": "container_auto", "network_policy": {"type": "allowlist",
                     "allowed_domains": ["registry.npmjs.org", "*.npmjs.org", "nabil-powerpoint-studio-lite.onrender.com"]}}}}
-            ], "max_output_tokens": 12000}
+            ], "max_output_tokens": 12000, "store": False}
         async with httpx.AsyncClient(timeout=httpx.Timeout(900, connect=25)) as client:
             response = await client.post(BASE + "/responses",
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
