@@ -239,7 +239,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
             "grade": "Grade 12",
             "language": "French",
             "slides": [
-                {"stage": ((i - 1) % 9) + 1, "section": "Stage " + str(((i - 1) % 9) + 1), "title": "Slide " + str(i),
+                {"stage": ((i - 1) // 2) + 1, "section": "Stage " + str(((i - 1) // 2) + 1), "title": "Slide " + str(i),
                  "body": "A clear explanation for students.",
                  "bullets": ["Key concept", "Worked example"],
                  "visual": ({"type": "steps", "items": ["Observe", "Explain"], "left": "", "right": "", "text": "", "rows": []} if i <= 6 else {"type": "none", "items": [], "left": "", "right": "", "text": "", "rows": []}),
@@ -354,6 +354,47 @@ class PowerPointDurabilityTests(unittest.TestCase):
         self.assertIsNone(saved.result)
         self.assertEqual(ledger.status, "released")
         self.assertEqual(float(ledger.price_usd or 0), 0.0)
+
+
+
+class PowerPointRendererValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.deck = {
+            "title": "Validation fixture", "subject": "Mathematics",
+            "grade": "Grade 12", "language": "English",
+            "slides": [
+                {
+                    "stage": stage, "section": f"Stage {stage}", "title": f"Slide {stage}",
+                    "body": "A short explanation.", "bullets": ["One point"],
+                    "visual": ({"type": "steps", "items": ["Observe", "Explain"]}
+                               if stage <= 6 else {"type": "none"}),
+                    "teacher_notes": "Explain the concept and check the expected student answer."
+                }
+                for stage in range(1, 10)
+            ]
+        }
+
+    def test_empty_visual_labels_do_not_pass_quality_gate(self):
+        from pptx_renderer import validate_deck
+        broken = json.loads(json.dumps(self.deck))
+        broken["slides"][0]["visual"] = {"type": "steps", "items": []}
+        with self.assertRaisesRegex(ValueError, "عنصرين واضحين"):
+            validate_deck(broken)
+
+    def test_visual_quality_gate_counts_only_renderable_visuals(self):
+        from pptx_renderer import validate_deck
+        broken = json.loads(json.dumps(self.deck))
+        for slide in broken["slides"][:6]:
+            slide["visual"] = {"type": "none"}
+        with self.assertRaisesRegex(ValueError, "ست شرائح"):
+            validate_deck(broken)
+
+    def test_stages_must_be_in_order(self):
+        from pptx_renderer import validate_deck
+        broken = json.loads(json.dumps(self.deck))
+        broken["slides"][4]["stage"] = 2
+        with self.assertRaisesRegex(ValueError, "ترتيب المراحل"):
+            validate_deck(broken)
 
 
 if __name__ == "__main__":
