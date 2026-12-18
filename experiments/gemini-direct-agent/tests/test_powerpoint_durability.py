@@ -371,6 +371,10 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 with osk._engine().connect() as conn:
                     stored = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
                 self.assertFalse(hasattr(stored, "result"))
+                self.assertIsNone(stored.title)
+                self.assertIsNone(stored.subject)
+                self.assertIsNone(stored.grade)
+                self.assertIsNone(stored.language)
                 self.assertEqual(FakeAsyncClient.post_calls, 6)
 
                 # A retry with the same operation ID must return the saved job, not call OpenRouter again.
