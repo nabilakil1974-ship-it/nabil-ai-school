@@ -98,6 +98,7 @@ function renderLibrary(){
   const card=document.createElement("article");card.style.cssText="border:1px solid var(--line);border-radius:12px;padding:12px;background:#0a2030";
   const h=document.createElement("strong");h.textContent=item.title;card.appendChild(h);
   const meta=document.createElement("div");meta.className="hint";meta.textContent=[item.subject,item.grade,item.language,item.slides+" شريحة",item.media+" وسائط",item.created_at?new Date(item.created_at).toLocaleDateString():""].filter(Boolean).join(" · ");card.appendChild(meta);
+  if(item.status==="billing_review"){const review=document.createElement("div");review.className="hint";review.textContent="بانتظار مراجعة التكلفة؛ لم يُخصم شيء. "+(item.message||"");card.appendChild(review);}
   const btn=document.createElement("button");btn.className="secondary";btn.style.marginTop="9px";btn.textContent="تنزيل العرض المحفوظ";
   btn.addEventListener("click",()=>downloadSaved(item.job_id,btn));card.appendChild(btn);root.appendChild(card);
  }
@@ -150,7 +151,7 @@ $("estimateBtn").addEventListener("click",async()=>{
    $("cost").textContent=Number(data.estimated_deduction_percent||0).toFixed(1)+"%";
    $("range").textContent="المتبقي حالياً: "+Number(data.balance_percent_left||0).toFixed(0)+"% من رصيد اشتراكك. الخصم النهائي = ضعفا تكلفة OpenRouter الفعلية فور اكتمال ملف PPTX واجتيازه الفحص وظهوره جاهزاً على صفحة الطالب، سواء نزّله الطالب أم لا. قبل الجاهزية يُحجز مبلغ مؤقت فقط ولا يُخصم.";
   $("estimate").style.display="block";
-  status("راجع النسبة التقديرية. موافقتك تنشئ حجزاً مؤقتاً فقط؛ الخصم النهائي لا يحدث إلا بعد اكتمال تنزيل ملف PPTX والتحقق منه.");
+  status("راجع النسبة التقديرية. موافقتك تنشئ حجزاً مؤقتاً فقط؛ الخصم النهائي يحدث فور جاهزية ملف PPTX وفحصه، ولا ينتظر تنزيل الطالب.");
   $("createBtn").disabled=false;
  }catch(e){status(e.message);}finally{busy(false);}
 });
