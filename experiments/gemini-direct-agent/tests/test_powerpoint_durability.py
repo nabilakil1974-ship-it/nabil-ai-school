@@ -156,8 +156,12 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 type(self).post_calls += 1
                 return FakeHttpResponse(body={
                     "usage": {"cost": 0.02},
-                    "output": [{"content": [{"container_id": "container_test",
-                        "files": [{"file_id": "cfile_test"}]}]}]
+                    "output": [
+                        {"type": "shell_call", "call_id": "shell_test", "status": "completed"},
+                        {"type": "shell_call_output", "call_id": "shell_test", "status": "completed", "exit_code": 0},
+                        {"content": [{"container_id": "container_test",
+                            "files": [{"file_id": "cfile_test"}]}]}
+                    ]
                 })
             async def get(self, *args, **kwargs):
                 type(self).get_calls += 1
