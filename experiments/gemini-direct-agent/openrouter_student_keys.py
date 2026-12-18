@@ -558,7 +558,7 @@ PPTX_SYSTEM_PROMPT = """أنت المؤلف التربوي والمصمم الب
 أضف ملاحظات فعلية ومفيدة لكل شريحة: شرح موسع، طريقة التقديم، أسئلة توجيهية، إجابات متوقعة، مفاتيح التصحيح، الأخطاء الشائعة، التمايز بين الدعم والإثراء، والزمن المقترح. لا تترك ملاحظات فارغة أو مكررة.
 
 7) التنفيذ التقني
-أنشئ PPTX حقيقياً باستخدام PptxGenJS داخل OpenRouter Shell الحالي. حافظ على Responses API وopenrouter:shell وPptxGenJS. لا تستبدل المحرك ولا تستخدم python-pptx.
+أنشئ PPTX حقيقياً باستخدام PptxGenJS داخل OpenRouter Shell الحالي. حافظ على Responses API وopenrouter:shell وPptxGenJS. لا تستبدل المحرك ولا تستخدم python-pptx. أنشئ مجلد العمل والتبعيات وملفات الصور كلها تحت /tmp فقط؛ اضبط HOME وnpm cache إلى /tmp، واستخدم npm --prefix /tmp/nabil-pptx حتى لا ينشأ أي ملف تحت home.
 استعمل الصور الناتجة من أداة OpenRouter image_generation وأدرجها داخل ملف PPTX فعلياً. نفّذ فحصاً ذاتياً قبل التسليم: ZIP سليم، 8 شرائح على الأقل، لا شرائح مكررة، هوية NABIL AI في كل شريحة، صور/وسائط مرتبطة فعلياً بالشرائح، ملاحظات لكل شريحة، ولا شرائح فارغة أو ناقصة.
 احفظ الملف النهائي مؤقتاً في /tmp/NABIL_AI_Professional_Lesson.pptx فقط، وليس في مجلد المنزل أو أي مجلد محفوظ في حاوية OpenRouter. أرسل الملف مباشرة إلى رابط التسليم الداخلي الذي سيعطيك إياه النظام عبر HTTP POST، ثم احذف الملف المؤقت وأي صور مؤقتة. لا تنشئ ملفاً دائماً ولا ترفع الناتج إلى Drive أو Files API أو مجلد home.
 إذا فشل أي شرط، أصلح الملف ثم أعد فحصه. لا تدّعِ نجاحاً غير مثبت.
@@ -589,7 +589,7 @@ def _pptx_prompt(p: PowerPointRequest, job_id: str, callback_token: str) -> str:
 
 استخدم أداة openrouter:image_generation لإنشاء صور تعليمية مخصصة (2K، 16:9) وأدرج الصور الناتجة فعلياً داخل PPTX. لا تكتفِ بوصفها. إذا تعذر توليد صورة، استخدم رسماً علمياً/تعليمياً أصلياً دقيقاً كبديل، ولا تضع placeholder.
 
-أنشئ العرض بـPptxGenJS داخل OpenRouter Shell. أضف ملاحظات المعلم لكل شريحة، ورسومات وجداول ومخططات حقيقية. افحص الملف قبل الإرسال وتأكد من سلامة ZIP والشرائح والوسائط والعلاقات والملاحظات وهوية NABIL AI. احفظه في /tmp/NABIL_AI_Professional_Lesson.pptx فقط، ولا تحفظه تحت ~/ أو /workspace/home.
+أنشئ مجلد العمل والتبعيات والصور كلها تحت /tmp فقط؛ اضبط HOME وnpm cache إلى /tmp، واستخدم npm --prefix /tmp/nabil-pptx حتى لا ينشأ أي ملف تحت home. أنشئ العرض بـPptxGenJS داخل OpenRouter Shell. أضف ملاحظات المعلم لكل شريحة، ورسومات وجداول ومخططات حقيقية. افحص الملف قبل الإرسال وتأكد من سلامة ZIP والشرائح والوسائط والعلاقات والملاحظات وهوية NABIL AI. احفظه في /tmp/NABIL_AI_Professional_Lesson.pptx فقط، ولا تحفظه تحت ~/ أو /workspace/home.
 
 بعد نجاح الفحص، أرسل الملف مباشرة إلى نقطة التسليم المؤقتة التالية باستخدام curl:
 POST {callback_url}
@@ -926,6 +926,8 @@ async def _pptx_finalize_job(job, row):
     import wallet
     if not job or job.status != "finalizing":
         return job
+    if job.id not in _PPTX_ARTIFACTS:
+        raise RuntimeError("ملف PowerPoint المؤقت لم يعد موجوداً في الذاكرة؛ لن نعلن اكتمال التسليم.")
     actual_total = float(job.actual_cost_usd or 0.0)
     actual_image = float(job.actual_image_cost_usd or 0.0)
     actual_text = max(0.0, actual_total - actual_image)
@@ -1209,11 +1211,6 @@ async def powerpoint_job_status(job_id: str, request: Request, background_tasks:
         job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
     if not job:
         raise HTTPException(status_code=404, detail="المهمة غير موجودة لهذا الكود.")
-    if job.status == "artifact_received":
-        await _pptx_update_job(job_id, status="finalizing", progress=96,
-            message="تم استلام الملف والتحقق منه؛ يجري تثبيت الرصيد.")
-        with _engine().connect() as conn:
-            job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
     if job.status == "finalizing":
         try:
             job = await _pptx_finalize_job(job, row)
@@ -1221,7 +1218,7 @@ async def powerpoint_job_status(job_id: str, request: Request, background_tasks:
             log.exception("PowerPoint job %s finalization recovery will retry on next status check", job_id)
             with _engine().connect() as conn:
                 job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
-    elif job.status in ("queued", "running"):
+    elif job.status in ("queued", "running", "artifact_received"):
         import wallet
         age = (_now() - (wallet._aware(job.updated_at) or _now())).total_seconds()
         if age > 1320:
