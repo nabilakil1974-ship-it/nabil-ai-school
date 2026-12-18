@@ -971,10 +971,24 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
             raw = dl.content
         # Validate without rewriting or rebuilding the original PPTX bytes.
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            bad_member = zf.testzip()
+            if bad_member:
+                raise RuntimeError(f"ملف PPTX تالف داخل الحزمة: {bad_member}")
             names = set(zf.namelist())
+            required_parts = {
+                "[Content_Types].xml", "_rels/.rels",
+                "ppt/presentation.xml", "ppt/_rels/presentation.xml.rels",
+            }
+            missing_parts = sorted(required_parts - names)
             slides = [n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
-            if "ppt/presentation.xml" not in names or not slides:
-                raise RuntimeError("الملف الذي أعاده OpenRouter ليس عرض PPTX سليماً.")
+            if missing_parts or not slides:
+                raise RuntimeError("ملف PPTX غير مكتمل؛ الأجزاء الناقصة: " + ", ".join(missing_parts or ["ppt/slides/slideN.xml"]))
+            import xml.etree.ElementTree as ET
+            for part in ("[Content_Types].xml", "ppt/presentation.xml", "ppt/_rels/presentation.xml.rels", *slides):
+                try:
+                    ET.fromstring(zf.read(part))
+                except Exception as xml_exc:
+                    raise RuntimeError(f"ملف PPTX يحتوي XML غير صالح في {part}: {xml_exc}") from xml_exc
             media = [n for n in names if n.startswith("ppt/media/")]
         _pptx_event(job_id, "artifact_downloaded", "اكتمل تنزيل ملف PPTX الأصلي من OpenRouter.",
                     details={"bytes": len(raw), "slides": len(slides), "media": len(media)})
