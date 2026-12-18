@@ -1068,6 +1068,17 @@ async def _pptx_finalize_job(job, row):
             _pptx_event(job.id, "billing_ledger_inconsistent", message, level="error",
                         details={"ledger_status": ledger.status, "price_usd": ledger.price_usd})
             raise RuntimeError(message)
+        ledger_real = float(ledger.real_cost_usd or 0.0)
+        if abs(charged - final_price) > 0.000001 or abs(ledger_real - actual) > 0.000001:
+            message = "سجل الخصم لا يطابق ضعفي تكلفة OpenRouter الفعلية؛ حُفظ الملف وأُحيلت العملية إلى مراجعة الفوترة دون خصم إضافي."
+            await _pptx_update_job(job.id, status="billing_review", progress=96,
+                message=message, charged_usd=charged,
+                error="Committed wallet ledger does not match the expected 2x provider cost.")
+            _pptx_event(job.id, "billing_ledger_amount_mismatch", message, level="error",
+                        details={"ledger_price_usd": charged, "expected_price_usd": final_price,
+                                 "ledger_real_cost_usd": ledger_real, "expected_real_cost_usd": actual})
+            with _engine().connect() as conn:
+                return conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job.id)).first()
     else:
         # No committed charge: release any outstanding hold and expose the file
         # in the student's library for free while billing is reviewed.
