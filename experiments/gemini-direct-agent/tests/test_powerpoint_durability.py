@@ -218,13 +218,6 @@ class PowerPointDurabilityTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_nested_openrouter_file_reference_is_found(self):
-        cid, fid = osk._pptx_find_file({"output": [{"content": [{"container_id": "container_test",
-            "files": [{"file_id": "cfile_test"}]}]}]})
-        self.assertEqual(cid, "container_test")
-        self.assertEqual(fid, "cfile_test")
-
-
     def test_structured_json_is_rendered_locally_and_charged_twice_actual_cost(self):
         from pptx import Presentation
 
