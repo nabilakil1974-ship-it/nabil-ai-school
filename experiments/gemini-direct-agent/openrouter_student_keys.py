@@ -675,7 +675,7 @@ async def _pptx_plan_images(key: str, payload: PowerPointRequest) -> tuple[list[
 
 async def _pptx_generate_image(key: str, prompt: str) -> tuple[bytes, str, float]:
     request_body = {
-        "model": PPTX_IMAGE_MODEL, "prompt": prompt,
+        "model": PPTX_IMAGE_MODEL, "prompt": prompt, "response_format": "b64_json",
         "resolution": "2K", "aspect_ratio": "16:9", "background": "opaque",
     }
     async with httpx.AsyncClient(timeout=httpx.Timeout(240, connect=25)) as client:
