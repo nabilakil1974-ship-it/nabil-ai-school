@@ -87,14 +87,14 @@ $("estimateBtn").addEventListener("click",async()=>{
  const p=payload();
  if(!ready){status("فعّل كود اشتراكك من منصة NABIL AI أولاً.");return;}
  if(!p.title||!p.grade||!p.language){status("أكمل عنوان الدرس والصف/المستوى واللغة.");return;}
- busy(true);$("estimate").style.display="none";status("جارٍ حساب نسبة الخصم من رصيد اشتراكك…");
+ busy(true);$("estimate").style.display="none";status("جارٍ حساب التكلفة التقديرية قبل الموافقة…");
  try{
   const {data}=await api("/api/student/code/powerpoint/estimate",p);
   lastEstimate=data;approved=p;
    $("cost").textContent="$"+Number(data.estimated_usd||0).toFixed(2)+" · "+Number(data.estimated_deduction_percent||0).toFixed(1)+"% من رصيدك";
    $("range").textContent="يشمل العرض الاحترافي ($"+Number(data.service_price_usd||0).toFixed(2)+") وتوليد "+Number(data.estimated_image_count||0)+" صور 2K عبر "+(data.image_model||"OpenRouter")+". الحجز المؤقت حتى $"+Number(data.required_hold_usd||0).toFixed(2)+"؛ يُحرَّر الفرق بعد التنفيذ. المتبقي حالياً: "+Number(data.balance_percent_left||0).toFixed(0)+"%. المبلغ النهائي حسب الاستخدام الفعلي.";
   $("estimate").style.display="block";
-  status("راجع نسبة الخصم. لن يبدأ إنشاء العرض قبل موافقتك الصريحة.");
+  status("راجع التكلفة التقديرية. لن يبدأ إنشاء العرض قبل موافقتك الصريحة.");
   $("createBtn").disabled=false;
  }catch(e){status(e.message);}finally{busy(false);}
 });
