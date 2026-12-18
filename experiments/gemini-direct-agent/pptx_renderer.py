@@ -266,7 +266,7 @@ def _visual(slide, visual: dict, rtl: bool):
 
 
 
-def _validate_pptx_package(raw: bytes, expected_slides: int) -> dict:
+def _validate_pptx_package(raw: bytes, expected_slides: int, expected_header_meta: str) -> dict:
     """Inspect the actual OOXML package, not just the in-memory slide model."""
     import hashlib
     import xml.etree.ElementTree as ET
@@ -313,6 +313,49 @@ def _validate_pptx_package(raw: bytes, expected_slides: int) -> dict:
                 ]
                 if "NABIL AI" not in texts:
                     raise RuntimeError(f"ترويسة NABIL AI مفقودة من الشريحة {index}.")
+                # Verify the visible brand and course metadata are present as
+                # separate, readable header textboxes, inside the slide canvas.
+                shape_texts = []
+                header_shapes = {}
+                for shape in root.findall(".//p:sp", ns):
+                    paragraph_text = " ".join(
+                        (node.text or "").strip()
+                        for node in shape.findall(".//a:t", ns)
+                        if (node.text or "").strip()
+                    )
+                    nv = shape.find("./p:nvSpPr/p:cNvPr", ns)
+                    shape_name = nv.get("name", "") if nv is not None else ""
+                    if paragraph_text:
+                        shape_texts.append((shape_name, paragraph_text, shape))
+                    if shape_name in {
+                        "NABIL AI — Persistent Header",
+                        "CRDP • Grade • Subject — Persistent Header",
+                    }:
+                        header_shapes[shape_name] = (paragraph_text, shape)
+                for required_name, required_text in (
+                    ("NABIL AI — Persistent Header", "NABIL AI"),
+                    ("CRDP • Grade • Subject — Persistent Header", expected_header_meta),
+                ):
+                    found = header_shapes.get(required_name)
+                    if not found or found[0] != required_text:
+                        raise RuntimeError(f"ترويسة الهوية/المادة والصف مفقودة أو غير مطابقة في الشريحة {index}.")
+                    shape = found[1]
+                    xfrm = shape.find("./p:spPr/a:xfrm", ns)
+                    off = xfrm.find("./a:off", ns) if xfrm is not None else None
+                    ext = xfrm.find("./a:ext", ns) if xfrm is not None else None
+                    if off is None or ext is None:
+                        raise RuntimeError(f"موضع ترويسة الشريحة {index} غير قابل للتحقق.")
+                    x, y = int(off.get("x", "-1")), int(off.get("y", "-1"))
+                    w, h = int(ext.get("cx", "0")), int(ext.get("cy", "0"))
+                    if x < 0 or y < 0 or w <= 0 or h <= 0 or x+w > 12191695 or y+h > 6858000:
+                        raise RuntimeError(f"ترويسة الشريحة {index} خارج حدود الصفحة أو مقصوصة.")
+                    run_sizes = [
+                        int(node.get("sz", "0"))
+                        for node in shape.findall(".//a:rPr", ns)
+                        if node.get("sz") is not None
+                    ]
+                    if run_sizes and min(run_sizes) < 900:
+                        raise RuntimeError(f"حجم خط الترويسة صغير وغير مقروء في الشريحة {index}.")
                 meaningful = [t for t in texts if t != "NABIL AI" and not re.fullmatch(r"\d{1,3}", t)]
                 if not meaningful:
                     raise RuntimeError(f"الشريحة {index} فارغة أو لا تحتوي محتوى تعليمياً.")
@@ -365,9 +408,14 @@ def render_pptx(deck: Any) -> tuple[bytes, int, int]:
         band.fill.solid()
         band.fill.fore_color.rgb = NAVY
         band.line.color.rgb = NAVY
-        _textbox(slide, 0.55, 0.12, 2.2, 0.34, "NABIL AI", size=17, color=WHITE, bold=True)
-        _textbox(slide, 9.0, 0.14, 3.7, 0.30, item["section"] or "الدرس", size=12,
-                 color=RGBColor(210, 226, 235), align=PP_ALIGN.RIGHT if rtl else PP_ALIGN.LEFT, rtl=rtl)
+        brand = _textbox(slide, 0.55, 0.12, 2.15, 0.34, "NABIL AI", size=17, color=WHITE, bold=True)
+        brand.name = "NABIL AI — Persistent Header"
+        # Repeat course identity on EVERY slide, not only the cover.
+        header_meta = " • ".join(x for x in ("CRDP", data["grade"], data["subject"]) if x)
+        meta_shape = _textbox(slide, 3.0, 0.13, 9.75, 0.32, header_meta, size=12,
+                              color=RGBColor(210, 226, 235),
+                              align=PP_ALIGN.RIGHT if rtl else PP_ALIGN.LEFT, rtl=rtl, margin=0.03)
+        meta_shape.name = "CRDP • Grade • Subject — Persistent Header"
 
         _textbox(slide, 0.72, 0.9, 11.9, 0.75, item["title"], size=27, color=NAVY,
                  bold=True, align=PP_ALIGN.RIGHT if rtl else PP_ALIGN.LEFT, rtl=rtl)
@@ -406,5 +454,6 @@ def render_pptx(deck: Any) -> tuple[bytes, int, int]:
     prs.save(stream)
     raw = stream.getvalue()
     import zipfile
-    report = _validate_pptx_package(raw, len(data["slides"]))
+    expected_header_meta = " • ".join(x for x in ("CRDP", data["grade"], data["subject"]) if x)
+    report = _validate_pptx_package(raw, len(data["slides"]), expected_header_meta)
     return raw, report["slides"], report["media"]
