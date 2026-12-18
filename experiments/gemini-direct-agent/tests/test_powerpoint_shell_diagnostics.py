@@ -153,6 +153,22 @@ class PowerPointShellDiagnosticsTests(unittest.TestCase):
         self.assertGreaterEqual(osk.PPTX_JOB_STALE_TIMEOUT_SECONDS,
                                 osk.PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS + 120)
 
+    def test_actual_cost_comes_only_from_this_response_usage(self):
+        self.assertEqual(osk._pptx_reported_actual_cost({"usage": {"cost": 0.25}}), 0.25)
+        for data in (
+            {},
+            {"usage": {}},
+            {"usage": {"cost": None}},
+            {"usage": {"cost": 0}},
+            {"usage": {"cost": -0.2}},
+            {"usage": {"cost": "not-a-number"}},
+            {"usage": {"cost": float("nan")}},
+            {"usage": {"cost": float("inf")}},
+            {"usage": {"total_cost": 0.25}},
+        ):
+            with self.subTest(data=data):
+                self.assertEqual(osk._pptx_reported_actual_cost(data), 0.0)
+
     def test_final_price_requires_a_real_positive_provider_cost(self):
         self.assertEqual(osk._pptx_final_price_from_actual_cost(0.25), 0.5)
         for invalid in (None, 0, -0.1, float("nan"), float("inf")):
