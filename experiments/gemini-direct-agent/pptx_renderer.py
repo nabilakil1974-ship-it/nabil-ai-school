@@ -55,8 +55,8 @@ def validate_deck(data: Any) -> dict:
         seen_stages.add(stage)
         if not slide_title:
             raise ValueError(f"عنوان الشريحة {index} مفقود.")
-        body = _clean_text(raw.get("body"), 221)
-        if len(body) > 220:
+        body = _clean_text(raw.get("body"), 301)
+        if len(body) > 300:
             raise ValueError(f"نص الشريحة {index} طويل؛ اختصره ليبقى واضحاً على الشاشة.")
         bullets = raw.get("bullets", [])
         if not isinstance(bullets, list) or len(bullets) > 4:
