@@ -286,6 +286,9 @@ class PowerPointDurabilityTests(unittest.TestCase):
         asyncio.run(run())
         self.assertEqual([call[1] for call in calls], ["/chat/completions", "/key"])
         self.assertNotIn("tools", calls[0][2])
+        self.assertEqual(calls[0][2]["response_format"]["type"], "json_schema")
+        self.assertTrue(calls[0][2]["response_format"]["json_schema"]["strict"])
+        self.assertEqual(calls[0][2]["response_format"]["json_schema"]["schema"]["properties"]["slides"]["minItems"], 16)
         with osk._engine().connect() as conn:
             saved = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
             ledger = conn.execute(wallet.select(wallet.ops).where(
