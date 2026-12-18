@@ -1066,7 +1066,8 @@ async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
                         await _pptx_update_job(job_id, progress=28, message=f"النموذج أصدر استدعاء Shell رقم {shell_calls}.")
                         _pptx_event(job_id, "shell_call_issued", f"النموذج أصدر استدعاء Shell رقم {shell_calls}.",
                                     details={"event": etype, "call_id": item.get("call_id") or item.get("id"),
-                                             "status": item.get("status")})
+                                             "status": item.get("status"),
+                                             "action_preview": _redact_value(item.get("action") or item.get("command") or item.get("input"), max_str_len=1200)})
                     elif itype in _SHELL_OUTPUT_TYPES and etype == "response.output_item.done":
                         shell_outputs += 1
                         last_stage = "shell_output"
