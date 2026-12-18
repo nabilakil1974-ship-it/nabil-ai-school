@@ -191,15 +191,24 @@ async function watchJob(jobId){
  while(true){
   const {data}=await api("/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId));
   await refreshTrace(jobId);
-  if(data.status==="completed"){
+  if(data.status==="ready_for_download"||data.status==="completed"||data.status==="billing_review"){
    const r=await fetch(API+"/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId)+"/download",
     {headers:{"x-nabil-code-session":codeSession},cache:"no-store"});
-   if(!r.ok)throw Error("اكتمل التوليد لكن تعذّر تنزيل الملف. أعد فتح الاستوديو وحاول التنزيل مجدداً.");
-   const blob=await r.blob();if(!blob.size)throw Error("الملف المحفوظ فارغ؛ لم نعتبره تسليماً ناجحاً.");
+   if(!r.ok)throw Error("اكتمل تجهيز العرض لكن تعذّر استلام الملف. أعد فتح الاستوديو وحاول مجدداً.");
+   const blob=await r.blob();if(!blob.size)throw Error("الملف المحفوظ فارغ؛ لم نعتبره مستلماً.");
+   let settled={status:data.status,charged_usd:data.charged_usd||0,balance_percent_left:data.balance_percent_left||0};
+   if(data.status==="ready_for_download"){
+    const confirmed=await api("/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId)+"/confirm-download",{});
+    settled=confirmed.data;
+   }
    const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="NABIL_AI_Professional_Lesson.pptx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
    localStorage.removeItem("nabilPptxPending");localStorage.removeItem("nabilPptxJob");
-   const balance=await refreshBalance("اكتمل العرض. المتبقي: "+Number(data.balance_percent_left||0).toFixed(0)+"% من رصيد اشتراكك.");
-   status("اكتمل إنشاء العرض وحُفظ الملف. الشرائح: "+data.slides+" · الوسائط المضمّنة: "+data.media+" · الخصم: $"+Number(data.charged_usd||0).toFixed(3)+". المتبقي: "+Number(data.balance_percent_left||0).toFixed(0)+"%.");
+   if(settled.status==="billing_review"){
+    status("تم استلام ملف PowerPoint كاملاً وأصبح جاهزاً. لم يُخصم شيء لأن تكلفة OpenRouter تحتاج إلى مراجعة: "+(settled.message||settled.error||""));
+    await loadLibrary();return;
+   }
+   const balance=await refreshBalance("اكتمل العرض بعد استلام الملف. المتبقي: "+Number(settled.balance_percent_left||0).toFixed(0)+"% من رصيد اشتراكك.");
+   status("اكتمل العرض واستُلم الملف. الشرائح: "+data.slides+" · الوسائط: "+data.media+" · الخصم بعد الاستلام: $"+Number(settled.charged_usd||0).toFixed(3)+". المتبقي: "+Number(settled.balance_percent_left||0).toFixed(0)+"%.");
    await loadLibrary();
    $("estimateBtn").disabled=!balance||balance.status!=="active";return;
   }
