@@ -568,6 +568,10 @@ PPTX_SYSTEM_PROMPT = """أنت مصمم ومؤلف عروض تعليمية اح�
 - اجعل النصوص والأشكال قابلة للتحرير قدر الإمكان، وراعِ RTL للعربية وLTR للإنجليزية والفرنسية.
 - حافظ على الدقة العلمية والملاءمة العمرية والتدرج المعرفي.
 - لا تدّعِ أن العرض معتمد رسميًا من CRDP؛ المطلوب اتباع تسلسل تربوي متوافق مع المراحل المحددة لا انتحال اعتماد رسمي.
+- مواءمة تربوية مستلهمة من مبادئ المركز التربوي للبحوث والإنماء اللبناني: اربط الأهداف بالكفايات والمخرجات القابلة للملاحظة، وراعِ تسلسل المنهاج والتدرج العمري والتقويم التكويني والختامي والفروق الفردية. لا تدّعِ اعتماداً رسمياً أو مصادقة من CRDP.
+- عقد الوسائط الإلزامي: خطّط لكل شريحة بوسيط بصري ذي وظيفة تعليمية، وحدّد نوعه ووظيفته وعنوانه. أنشئ الأصول الرسومية فعلياً داخل بيئة العمل، وأدرجها في الشرائح كصور/أشكال مرتبطة فعلياً؛ لا تكتفِ بوصف صورة أو placeholder أو ذكر media في النص. استخدم رسوماً أصلية ومخططات قابلة للتحرير كلما أمكن. يجب أن تكون الصور داخل ppt/media وأن تشير إليها علاقات الشرائح .rels.
+- أنشئ ملاحظات أستاذ فعلية لكل شريحة، تتضمن شرحاً إضافياً وإجابات الأسئلة وإدارة النشاط والأخطاء المتوقعة.
+- قبل التسليم، راجع عمق الشرح والدقة العلمية ووظيفة الوسيط البصري وترويسة NABIL AI وملاحظات الأستاذ. أزل الشرائح الفارغة أو المتكررة، ولا تعتبر مجرد وجود ملف ZIP نجاحاً.
 """;
 
 class PowerPointRequest(BaseModel):
@@ -927,6 +931,79 @@ async def _pptx_finalize_job(job, row):
         return conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job.id)).first()
 
 
+
+
+def _pptx_validate_artifact(raw: bytes) -> dict[str, Any]:
+    """Validate the real PPTX package before persistence or wallet settlement."""
+    import hashlib
+    import posixpath
+    import xml.etree.ElementTree as ET
+
+    if not isinstance(raw, (bytes, bytearray)) or len(raw) < 2048:
+        raise RuntimeError("ملف PowerPoint فارغ أو أصغر من الحد الأدنى المقبول.")
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            bad_member = zf.testzip()
+            if bad_member:
+                raise RuntimeError("حزمة PowerPoint تالفة: " + bad_member)
+            names = set(zf.namelist())
+            if "[Content_Types].xml" not in names or "ppt/presentation.xml" not in names:
+                raise RuntimeError("حزمة PPTX لا تحتوي البنية الأساسية المطلوبة.")
+            slide_names = sorted(
+                (n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
+                key=lambda n: int(re.search(r"slide(\d+)", n).group(1))
+            )
+            if len(slide_names) < 8:
+                raise RuntimeError("العرض أقصر من الحد الأدنى التعليمي: يجب أن يحتوي 8 شرائح فعلية على الأقل.")
+            if len(slide_names) > 40:
+                raise RuntimeError("عدد الشرائح تجاوز الحد الأعلى المسموح به للفحص.")
+            media_names = {n for n in names if n.startswith("ppt/media/") and not n.endswith("/")}
+            if not media_names:
+                raise RuntimeError("لا توجد صور أو وسائط فعلية مضمّنة داخل ملف PowerPoint.")
+            referenced_media = set()
+            notes_names = {n for n in names if re.fullmatch(r"ppt/notesSlides/notesSlide\d+\.xml", n)}
+            slide_hashes = set()
+            brand_missing = []
+            visual_slides = set()
+            ns = {"a":"http://schemas.openxmlformats.org/drawingml/2006/main",
+                  "p":"http://schemas.openxmlformats.org/presentationml/2006/main"}
+            for slide_name in slide_names:
+                root = ET.fromstring(zf.read(slide_name))
+                digest = hashlib.sha256(ET.tostring(root, encoding="utf-8")).hexdigest()
+                if digest in slide_hashes:
+                    raise RuntimeError("اكتُشفت شريحة مكررة حرفياً؛ أُوقف تسليم العرض.")
+                slide_hashes.add(digest)
+                slide_text = " ".join((node.text or "") for node in root.findall(".//a:t", ns))
+                if "NABIL AI" not in slide_text:
+                    brand_missing.append(slide_name)
+                if root.findall(".//p:pic", ns) or root.findall(".//p:graphicFrame", ns):
+                    visual_slides.add(slide_name)
+                rel_name = posixpath.join(posixpath.dirname(slide_name), "_rels", posixpath.basename(slide_name) + ".rels")
+                if rel_name in names:
+                    rel_root = ET.fromstring(zf.read(rel_name))
+                    for rel in rel_root:
+                        target, rel_type = rel.attrib.get("Target", ""), rel.attrib.get("Type", "")
+                        if target and rel_type.endswith("/image"):
+                            resolved = posixpath.normpath(posixpath.join(posixpath.dirname(slide_name), target))
+                            if resolved not in names:
+                                raise RuntimeError("إحدى الصور المرتبطة بشريحة غير موجودة داخل ملف PPTX.")
+                            referenced_media.add(resolved)
+            if brand_missing:
+                raise RuntimeError("ترويسة NABIL AI مفقودة من شريحة واحدة أو أكثر.")
+            if not referenced_media:
+                raise RuntimeError("الصور الموجودة داخل ZIP غير مرتبطة بأي شريحة؛ لا تُحتسب كوسائط تعليمية مضمّنة.")
+            if len(visual_slides) < min(4, max(2, (len(slide_names) + 3) // 4)):
+                raise RuntimeError("التوزيع البصري ضعيف: عدد الشرائح التي تتضمن صوراً أو مخططات أقل من المطلوب.")
+            if len(notes_names) < len(slide_names):
+                raise RuntimeError("ملاحظات الأستاذ غير موجودة لكل الشرائح.")
+            return {"slides":len(slide_names),"media":len(referenced_media),"notes":len(notes_names),
+                    "visual_slides":len(visual_slides),"bytes":len(raw),"valid":True}
+    except zipfile.BadZipFile as exc:
+        raise RuntimeError("الملف الناتج ليس حزمة PPTX/ZIP سليمة.") from exc
+    except ET.ParseError as exc:
+        raise RuntimeError("تحتوي حزمة PowerPoint على XML غير صالح.") from exc
+
+
 async def _pptx_download_and_finalize(job_id: str, row, key: str):
     """Fetch the exact OpenRouter artifact already identified by cfile; never invoke generation again."""
     with _engine().connect() as conn:
@@ -941,13 +1018,10 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
                 headers={"Authorization": f"Bearer {key}"})
             dl.raise_for_status()
             raw = dl.content
-        # Validate the downloaded bytes without rewriting or rebuilding the PPTX.
-        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-            names = set(zf.namelist())
-            slides = [n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
-            if "ppt/presentation.xml" not in names or not slides:
-                raise RuntimeError("الملف الذي أعاده OpenRouter ليس عرض PPTX سليماً.")
-            media = [n for n in names if n.startswith("ppt/media/")]
+        # Validate structure, real image relationships, notes, branding and duplicate slides.
+        report = _pptx_validate_artifact(raw)
+        slides = report["slides"]
+        media = report["media"]
         # Persist the original byte sequence before settling the wallet.
         await _pptx_update_job(job_id, status="finalizing", progress=94,
             message="تم استلام ملف OpenRouter الأصلي وحفظه كما هو؛ يجري تثبيت التسوية.",
