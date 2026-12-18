@@ -23,16 +23,14 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <body><main>
 <div class="brand">NABIL AI · استوديو العروض التعليمية</div>
 <h1>استوديو PowerPoint الاحترافي</h1>
-<p class="intro">اكتب مواصفات الدرس، وسيُعدّ لك نبيل عرض PowerPoint تعليمياً متكاملاً وقابلاً للتعديل، مع الرسومات والصور وملاحظات الأستاذ.</p>
+<p class="intro">أدخل عنوان الدرس والصف/المستوى واللغة فقط. يتولى نبيل تلقائياً إعداد المحتوى والأنشطة والتقويم والتصميم والوسائط وملاحظات الأستاذ.</p>
 <section class="panel">
 <p class="secure">يستخدم الاستوديو رصيد الخدمة المرتبط بكود اشتراك NABIL AI النشط. لا تحتاج إلى إدخال أي مفاتيح أو إعدادات تقنية.</p>
 <div class="grid">
 <div class="field wide"><label for="title">عنوان الدرس</label><input id="title" maxlength="180" placeholder="مثلاً: Functional Groups in Organic Chemistry" required></div>
-<div class="field"><label for="subject">المادة</label><input id="subject" maxlength="100" placeholder="Chemistry / Mathematics…" required></div>
 <div class="field"><label for="grade">الصف / المستوى</label><input id="grade" maxlength="80" placeholder="Grade 12 LS" required></div>
 <div class="field"><label for="language">لغة العرض</label><select id="language"><option>Arabic</option><option>English</option><option>French</option></select></div>
 
-<div class="field wide"><label for="instructions">تعليمات إضافية (اختياري)</label><textarea id="instructions" maxlength="2500" placeholder="المحاور المطلوبة، المنهاج، عدد الأمثلة، أسلوب العرض…"></textarea></div>
 </div>
 <div class="actions"><button class="primary" id="estimateBtn">احسب نسبة الخصم قبل الإنشاء</button></div>
 <div id="estimate"><div>نسبة الخصم المتوقعة من رصيد اشتراكك: <strong id="cost"></strong></div><div class="hint" id="range"></div><div class="hint">لن يبدأ نبيل إعداد العرض قبل موافقتك الصريحة. يُحدّث رصيد اشتراكك بعد اكتمال الإنشاء وفق النتيجة الفعلية.</div><div class="actions"><button class="primary" id="createBtn">أوافق على نسبة الخصم — أنشئ العرض</button><button class="secondary" id="cancelBtn">إلغاء</button></div></div>
@@ -114,13 +112,13 @@ async function requestStudentSession(){
   $("estimateBtn").disabled=false;
  }catch(e){codeSession="";ready=false;status(e.message);}
 }
-function payload(){return {model:MODEL_ID,title:val("title"),subject:val("subject"),grade:val("grade"),language:val("language"),instructions:val("instructions")};}
+function payload(){return {model:MODEL_ID,title:val("title"),grade:val("grade"),language:val("language")};}
 $("estimateBtn").disabled=true;
 $("createBtn").disabled=true;
 $("estimateBtn").addEventListener("click",async()=>{
  const p=payload();
  if(!ready){status("فعّل كود اشتراكك من منصة NABIL AI أولاً.");return;}
- if(!p.title||!p.subject||!p.grade){status("أكمل عنوان الدرس والمادة والصف.");return;}
+ if(!p.title||!p.grade||!p.language){status("أكمل عنوان الدرس والصف/المستوى واللغة.");return;}
  busy(true);$("estimate").style.display="none";status("جارٍ حساب نسبة الخصم من رصيد اشتراكك…");
  try{
   const {data}=await api("/api/student/code/powerpoint/estimate",p);
