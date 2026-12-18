@@ -38,6 +38,13 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <div id="estimate"><div>نسبة الخصم المتوقعة من رصيد اشتراكك: <strong id="cost"></strong></div><div class="hint" id="range"></div><div class="hint">لن يبدأ نبيل إعداد العرض قبل موافقتك الصريحة. يُحدّث رصيد اشتراكك بعد اكتمال الإنشاء وفق النتيجة الفعلية.</div><div class="actions"><button class="primary" id="createBtn">أوافق على نسبة الخصم — أنشئ العرض</button><button class="secondary" id="cancelBtn">إلغاء</button></div></div>
 <div id="balancePanel" style="margin-top:14px;padding:14px;border:1px solid #31566b;border-radius:12px;background:#081b29;display:none"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>رصيد اشتراكك</strong><strong id="balancePercent">—</strong></div><div style="height:9px;background:#20394b;border-radius:9px;overflow:hidden;margin:9px 0"><div id="balanceBar" style="height:100%;width:0;background:#36c5a0;transition:width .3s"></div></div><div id="balanceChange" class="hint" style="margin-top:7px"></div></div>
 <div id="status" role="status">بانتظار التحقق من كود NABIL AI النشط…</div>
+<section id="tracePanel" style="display:none;margin-top:14px;padding:14px;border:1px solid #31566b;border-radius:12px;background:#081b29">
+ <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+  <strong>سجل التنفيذ المباشر — تشخيص PowerPoint</strong><span id="traceCount" class="hint">0 أحداث</span>
+ </div>
+ <p class="hint" style="margin:5px 0 10px">كل سطر يسجل حدثاً وصل فعلياً إلى الخادم. غياب حدث يعني أن التنفيذ لم يصل إلى تلك المرحلة أو لم تصلنا إشارة عنها.</p>
+ <div id="traceEvents" style="display:grid;gap:8px"></div>
+</section>
 <section style="margin-top:24px;border-top:1px solid var(--line);padding-top:18px">
 <h2 style="font-size:21px;margin:0 0 6px">مكتبة عروضك المحفوظة</h2>
 <p class="hint">العروض التي اكتمل إنشاؤها تُحفظ هنا، ويمكن تنزيلها مجدداً دون إعادة توليدها أو خصم رصيد جديد.</p>
@@ -50,7 +57,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 (()=>{
 const $=id=>document.getElementById(id);
 const API="";
-let codeSession="",approved=null,lastEstimate=null,ready=false;
+let codeSession="",approved=null,lastEstimate=null,ready=false,lastTraceEventId=0;
 const val=id=>$(id).value.trim();
 const MODEL_ID="anthropic/claude-sonnet-4.5";
 function status(t){$("status").textContent=t}
@@ -133,11 +140,36 @@ $("estimateBtn").addEventListener("click",async()=>{
  }catch(e){status(e.message);}finally{busy(false);}
 });
 $("cancelBtn").addEventListener("click",()=>{$("estimate").style.display="none";approved=null;lastEstimate=null;status("تم إلغاء الموافقة. لم يبدأ إنشاء العرض.");});
+function renderTrace(events){
+ const root=$("traceEvents");
+ for(const ev of events){
+  if(Number(ev.id)<=lastTraceEventId)continue;
+  lastTraceEventId=Math.max(lastTraceEventId,Number(ev.id)||0);
+  const item=document.createElement("article");
+  item.style.cssText="border:1px solid "+(ev.level==="error"?"#a94a4a":"#31566b")+";border-radius:9px;padding:9px;background:#0b2232";
+  const head=document.createElement("div");head.style.cssText="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap";
+  const name=document.createElement("strong");name.textContent=ev.message;head.appendChild(name);
+  const time=document.createElement("small");time.textContent=ev.created_at?new Date(ev.created_at).toLocaleTimeString():"";head.appendChild(time);item.appendChild(head);
+  const stage=document.createElement("div");stage.className="hint";stage.textContent="المرحلة: "+ev.stage+" · رقم الحدث: "+ev.id;item.appendChild(stage);
+  if(ev.details&&Object.keys(ev.details).length){
+   const detail=document.createElement("pre");detail.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;color:#b7d0df;font:11px/1.5 ui-monospace,monospace";detail.textContent=JSON.stringify(ev.details,null,2);item.appendChild(detail);
+  }
+  root.appendChild(item);
+ }
+ $("traceCount").textContent=lastTraceEventId+" أحداث";
+}
+async function refreshTrace(jobId){
+ try{
+  const {data}=await api("/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId)+"/trace");
+  $("tracePanel").style.display="block";renderTrace(Array.isArray(data.events)?data.events:[]);
+ }catch(e){$("tracePanel").style.display="block";$("traceEvents").textContent="تعذّر تحميل سجل التشخيص: "+e.message;}
+}
 async function watchJob(jobId){
  $("createBtn").disabled=true;$("estimateBtn").disabled=true;
  status("تم حفظ طلبك. نبيل يعمل على إعداد العرض في الخلفية. على الاستضافة المجانية، أبقِ الاستوديو مفتوحاً حتى الاكتمال؛ قد يتوقف التنفيذ إذا دخلت الخدمة في السكون.");
  while(true){
   const {data}=await api("/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId));
+  await refreshTrace(jobId);
   if(data.status==="completed"){
    const r=await fetch(API+"/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId)+"/download",
     {headers:{"x-nabil-code-session":codeSession},cache:"no-store"});
@@ -156,8 +188,8 @@ async function watchJob(jobId){
    status(data.message+"\n"+(data.error||"تحقّق من السبب قبل بدء طلب جديد."));
    $("estimateBtn").disabled=!balance||balance.status!=="active";return;
   }
-  status(data.message+" ("+Number(data.progress||0)+"%)\nلضمان استمرار التنفيذ على الاستضافة المجانية، أبقِ هذه الصفحة مفتوحة حتى اكتمال العرض.");
-  await new Promise(resolve=>setTimeout(resolve,3500));
+  status(data.message+" ("+Number(data.progress||0)+"%)");
+  await new Promise(resolve=>setTimeout(resolve,1800));
  }
 }
 async function resumePending(){
