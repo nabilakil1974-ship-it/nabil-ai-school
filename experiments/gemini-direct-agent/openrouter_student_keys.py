@@ -1205,6 +1205,11 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
                     "message": raced.message}
         await wallet.settle(hold, False, provider="openrouter-code-key", model=payload.model)
         raise
+    _pptx_event(job_id, "request_validated", "تم التحقق من بيانات الدرس والكود والموافقة على التقدير.",
+                details={"model": payload.model, "title": payload.title, "subject": payload.subject,
+                         "grade": payload.grade, "language": payload.language})
+    _pptx_event(job_id, "wallet_hold_created", "تم تسجيل حجز الرصيد لبدء العملية؛ لم يُسجل كخصم نهائي.",
+                details={"op_id": payload.op, "held_usd": float(getattr(hold, "held", 0) or 0)})
     _pptx_event(job_id, "job_queued", "سُجل الطلب في قاعدة البيانات وأُضيف إلى BackgroundTasks.",
                 details={"model": payload.model, "status": "queued"})
     background_tasks.add_task(_pptx_execute_job, job_id, row, key, payload,
