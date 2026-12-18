@@ -605,7 +605,7 @@ def _pptx_prompt(p: PowerPointRequest, job_id: str, callback_token: str) -> str:
     callback_url = f"{_PPTX_PUBLIC_URL}/api/internal/powerpoint/jobs/{job_id}/artifact"
     asset_base = f"{_PPTX_PUBLIC_URL}/api/internal/powerpoint/jobs/{job_id}/assets"
     assets = "\n".join(
-        f"الصورة {i + 1}: GET {asset_base}/{i} مع Header: x-nabil-artifact-token: {callback_token}"
+        f"curl --fail --show-error --retry 3 --retry-delay 2 --max-time 180 -OJ -H 'x-nabil-artifact-token: {callback_token}' {asset_base}/{i}"
         for i in range(PPTX_IMAGE_COUNT)
     )
     return f"""أنشئ عرض PowerPoint للدرس التالي وفق تعليمات النظام الموحدة.
@@ -615,7 +615,7 @@ def _pptx_prompt(p: PowerPointRequest, job_id: str, callback_token: str) -> str:
 لغة العرض: {p.language}
 المادة: استنتجها تلقائياً من العنوان والسياق.
 
-الصور التعليمية الأربع المولدة خصيصاً لهذا الدرس متاحة عبر روابط GET التالية. نزّل كل صورة إلى مجلد /tmp/nabil-pptx/assets وأدرجها فعلياً في الشرائح المناسبة. لا تكتفِ بوصفها ولا تعِد توليدها:
+الصور التعليمية الأربع المولدة خصيصاً لهذا الدرس متاحة عبر روابط GET التالية. أنشئ مجلد /tmp/nabil-pptx/assets وانتقل إليه، ثم نفّذ أوامر curl أدناه كما هي؛ سيحفظ Content-Disposition كل صورة بامتدادها الصحيح. أدرج الصور فعلياً في الشرائح المناسبة. لا تكتفِ بوصفها ولا تعِد توليدها:
 {assets}
 
 أنشئ مجلد العمل والتبعيات والصور كلها تحت /tmp فقط؛ اضبط HOME وnpm cache إلى /tmp، واستخدم npm --prefix /tmp/nabil-pptx حتى لا ينشأ أي ملف تحت home. أنشئ العرض بـPptxGenJS داخل OpenRouter Shell. أضف ملاحظات المعلم لكل شريحة، ورسومات وجداول ومخططات حقيقية. افحص الملف قبل الإرسال وتأكد من سلامة ZIP والشرائح والوسائط والعلاقات والملاحظات وهوية NABIL AI. احفظه في /tmp/NABIL_AI_Professional_Lesson.pptx فقط، ولا تحفظه تحت ~/ أو /workspace/home.
@@ -1155,8 +1155,10 @@ async def powerpoint_get_image_asset(job_id: str, index: int, request: Request):
     if index < 0 or index >= len(assets):
         raise HTTPException(status_code=404, detail="الصورة المؤقتة غير موجودة.")
     raw, mime = assets[index]
+    extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(mime, "img")
     return Response(content=raw, media_type=mime,
-        headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"})
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache",
+                 "Content-Disposition": f'attachment; filename="nabil-image-{index + 1}.{extension}"'})
 
 
 @router.post("/api/internal/powerpoint/jobs/{job_id}/artifact")
