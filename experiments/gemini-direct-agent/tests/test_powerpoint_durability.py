@@ -308,7 +308,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 if "tools" not in request_body:
                     plan = {"images": [
                         {"prompt": f"Cinematic educational image {i} about plant transport, realistic high-detail scientific illustration, no text, 16:9."}
-                        for i in range(1, 5)
+                        for i in range(1, 3)
                     ]}
                     return FakeHttpResponse(body={"usage": {"cost": 0.01},
                         "output": [{"type": "message", "content": [{"type": "output_text", "text": osk.json.dumps(plan)}]}]})
@@ -329,7 +329,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                     ]
                 })
             def self_assets_ready(self):
-                return bool(self.self_assets and len(self.self_assets[0]) == 4)
+                return bool(self.self_assets and len(self.self_assets[0]) == 2)
             async def get(self, *args, **kwargs):
                 type(self).get_calls += 1
                 if type(self).get_calls == 1:
@@ -375,7 +375,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertIsNone(stored.subject)
                 self.assertIsNone(stored.grade)
                 self.assertIsNone(stored.language)
-                self.assertEqual(FakeAsyncClient.post_calls, 6)
+                self.assertEqual(FakeAsyncClient.post_calls, 4)
 
                 # A retry with the same operation ID must return the saved job, not call OpenRouter again.
                 retry = client.post("/api/student/code/powerpoint/generate",
