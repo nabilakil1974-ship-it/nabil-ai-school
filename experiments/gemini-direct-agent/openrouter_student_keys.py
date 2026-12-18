@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import secrets
+import time
 import zipfile
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
@@ -656,8 +657,8 @@ async def _pptx_estimate_for(row, key: str, model: str):
         raise HTTPException(status_code=402, detail={"wallet":"low","message":"رصيد كودك لا يكفي لتأمين الحجز المؤقت الأعلى لهذا العرض. لم يبدأ الإنشاء ولم يُخصم شيء.","estimated_usd":total,"temporary_reserve_usd":reserve})
     return {"model": model, "estimated_openrouter_usd": model_estimate, "estimated_usd": total,
             "estimated_range_usd": [total, upper], "temporary_reserve_usd": reserve,
-            "billing_rule": "2x_actual_openrouter_cost_after_validated_download",
-            "service_label": "الخصم النهائي يساوي ضعفي التكلفة الفعلية لـOpenRouter بعد تنزيل ملف PPTX والتحقق منه.",
+            "billing_rule": "2x_actual_openrouter_cost_when_validated_pptx_is_ready_on_student_page",
+            "service_label": "الخصم النهائي يساوي ضعفي التكلفة الفعلية لـOpenRouter فور اكتمال ملف PPTX واجتيازه الفحص وظهوره جاهزاً على صفحة الطالب، سواء نزّله الطالب أم لا.",
             "available_usd": balance["available_usd"],
             "balance_left_usd": balance["left_usd"], "balance_percent_left": balance["percent_left"],
             "estimated_deduction_percent": round(100 * total / max(balance["left_usd"], 0.000001), 2)}
@@ -667,10 +668,29 @@ async def powerpoint_estimate(payload: PowerPointRequest, request: Request):
     row, key, _ = await _pptx_key_and_row(request)
     return await _pptx_estimate_for(row, key, payload.model)
 
-_SHELL_CALL_TYPES = frozenset({"shell_call", "local_shell_call"})
-_SHELL_OUTPUT_TYPES = frozenset({"shell_call_output", "local_shell_call_output"})
-PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS = 240
-PPTX_JOB_STALE_TIMEOUT_SECONDS = 300
+# OpenRouter's Responses API returns its hosted tool as one bundled
+# output item: type=openrouter:shell, action.commands, output[].outcome.
+# Native shell_call / shell_call_output items remain supported as well.
+_SHELL_CALL_TYPES = frozenset({"shell_call", "local_shell_call", "openrouter:shell"})
+_SHELL_OUTPUT_TYPES = frozenset({"shell_call_output", "local_shell_call_output", "openrouter:shell"})
+def _pptx_timeout_seconds(raw: Any, default: int, minimum: int, maximum: int) -> int:
+    """Parse a bounded positive timeout setting without letting bad env values break startup."""
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError, OverflowError):
+        value = default
+    return min(max(value, minimum), maximum)
+
+
+# A long-lived model/tool request may legitimately emit SSE keepalives for several
+# minutes. Keep the wall-clock limit configurable, and ensure stale-job recovery
+# cannot kill a worker before that limit plus a recovery grace period.
+PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS = _pptx_timeout_seconds(
+    os.getenv("NABIL_PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS", "900"), 900, 120, 1800)
+PPTX_JOB_STALE_TIMEOUT_SECONDS = max(
+    _pptx_timeout_seconds(os.getenv("NABIL_PPTX_JOB_STALE_TIMEOUT_SECONDS", "1020"), 1020, 180, 2400),
+    PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS + 120)
+
 
 _ALLOWED_SHELL_CALL_STATUSES = frozenset({"", "completed", "ok", "succeeded"})
 _ALLOWED_SHELL_OUTPUT_STATUSES = frozenset({"", "completed", "ok", "succeeded"})
@@ -715,11 +735,18 @@ def _extract_exit_code(item: dict[str, Any]) -> Optional[int]:
         value = item.get(name)
         if isinstance(value, int) and not isinstance(value, bool):
             return value
+    outcome = item.get("outcome")
+    if isinstance(outcome, dict):
+        value = outcome.get("exit_code")
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
     return None
 
 
 def _classify_output_item_v5_1(item: dict[str, Any]) -> str:
     itype = str(item.get("type") or "").strip().lower()
+    if itype == "openrouter:shell":
+        return "shell_bundle"
     if itype in _SHELL_CALL_TYPES:
         return "shell_call"
     if itype in _SHELL_OUTPUT_TYPES:
@@ -767,9 +794,49 @@ def _pptx_diagnostics_v5_1(
         if not isinstance(item, dict):
             continue
         kind = _classify_output_item_v5_1(item)
-        raw_cid = item.get("call_id")
+        raw_cid = item.get("call_id") or (item.get("id") if kind == "shell_bundle" else None)
         call_id = raw_cid.strip() if isinstance(raw_cid, str) and raw_cid.strip() else None
-        if kind in {"shell_call", "shell_output"}:
+
+        if kind == "shell_bundle":
+            # OpenRouter bundles the call and all command results in one item.
+            # Treat it as a call plus one paired result per command, so every
+            # command must have an explicit successful exit outcome.
+            err = item.get("error")
+            call_record = {
+                "type": item.get("type"),
+                "call_id": call_id,
+                "status": item.get("status"),
+                "exit_code": None,
+                "has_error": err is not None,
+                "error_redacted": _redact_value(err) if err is not None else None,
+                "raw_redacted": _redact_value(item, max_str_len=1500),
+            }
+            if call_id:
+                calls_by_id.setdefault(call_id, []).append(call_record)
+            else:
+                calls_without_id.append(call_record)
+            command_outputs = item.get("output") if isinstance(item.get("output"), list) else []
+            for command_index, command_output in enumerate(command_outputs):
+                if not isinstance(command_output, dict):
+                    continue
+                outcome = command_output.get("outcome")
+                outcome = outcome if isinstance(outcome, dict) else {}
+                outcome_type = str(outcome.get("type") or "").strip().lower()
+                result_record = {
+                    "type": "openrouter:shell.command_output",
+                    "call_id": call_id,
+                    "status": "completed" if outcome_type == "exit" else outcome_type,
+                    "exit_code": _extract_exit_code(command_output),
+                    "has_error": False,
+                    "error_redacted": None,
+                    "command_index": command_index,
+                    "raw_redacted": _redact_value(command_output, max_str_len=1500),
+                }
+                if call_id:
+                    outputs_by_call_id.setdefault(call_id, []).append(result_record)
+                else:
+                    orphan_shell_outputs.append(result_record)
+        elif kind in {"shell_call", "shell_output"}:
             err = item.get("error")
             record = {
                 "type": item.get("type"),
@@ -930,6 +997,30 @@ async def _pptx_update_job(job_id: str, **values):
         conn.execute(update(_pptx_jobs).where(_pptx_jobs.c.id == job_id).values(**values))
 
 
+def _pptx_reported_actual_cost(data: dict[str, Any]) -> float:
+    """Read only this response's own usage.cost; never infer it from shared-key totals."""
+    usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+    raw_cost = usage.get("cost")
+    try:
+        cost = float(raw_cost)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    if not cost > 0 or cost == float("inf"):
+        return 0.0
+    return cost
+
+
+def _pptx_final_price_from_actual_cost(actual_cost: Any) -> float:
+    """Return 2x provider cost; reject missing/invalid cost instead of charging zero."""
+    try:
+        actual = float(actual_cost or 0.0)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("OpenRouter actual cost is not a valid number.") from exc
+    if not actual > 0 or actual == float("inf"):
+        raise ValueError("OpenRouter actual cost must be finite and greater than zero.")
+    return round(actual * 2.0, 6)
+
+
 async def _pptx_finalize_job(job, row):
     """Idempotently settle a validated artifact already persisted as finalizing."""
     import wallet
@@ -937,7 +1028,18 @@ async def _pptx_finalize_job(job, row):
         return job
     hold = wallet.Hold(row.id, job.op_id, "powerpoint", 0.0)
     actual = float(job.actual_cost_usd or 0.0)
-    final_price = round(actual * 2.0, 6)
+    # Never interpret a missing provider cost as a free generation. The artifact
+    # is already persisted before finalization, so preserve it for manual billing
+    # review rather than completing the job with a zero charge.
+    try:
+        final_price = _pptx_final_price_from_actual_cost(actual)
+    except ValueError as cost_error:
+        message = "تعذّر إثبات تكلفة OpenRouter الفعلية؛ حُفظ ملف PowerPoint ولم يُخصم شيء بانتظار مراجعة التكلفة."
+        _pptx_event(job.id, "billing_cost_unverified", message, level="error",
+                    details={"reported_actual_cost_usd": actual, "error": str(cost_error)})
+        await _pptx_update_job(job.id, status="billing_review", progress=96,
+            message=message, error="OpenRouter actual cost is missing, zero, negative, or non-finite; no charge was made.")
+        raise ValueError("لا يمكن تثبيت الخصم قبل إثبات تكلفة OpenRouter الفعلية.") from cost_error
     with _engine().connect() as conn:
         ledger_before = conn.execute(select(wallet.ops).where(
             wallet.ops.c.code_id == row.id, wallet.ops.c.op_id == job.op_id)).first()
@@ -945,33 +1047,75 @@ async def _pptx_finalize_job(job, row):
     _pptx_event(job.id, "billing_calculated", "حُسب الخصم النهائي على أساس ضعفي تكلفة OpenRouter الفعلية.",
                 details={"openrouter_actual_cost_usd": actual, "final_charge_usd": final_price,
                          "temporary_reserved_usd": reserved})
+    settlement_error = None
     try:
         settlement = await wallet.settle(hold, True, real_cost=actual, key_cost=actual,
                                          price_override=final_price,
                                          provider="openrouter-code-key", model="powerpoint")
-    except ValueError as billing_error:
-        _pptx_event(job.id, "billing_not_settled", "لم يُخصم شيء: الخصم المحسوب يتجاوز الحجز المؤقت. بقي الملف محفوظاً بانتظار مراجعة الحجز.",
-                    level="error", details={"actual_openrouter_cost_usd": actual,
-                                            "required_final_charge_usd": final_price,
-                                            "temporary_reserved_usd": reserved,
-                                            "error": str(billing_error)})
-        await _pptx_update_job(job.id, status="billing_review", progress=96,
-            message="اكتمل ملف PowerPoint وحُفظ، لكن لم يُخصم شيء لأن الحجز المؤقت لم يغطِّ ضعفي التكلفة الفعلية. يحتاج الطلب إلى مراجعة.",
-            error=str(billing_error))
-        raise
-    charged = float(settlement.get("charged") or 0.0)
-    if charged <= 0:
-        with _engine().connect() as conn:
-            ledger = conn.execute(select(wallet.ops).where(
-                wallet.ops.c.code_id == row.id, wallet.ops.c.op_id == job.op_id)).first()
-        if not ledger or ledger.status != "charged":
-            raise RuntimeError("لم تثبت التسوية المالية بعد؛ بقي الملف محفوظاً بانتظار الاستعادة.")
+    except Exception as exc:
+        # Reconcile ambiguous outcomes against the unique operation ledger.
+        settlement = {}
+        settlement_error = exc
+    with _engine().connect() as conn:
+        ledger = conn.execute(select(wallet.ops).where(
+            wallet.ops.c.code_id == row.id, wallet.ops.c.op_id == job.op_id)).first()
+    if ledger and ledger.status == "charged":
         charged = float(ledger.price_usd or 0.0)
-    balance_after = await _refresh(row)
-    await _pptx_update_job(job.id, status="completed", progress=100,
-        message="اكتمل العرض وأصبح جاهزاً للتنزيل.", charged_usd=charged,
-        balance_left_usd=float(balance_after.get("left_usd") or 0),
-        balance_percent_left=float(balance_after.get("percent_left") or 0), error=None)
+        if charged <= 0:
+            message = "سجل المحفظة يحمل حالة charged لكن قيمة الخصم غير صالحة؛ بقي الملف محفوظاً للمراجعة."
+            await _pptx_update_job(job.id, status="billing_review", progress=96,
+                message=message, error="Wallet ledger is charged but price_usd is missing or zero.")
+            _pptx_event(job.id, "billing_ledger_inconsistent", message, level="error",
+                        details={"ledger_status": ledger.status, "price_usd": ledger.price_usd})
+            raise RuntimeError(message)
+        ledger_real = float(ledger.real_cost_usd or 0.0)
+        if abs(charged - final_price) > 0.000001 or abs(ledger_real - actual) > 0.000001:
+            message = "سجل الخصم لا يطابق ضعفي تكلفة OpenRouter الفعلية؛ حُفظ الملف وأُحيلت العملية إلى مراجعة الفوترة دون خصم إضافي."
+            await _pptx_update_job(job.id, status="billing_review", progress=96,
+                message=message, charged_usd=charged,
+                error="Committed wallet ledger does not match the expected 2x provider cost.")
+            _pptx_event(job.id, "billing_ledger_amount_mismatch", message, level="error",
+                        details={"ledger_price_usd": charged, "expected_price_usd": final_price,
+                                 "ledger_real_cost_usd": ledger_real, "expected_real_cost_usd": actual})
+            with _engine().connect() as conn:
+                return conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job.id)).first()
+    else:
+        # No committed charge: release any outstanding hold and expose the file
+        # in the student's library for free while billing is reviewed.
+        release_error = None
+        if ledger and ledger.status == "held":
+            try:
+                await wallet.settle(hold, False, provider="openrouter-code-key", model="powerpoint")
+            except Exception as exc:
+                release_error = exc
+            with _engine().connect() as conn:
+                ledger = conn.execute(select(wallet.ops).where(
+                    wallet.ops.c.code_id == row.id, wallet.ops.c.op_id == job.op_id)).first()
+        reason = str(settlement_error or release_error or "لم يُسجّل دفتر المحفظة خصماً نهائياً.")
+        message = "اكتمل ملف PowerPoint وحُفظ وأصبح متاحاً في مكتبتك؛ لم يُخصم شيء لأن التسوية لم تُثبت. أُحيلت العملية إلى مراجعة الفوترة."
+        await _pptx_update_job(job.id, status="billing_review", progress=96,
+            message=message, charged_usd=0.0, error=reason[:2000])
+        _pptx_event(job.id, "billing_review_no_charge", message, level="error",
+                    details={"ledger_status": ledger.status if ledger else "missing",
+                             "settlement_error": str(settlement_error)[:800] if settlement_error else None,
+                             "release_error": str(release_error)[:800] if release_error else None})
+        with _engine().connect() as conn:
+            return conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job.id)).first()
+    try:
+        balance_after = await _refresh(row)
+        await _pptx_update_job(job.id, status="completed", progress=100,
+            message="اكتمل العرض وأصبح جاهزاً للتنزيل.", charged_usd=charged,
+            balance_left_usd=float(balance_after.get("left_usd") or 0),
+            balance_percent_left=float(balance_after.get("percent_left") or 0), error=None)
+    except Exception as refresh_error:
+        # The ledger proves the charge; a failed balance refresh must not leave
+        # an already charged artifact stuck in finalizing.
+        await _pptx_update_job(job.id, status="completed", progress=100,
+            message="اكتمل العرض وثُبّت الخصم؛ تعذّر تحديث عرض الرصيد مؤقتاً.",
+            charged_usd=charged, error=f"Balance refresh pending: {str(refresh_error)[:1500]}")
+        _pptx_event(job.id, "billing_balance_refresh_pending",
+                    "ثبت الخصم في دفتر المحفظة؛ تعذّر تحديث عرض الرصيد فقط.",
+                    level="warning", details={"charged_usd": charged, "error": str(refresh_error)[:800]})
     _pptx_event(job.id, "job_completed", "اكتمل العرض وأصبح ملف PPTX جاهزاً للتنزيل.",
                 details={"slides": job.slides, "media": job.media, "charged_usd": charged})
     with _engine().connect() as conn:
@@ -1019,16 +1163,21 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
                     details={"slides": len(slides), "media": len(media), "bytes": len(raw)})
         _pptx_event(job_id, "artifact_downloaded", "اكتمل تنزيل ملف PPTX الأصلي من OpenRouter.",
                     details={"bytes": len(raw), "slides": len(slides), "media": len(media)})
-        await _pptx_update_job(job_id, status="finalizing", progress=94,
-            message="تم استلام ملف OpenRouter الأصلي وحفظه كما هو؛ يجري تثبيت التسوية.",
+        # Persist the complete, validated PPTX first. Settle immediately when it is
+        # ready on the student page; do not wait for a browser download.
+        await _pptx_update_job(job_id, status="finalizing", progress=98,
+            message="اكتمل ملف PowerPoint واجتاز الفحص وأصبح جاهزاً على صفحة الطالب؛ يجري تثبيت الخصم النهائي الآن.",
             result=raw, slides=len(slides), media=len(media), error=None)
+        _pptx_event(job_id, "artifact_ready_for_student",
+                    "أصبح ملف PPTX كاملاً ومحفوظاً وجاهزاً على صفحة الطالب؛ يبدأ الخصم الآن دون انتظار التنزيل.",
+                    details={"slides": len(slides), "media": len(media), "bytes": len(raw)})
         with _engine().connect() as conn:
             saved = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
         await _pptx_finalize_job(saved, row)
     except Exception as exc:
         with _engine().connect() as conn:
             current = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
-        if current and current.status in ("finalizing", "completed", "billing_review"):
+        if current and current.status in ("ready_for_download", "finalizing", "completed", "billing_review"):
             log.exception("PowerPoint job %s has a persisted artifact; preserving finalization state", job_id)
             return
         _pptx_event(job_id, "artifact_download_failed", "فشل تنزيل الملف؛ سيُعاد تنزيل الملف نفسه دون إعادة التوليد.",
@@ -1047,18 +1196,22 @@ async def _pptx_stream_response_inner(job_id: str, key: str, body: dict) -> dict
                "HTTP-Referer": "https://nabil-powerpoint-studio-lite.onrender.com",
                "X-Title": "NABIL AI Professional PowerPoint Studio"}
     timeout = httpx.Timeout(45, connect=20, write=30, pool=10)
-    _pptx_event(job_id, "provider_timeout_policy", "تم ضبط حد انتظار صامت قدره 45 ثانية وحد اتصال قدره 20 ثانية؛ لا نترك الطلب صامتاً 15 دقيقة.",
+    _pptx_event(job_id, "provider_timeout_policy", "مهلة القراءة الصامتة 45 ثانية؛ مهلة التوليد الكلية قابلة للضبط حتى 30 دقيقة.",
                 details={"connect_timeout_seconds": 20, "read_timeout_seconds": 45,
-                         "write_timeout_seconds": 30, "pool_timeout_seconds": 10})
+                         "write_timeout_seconds": 30, "pool_timeout_seconds": 10,
+                         "total_timeout_seconds": PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS,
+                         "stale_job_timeout_seconds": PPTX_JOB_STALE_TIMEOUT_SECONDS})
     await _pptx_update_job(job_id, progress=10, message="يجري إرسال طلب الإنشاء إلى OpenRouter؛ ننتظر تأكيد الاستلام.")
     _pptx_event(job_id, "openrouter_request_started", "بدأ الاتصال وإرسال طلب POST إلى OpenRouter /responses.", details={
         "endpoint": "/responses", "model": body.get("model"), "stream": True,
-        "tool": "openrouter:shell", "timeout_seconds": 900,
+        "tool": "openrouter:shell", "timeout_seconds": PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS,
     })
     response_obj = None
     event_count = 0
     shell_calls = 0
     shell_outputs = 0
+    keepalive_count = 0
+    last_keepalive_log = time.monotonic()
     last_stage = "openrouter_waiting"
     async with httpx.AsyncClient(timeout=timeout) as client:
         async with client.stream("POST", BASE + "/responses", headers=headers, json=body) as response:
@@ -1078,7 +1231,15 @@ async def _pptx_stream_response_inner(job_id: str, key: str, body: dict) -> dict
             data_lines = []
             async for line in response.aiter_lines():
                 if line.startswith(":"):
-                    _pptx_event(job_id, "openrouter_keepalive", "OpenRouter أرسل إشارة إبقاء الاتصال حياً.")
+                    keepalive_count += 1
+                    now_monotonic = time.monotonic()
+                    if now_monotonic - last_keepalive_log >= 30:
+                        _pptx_event(job_id, "openrouter_keepalive_summary",
+                                    "ما زال اتصال OpenRouter حياً؛ لم تصل نتيجة نهائية بعد.",
+                                    details={"keepalives_since_last_log": keepalive_count,
+                                             "interval_seconds": round(now_monotonic - last_keepalive_log)})
+                        keepalive_count = 0
+                        last_keepalive_log = now_monotonic
                     continue
                 if line.startswith("data:"):
                     data_lines.append(line[5:].removeprefix(" "))
@@ -1159,9 +1320,9 @@ async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
     try:
         return await asyncio.wait_for(_pptx_stream_response_inner(job_id, key, body), timeout=PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS)
     except asyncio.TimeoutError as exc:
-        _pptx_event(job_id, "openrouter_total_timeout", "تجاوز طلب OpenRouter الحد الأقصى الكلي البالغ 4 دقائق؛ أُوقف الانتظار.",
+        _pptx_event(job_id, "openrouter_total_timeout", "تجاوز طلب OpenRouter الحد الأقصى الكلي؛ أُوقف الانتظار.",
                     level="error", details={"total_timeout_seconds": PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS})
-        raise RuntimeError("تجاوز OpenRouter الحد الأقصى الكلي البالغ 4 دقائق دون إكمال الاستجابة.") from exc
+        raise RuntimeError(f"تجاوز OpenRouter الحد الأقصى الكلي البالغ {PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS} ثانية دون إكمال الاستجابة.") from exc
 
 
 async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGenerateRequest, session: str, hold):
@@ -1173,8 +1334,12 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         _pptx_event(job_id, "request_prepared", "اكتمل تجهيز تعليمات العرض وطلب OpenRouter.",
                     details={"model": payload.model, "tool": "openrouter:shell", "input_chars": len(_pptx_prompt(payload))})
         body = {"model": payload.model, "instructions": PPTX_SYSTEM_PROMPT, "input": _pptx_prompt(payload),
+                # A PPTX cannot be produced by a text-only answer. Require the hosted
+                # shell tool instead of leaving tool_choice=auto, which allowed the
+                # model to keep generating text/reasoning without executing commands.
                 "tools": [{"type":"openrouter:shell","parameters":{"engine":"openrouter","environment":{
                     "type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["registry.npmjs.org","*.npmjs.org"]}}}}],
+                "tool_choice": "required",
                 "max_output_tokens": 12000}
         data = await _pptx_stream_response(job_id, key, body)
         diagnostics = _pptx_diagnostics_v5_1(data, None, None)
@@ -1190,12 +1355,11 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         cid, fid = _pptx_find_file(data)
         if not cid or not fid:
             raise RuntimeError("لم يُرجع OpenRouter مرجع ملف PPTX وحيداً مرتبطاً بحاويته.")
-        usage = data.get("usage") or {}
-        actual = float(usage.get("cost") or 0.0)
-        if actual <= 0:
-            await _refresh(row)
-            refreshed = row_by_session(session)
-            actual = max(0.0, float(refreshed.spent_usd or 0.0) - float(row.spent_usd or 0.0)) if refreshed else 0.0
+        # Only trust usage.cost attached to this exact response. The key's
+        # cumulative usage is shared and can include unrelated concurrent calls.
+        # Missing/invalid cost remains zero so the artifact can be preserved in
+        # billing_review after download; it must never be guessed or charged. 
+        actual = _pptx_reported_actual_cost(data)
         # Persist the OpenRouter file identity before network transfer, enabling retry
         # against this same cfile without a second model call or second charge.
         await _pptx_update_job(job_id, status="downloading", progress=78,
@@ -1275,7 +1439,7 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
                          "grade": payload.grade, "language": payload.language})
     _pptx_event(job_id, "wallet_hold_created", "تم تسجيل حجز الرصيد لبدء العملية؛ لم يُسجل كخصم نهائي.",
                 details={"op_id": payload.op, "temporary_reserved_usd": float(getattr(hold, "held", 0) or 0),
-                         "final_charge_rule": "2x actual OpenRouter cost after validated PPTX download"})
+                         "final_charge_rule": "2x actual OpenRouter cost when validated PPTX is ready on student page"})
     _pptx_event(job_id, "job_queued", "سُجل الطلب في قاعدة البيانات وأُضيف إلى BackgroundTasks.",
                 details={"model": payload.model, "status": "queued"})
     background_tasks.add_task(_pptx_execute_job, job_id, row, key, payload,
@@ -1355,7 +1519,7 @@ async def powerpoint_job_status(job_id: str, request: Request, background_tasks:
                         details={"op_id": job.op_id, "charged_usd": 0, "recovery": "stale_timeout"})
             await _pptx_update_job(job_id, status="failed", progress=100,
                 message="توقف التنفيذ قبل اكتمال الملف. لم يُسلّم عرض، وتم تحرير الحجز دون خصم.",
-                error="لم يصل تحديث للمهمة خلال 5 دقائق؛ أُوقفت دون إعادة طلب النموذج أو إنشاء خصم مكرر.")
+                error=f"لم يصل تحديث للمهمة خلال {PPTX_JOB_STALE_TIMEOUT_SECONDS} ثانية؛ أُوقفت دون إعادة طلب النموذج أو إنشاء خصم مكرر.")
             with _engine().connect() as conn:
                 job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
     return {"job_id": job.id, "status": job.status, "progress": job.progress, "message": job.message,
@@ -1371,7 +1535,7 @@ async def powerpoint_job_download(job_id: str, request: Request):
         job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
     if not job:
         raise HTTPException(status_code=404, detail="المهمة غير موجودة لهذا الكود.")
-    if job.status != "completed" or not job.result:
+    if job.status not in ("ready_for_download", "completed", "billing_review") or not job.result:
         raise HTTPException(status_code=409, detail="الملف لم يكتمل بعد.")
     return Response(content=job.result, media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
         headers={"Content-Disposition":'attachment; filename="NABIL_AI_Professional_Lesson.pptx"',
@@ -1386,7 +1550,7 @@ async def powerpoint_library(request: Request):
     row, _, _ = await _pptx_key_and_row(request, allow_exhausted=True)
     with _engine().connect() as conn:
         rows = conn.execute(select(_pptx_jobs).where(
-            _pptx_jobs.c.code_id == row.id, _pptx_jobs.c.status == "completed"
+            _pptx_jobs.c.code_id == row.id, _pptx_jobs.c.status.in_(( "completed", "billing_review" ))
         ).order_by(_pptx_jobs.c.created_at.desc()).limit(100)).fetchall()
     return {"items": [{
         "job_id": j.id, "title": j.title or "عرض PowerPoint", "subject": j.subject or "",
@@ -1394,6 +1558,7 @@ async def powerpoint_library(request: Request):
         "slides": j.slides or 0, "media": j.media or 0,
         "created_at": j.created_at.isoformat() if j.created_at else None,
         "charged_usd": float(j.charged_usd or 0),
+        "status": j.status, "message": j.message or "",
     } for j in rows]}
 
 

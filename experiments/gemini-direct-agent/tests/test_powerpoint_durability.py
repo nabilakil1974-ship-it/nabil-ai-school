@@ -129,6 +129,94 @@ class PowerPointDurabilityTests(unittest.TestCase):
             self.assertEqual(row.status, "released")
         asyncio.run(run())
 
+    def test_finalization_routes_unsettled_artifact_to_review_and_releases_hold(self):
+        async def run():
+            op = "pptx-finalize-failure-review-0001"
+            hold = await wallet.hold(self.row, "powerpoint", 1, op, True, reserve_usd=1.0)
+            now = osk._now()
+            with osk._engine().begin() as conn:
+                conn.execute(osk._pptx_jobs.insert().values(
+                    id="pptx-finalize-failure-job-0001", code_id=self.code_id, op_id=op,
+                    status="finalizing", progress=98, message="ready",
+                    result=b"validated-pptx-fixture", actual_cost_usd=0.02,
+                    created_at=now, updated_at=now
+                ))
+                job = conn.execute(osk.select(osk._pptx_jobs).where(
+                    osk._pptx_jobs.c.id == "pptx-finalize-failure-job-0001")).first()
+            original_settle = wallet.settle
+            async def fail_charge_but_allow_release(h, ok, **kwargs):
+                if ok:
+                    raise RuntimeError("simulated settlement outage")
+                return await original_settle(h, ok, **kwargs)
+            with patch.object(wallet, "settle", side_effect=fail_charge_but_allow_release):
+                saved = await osk._pptx_finalize_job(job, self.row)
+            self.assertEqual(saved.status, "billing_review")
+            self.assertEqual(saved.result, b"validated-pptx-fixture")
+            self.assertEqual(saved.charged_usd or 0, 0)
+            with wallet._engine().connect() as conn:
+                ledger = conn.execute(wallet.select(wallet.ops).where(
+                    wallet.ops.c.code_id == self.code_id, wallet.ops.c.op_id == op)).first()
+            self.assertEqual(ledger.status, "released")
+            self.assertIsNone(ledger.price_usd)
+
+        asyncio.run(run())
+
+    def test_finalization_routes_preexisting_wrong_charge_to_review_without_recharging(self):
+        async def run():
+            op = "pptx-finalize-wrong-charge-0001"
+            hold = await wallet.hold(self.row, "powerpoint", 1, op, True, reserve_usd=1.0)
+            await wallet.settle(hold, True, real_cost=0.02, key_cost=0.02,
+                                price_override=0.03, provider="fake-openrouter", model="fake-model")
+            now = osk._now()
+            with osk._engine().begin() as conn:
+                conn.execute(osk._pptx_jobs.insert().values(
+                    id="pptx-finalize-wrong-charge-job-0001", code_id=self.code_id, op_id=op,
+                    status="finalizing", progress=98, message="ready",
+                    result=b"validated-pptx-fixture", actual_cost_usd=0.02,
+                    created_at=now, updated_at=now
+                ))
+                job = conn.execute(osk.select(osk._pptx_jobs).where(
+                    osk._pptx_jobs.c.id == "pptx-finalize-wrong-charge-job-0001")).first()
+            saved = await osk._pptx_finalize_job(job, self.row)
+            self.assertEqual(saved.status, "billing_review")
+            self.assertEqual(saved.result, b"validated-pptx-fixture")
+            self.assertAlmostEqual(saved.charged_usd, 0.03, places=6)
+            with wallet._engine().connect() as conn:
+                rows = conn.execute(wallet.select(wallet.ops).where(
+                    wallet.ops.c.code_id == self.code_id, wallet.ops.c.op_id == op)).fetchall()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0].status, "charged")
+            self.assertAlmostEqual(rows[0].price_usd, 0.03, places=6)
+
+        asyncio.run(run())
+
+    def test_finalization_completes_if_charge_committed_but_balance_refresh_fails(self):
+        async def run():
+            op = "pptx-finalize-refresh-failure-0001"
+            await wallet.hold(self.row, "powerpoint", 1, op, True, reserve_usd=1.0)
+            now = osk._now()
+            with osk._engine().begin() as conn:
+                conn.execute(osk._pptx_jobs.insert().values(
+                    id="pptx-finalize-refresh-job-0001", code_id=self.code_id, op_id=op,
+                    status="finalizing", progress=98, message="ready",
+                    result=b"validated-pptx-fixture", actual_cost_usd=0.02,
+                    created_at=now, updated_at=now
+                ))
+                job = conn.execute(osk.select(osk._pptx_jobs).where(
+                    osk._pptx_jobs.c.id == "pptx-finalize-refresh-job-0001")).first()
+            with patch.object(osk, "_refresh", side_effect=RuntimeError("simulated balance refresh outage")):
+                saved = await osk._pptx_finalize_job(job, self.row)
+            self.assertEqual(saved.status, "completed")
+            self.assertAlmostEqual(saved.charged_usd, 0.04, places=6)
+            self.assertIn("تعذّر تحديث عرض الرصيد", saved.message)
+            with wallet._engine().connect() as conn:
+                ledger = conn.execute(wallet.select(wallet.ops).where(
+                    wallet.ops.c.code_id == self.code_id, wallet.ops.c.op_id == op)).first()
+            self.assertEqual(ledger.status, "charged")
+            self.assertAlmostEqual(ledger.price_usd, 0.04, places=6)
+
+        asyncio.run(run())
+
     def test_nested_openrouter_file_reference_is_found(self):
         cid, fid = osk._pptx_find_file({"output": [{"content": [{"container_id": "container_test",
             "files": [{"file_id": "cfile_test"}]}]}]})
@@ -297,6 +385,17 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(status.json()["slides"], 1)
                 self.assertEqual(status.json()["media"], 0)
                 self.assertEqual(FakeAsyncClient.get_calls, 2)
+                # Settlement is complete as soon as the validated PPTX is ready on-page,
+                # before the student requests or downloads the file.
+                with wallet._engine().connect() as conn:
+                    page_ready_ledger = conn.execute(wallet.select(wallet.ops).where(
+                        wallet.ops.c.code_id == self.code_id, wallet.ops.c.op_id == op)).first()
+                self.assertEqual(page_ready_ledger.status, "charged")
+                self.assertAlmostEqual(page_ready_ledger.real_cost_usd, 0.02, places=6)
+                self.assertAlmostEqual(page_ready_ledger.price_usd, 0.04, places=6)
+                first_delivery = client.get(f"/api/student/code/powerpoint/jobs/{job_id}/download", headers=headers)
+                self.assertEqual(first_delivery.status_code, 200, first_delivery.text)
+                self.assertEqual(first_delivery.content, pptx_bytes)
                 with osk._engine().connect() as conn:
                     saved_job = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
                 self.assertEqual(saved_job.container_id, "container_test")
@@ -316,6 +415,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertIn("artifact_identified", stages)
                 self.assertIn("artifact_downloaded", stages)
                 self.assertIn("pptx_structure_validated", stages)
+                self.assertIn("artifact_ready_for_student", stages)
                 self.assertIn("billing_calculated", stages)
                 self.assertIn("job_completed", stages)
                 with wallet._engine().connect() as conn:
@@ -354,6 +454,37 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(len(library.json()["items"]), 1)
                 self.assertEqual(library.json()["items"][0]["title"], "Plant Transport")
 
+                # A validated artifact awaiting manual billing review must remain
+                # visible in the student library and downloadable without a charge.
+                review_values = dict(saved_job._mapping)
+                review_values.update({
+                    "id": "mock-billing-review-job-0001",
+                    "op_id": "mock-billing-review-op-0001",
+                    "status": "billing_review",
+                    "progress": 96,
+                    "message": "ملف محفوظ بانتظار مراجعة التكلفة؛ لم يُخصم شيء.",
+                    "error": "test billing review",
+                })
+                with osk._engine().begin() as conn:
+                    conn.execute(osk._pptx_jobs.insert().values(**review_values))
+                review_library = client.get("/api/student/code/powerpoint/library", headers=headers)
+                self.assertEqual(review_library.status_code, 200, review_library.text)
+                review_items = review_library.json()["items"]
+                self.assertEqual(len(review_items), 2)
+                review_item = next(item for item in review_items
+                                   if item["job_id"] == "mock-billing-review-job-0001")
+                self.assertEqual(review_item["status"], "billing_review")
+                self.assertIn("مراجعة التكلفة", review_item["message"])
+                review_download = client.get(
+                    "/api/student/code/powerpoint/jobs/mock-billing-review-job-0001/download",
+                    headers=headers)
+                self.assertEqual(review_download.status_code, 200, review_download.text)
+                self.assertEqual(review_download.content, pptx_bytes)
+                with wallet._engine().connect() as conn:
+                    review_ledger = conn.execute(wallet.select(wallet.ops).where(
+                        wallet.ops.c.code_id == self.code_id,
+                        wallet.ops.c.op_id == "mock-billing-review-op-0001")).first()
+                self.assertIsNone(review_ledger, "billing_review must not create a charge")
 
     def test_openrouter_total_timeout_is_recorded_and_stops_waiting(self):
         async def slow_stream(job_id, key, body):
