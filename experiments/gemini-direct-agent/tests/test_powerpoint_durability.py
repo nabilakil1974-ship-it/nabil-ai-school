@@ -464,5 +464,26 @@ class PowerPointRendererValidationTests(unittest.TestCase):
             self.assertIn("ppt/presentation.xml", archive.namelist())
 
 
+    def test_permanent_visual_quality_lock_v31_is_injected_for_every_powerpoint_request(self):
+        payload = osk.PowerPointGenerateRequest(
+            model="fake/model", title="Cell Structure", subject="Biology",
+            grade="Grade 9", language="Arabic", approved=True,
+            approved_estimate_usd=1.0, op="pptx-visual-lock-v31-0001"
+        )
+        rendered = osk._pptx_system_prompt(payload)
+        for required in (
+            "قفل الجودة البصرية الدائم V3.1",
+            "لا يُعد وجود ملف داخل ppt/media/ دليلاً على الجودة",
+            "سجل تدقيق",
+            "العلامة المائية",
+            "الأخطاء الطباعية",
+            "RTL/LTR",
+            "لا Deploy ولا تعديل على الخدمة الحية",
+        ):
+            self.assertIn(required, rendered)
+        self.assertNotIn("{{", rendered)
+        self.assertNotIn("}}", rendered)
+
+
 if __name__ == "__main__":
     unittest.main()
