@@ -601,7 +601,7 @@ def _pptx_system_prompt(payload: "PowerPointRequest") -> str:
         "target_language": payload.language.strip(),
         "user_instructions": payload.instructions.strip() or "None",
     }
-    rendered = PPTX_SYSTEM_PROMPT + "\\n\\nسياق المهمة الحالي (بيانات الأستاذ):\\n" + "\\n".join(
+    rendered = PPTX_SYSTEM_PROMPT + "\n\nسياق المهمة الحالي (بيانات الأستاذ):\n" + "\n".join(
         f"- {key}: {value}" for key, value in values.items()
     )
     if "{{" in rendered or "}}" in rendered:
