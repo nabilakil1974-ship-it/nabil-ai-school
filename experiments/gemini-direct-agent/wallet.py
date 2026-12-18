@@ -286,6 +286,7 @@ async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: 
                     raise ValueError("قيمة التسوية النهائية غير صالحة.")
                 if price > float(r.held_usd) + 1e-9:
                     raise ValueError(f"التكلفة النهائية {price:.6f}$ تتجاوز الحجز المؤقت {r.held_usd:.6f}$؛ لم يُخصم شيء.")
+                real = float(real_cost or 0.0)
             elif p["kind"] == "fixed":
                 price = fixed_price(p, n)
                 real = float(p.get("real") or 0) * math.ceil(max(n, 1) / max(int(p.get("per") or 1), 1)) if real_cost is None else real_cost
