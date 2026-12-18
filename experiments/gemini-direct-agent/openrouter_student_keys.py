@@ -963,7 +963,7 @@ async def _pptx_finalize_job(job, row):
 
 
 def _pptx_validate_artifact(raw: bytes) -> dict[str, Any]:
-    """Validate the real PPTX package before persistence or wallet settlement."""
+    """Validate the real PPTX package before temporary delivery or wallet settlement."""
     import hashlib
     import posixpath
     import xml.etree.ElementTree as ET
