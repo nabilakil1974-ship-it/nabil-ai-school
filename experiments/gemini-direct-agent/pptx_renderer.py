@@ -8,7 +8,7 @@ from typing import Any
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
-from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+from pptx.enum.text import PP_ALIGN, MSO_ANCHOR, MSO_AUTO_SIZE
 from pptx.util import Inches, Pt
 
 
@@ -55,10 +55,15 @@ def validate_deck(data: Any) -> dict:
         seen_stages.add(stage)
         if not slide_title:
             raise ValueError(f"عنوان الشريحة {index} مفقود.")
+        body = _clean_text(raw.get("body"), 360)
+        if len(body) > 300:
+            raise ValueError(f"نص الشريحة {index} طويل؛ اختصره ليبقى واضحاً على الشاشة.")
         bullets = raw.get("bullets", [])
         if not isinstance(bullets, list) or len(bullets) > 5:
             raise ValueError(f"قائمة الشريحة {index} غير صالحة.")
-        bullets = [_clean_text(x, 500) for x in bullets if _clean_text(x, 500)]
+        bullets = [_clean_text(x, 121) for x in bullets if _clean_text(x, 121)]
+        if any(len(item) > 120 for item in bullets):
+            raise ValueError(f"نقاط الشريحة {index} طويلة؛ اختصر كل نقطة.")
         visual = raw.get("visual") if isinstance(raw.get("visual"), dict) else {}
         kind = _clean_text(visual.get("type"), 30).lower()
         if kind not in {"steps", "timeline", "cycle", "compare", "equation", "table", "none"}:
@@ -69,7 +74,9 @@ def validate_deck(data: Any) -> dict:
             items = visual.get("items")
             if not isinstance(items, list):
                 items = []
-            items = [_clean_text(x, 180) for x in items[:5] if _clean_text(x, 180)]
+            items = [_clean_text(x, 91) for x in items[:5] if _clean_text(x, 91)]
+            if any(len(x) > 90 for x in items):
+                raise ValueError(f"عناصر الرسم في الشريحة {index} طويلة؛ اختصرها.")
             if len(items) < 2:
                 if kind != "none":
                     raise ValueError(f"يحتاج رسم {kind} في الشريحة {index} إلى عنصرين واضحين على الأقل.")
@@ -77,13 +84,17 @@ def validate_deck(data: Any) -> dict:
                 visual = {**visual, "items": items}
                 visual_count += 1
         elif kind == "compare":
-            left, right = _clean_text(visual.get("left"), 500), _clean_text(visual.get("right"), 500)
+            left, right = _clean_text(visual.get("left"), 201), _clean_text(visual.get("right"), 201)
+            if len(left) > 200 or len(right) > 200:
+                raise ValueError(f"نص المقارنة في الشريحة {index} طويل؛ اختصره.")
             if not left or not right:
                 raise ValueError(f"يحتاج رسم المقارنة في الشريحة {index} إلى طرفين واضحين.")
             visual = {**visual, "left": left, "right": right}
             visual_count += 1
         elif kind == "equation":
-            equation = _clean_text(visual.get("text"), 400)
+            equation = _clean_text(visual.get("text"), 141)
+            if len(equation) > 140:
+                raise ValueError(f"المعادلة في الشريحة {index} طويلة؛ قسّمها إلى خطوات.")
             if not equation:
                 raise ValueError(f"المعادلة في الشريحة {index} فارغة.")
             visual = {**visual, "text": equation}
@@ -95,7 +106,9 @@ def validate_deck(data: Any) -> dict:
             clean_rows = []
             for row in rows[:4]:
                 if isinstance(row, list):
-                    cells = [_clean_text(v, 90) for v in row[:4]]
+                    cells = [_clean_text(v, 61) for v in row[:4]]
+                    if any(len(cell) > 60 for cell in cells):
+                        raise ValueError(f"نص إحدى خلايا الجدول في الشريحة {index} طويل.")
                     if len(cells) >= 2 and all(cells):
                         clean_rows.append(cells)
             if len(clean_rows) < 2:
@@ -111,7 +124,7 @@ def validate_deck(data: Any) -> dict:
             "stage": stage,
             "title": slide_title,
             "section": _clean_text(raw.get("section"), 80),
-            "body": _clean_text(raw.get("body"), 1600),
+            "body": body,
             "bullets": bullets,
             "visual": visual,
             "teacher_notes": notes,
@@ -145,6 +158,7 @@ def _textbox(slide, x, y, w, h, text, *, size=18, color=INK, bold=False,
     tf = shape.text_frame
     tf.clear()
     tf.word_wrap = True
+    tf.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
     tf.margin_left = Inches(margin)
     tf.margin_right = Inches(margin)
     tf.margin_top = Inches(margin)
@@ -176,6 +190,7 @@ def _add_bullets(slide, items, x, y, w, h, rtl, font_size=19):
     tf = shape.text_frame
     tf.clear()
     tf.word_wrap = True
+    tf.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
     tf.margin_left = Inches(0.16)
     tf.margin_right = Inches(0.16)
     tf.margin_top = Inches(0.12)
