@@ -585,7 +585,29 @@ PPTX_SYSTEM_PROMPT = """أنت مصمم ومؤلف عروض تعليمية اح�
 - اجعل النصوص والأشكال قابلة للتحرير قدر الإمكان، وراعِ RTL للعربية وLTR للإنجليزية والفرنسية.
 - حافظ على الدقة العلمية والملاءمة العمرية والتدرج المعرفي.
 - لا تدّعِ أن العرض معتمد رسميًا من CRDP؛ المطلوب اتباع تسلسل تربوي متوافق مع المراحل المحددة لا انتحال اعتماد رسمي.
+- مواءمة تربوية مستلهمة من مبادئ المركز التربوي للبحوث والإنماء اللبناني: اربط كل هدف بكفاية ومخرج تعلم قابل للملاحظة، وراعِ التسلسل المعرفي والتدرج العمري ومحتوى المنهاج والتقويم التكويني والختامي والفروق الفردية. لا تدّعِ اعتماداً رسمياً أو مصادقة من CRDP.
+- عمّق الشرح العلمي: لا تستبدل الشرح بعناوين أو نقاط عامة. عرّف المفاهيم، اشرح لماذا وكيف، اربط السبب بالنتيجة، وقدم أمثلة محلولة خطوة بخطوة مع التحقق من النتيجة. اجعل مستوى التفصيل مناسباً للصف والمادة.
+- معيار بصري إلزامي: لا تنتج شرائح نصية متتابعة. استخدم الرسومات المتجهية الأصلية والمخططات والجداول القابلة للتحرير التي يدعمها محرك NABIL AI. يجب أن يكون لكل شريحة وظيفة بصرية مناسبة لمحتواها، مع تنويع حقيقي في التخطيط، وعدم تكرار المخطط نفسه لمجرد ملء المساحة. لا تدّعِ وجود صور فوتوغرافية أو ملفات خارجية؛ في هذا الإصدار تُرسم العناصر المتجهية داخل PowerPoint مباشرة.
+- ملاحظات الأستاذ إلزامية وعملية لكل شريحة: شرح موسع، أسئلة حوارية، إجابات متوقعة، أخطاء شائعة، إدارة النشاط والزمن المقترح، ومفتاح التصحيح عند وجود تقويم.
+- تدقيق ما قبل التسليم: تحقق من دقة المحتوى، اكتمال المراحل التسع، وضوح الرسومات، سلامة العربية RTL واللغات LTR، وجود ترويسة NABIL AI وملاحظات الأستاذ في كل شريحة، وعدم وجود شرائح فارغة أو مكررة أو متداخلة.
 """;
+
+def _pptx_system_prompt(payload: "PowerPointRequest") -> str:
+    """Build the single authoritative system prompt for every PPTX generation request."""
+    values = {
+        "lesson_title": payload.title.strip(),
+        "subject": payload.subject.strip(),
+        "grade_level": payload.grade.strip(),
+        "target_language": payload.language.strip(),
+        "user_instructions": payload.instructions.strip() or "None",
+    }
+    rendered = PPTX_SYSTEM_PROMPT + "\\n\\nسياق المهمة الحالي (بيانات الأستاذ):\\n" + "\\n".join(
+        f"- {key}: {value}" for key, value in values.items()
+    )
+    if "{{" in rendered or "}}" in rendered:
+        raise RuntimeError("UNRESOLVED_SYSTEM_PROMPT_TEMPLATE_TOKEN")
+    return rendered
+
 
 class PowerPointRequest(BaseModel):
     model: str = Field(default="anthropic/claude-sonnet-4.5", max_length=120)
@@ -947,7 +969,7 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         _pptx_event(job_id, "request_prepared", "اكتمل تجهيز طلب تأليف محتوى العرض دون أي أداة Shell.",
                     details={"model": payload.model, "tool": "none_server_side_renderer", "input_chars": len(_pptx_prompt(payload))})
 
-        system_prompt = PPTX_SYSTEM_PROMPT + """
+        system_prompt = _pptx_system_prompt(payload) + """
 
 مخرجات النموذج إلزامياً JSON فقط وفق schema الطلب. لا تنفذ أدوات ولا تستدعِ Shell ولا تكتب برنامجاً. الخادم سيحوّل محتوى الشرائح إلى ملف PPTX قابل للتحرير ويدرج ملاحظات الأستاذ. لا تضف نصاً خارج JSON.
 """
