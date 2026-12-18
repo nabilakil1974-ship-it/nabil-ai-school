@@ -667,8 +667,11 @@ async def powerpoint_estimate(payload: PowerPointRequest, request: Request):
     row, key, _ = await _pptx_key_and_row(request)
     return await _pptx_estimate_for(row, key, payload.model)
 
-_SHELL_CALL_TYPES = frozenset({"shell_call", "local_shell_call"})
-_SHELL_OUTPUT_TYPES = frozenset({"shell_call_output", "local_shell_call_output"})
+# OpenRouter's Responses API returns its hosted tool as one bundled
+# output item: type=openrouter:shell, action.commands, output[].outcome.
+# Native shell_call / shell_call_output items remain supported as well.
+_SHELL_CALL_TYPES = frozenset({"shell_call", "local_shell_call", "openrouter:shell"})
+_SHELL_OUTPUT_TYPES = frozenset({"shell_call_output", "local_shell_call_output", "openrouter:shell"})
 PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS = 240
 PPTX_JOB_STALE_TIMEOUT_SECONDS = 300
 
@@ -715,11 +718,18 @@ def _extract_exit_code(item: dict[str, Any]) -> Optional[int]:
         value = item.get(name)
         if isinstance(value, int) and not isinstance(value, bool):
             return value
+    outcome = item.get("outcome")
+    if isinstance(outcome, dict):
+        value = outcome.get("exit_code")
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
     return None
 
 
 def _classify_output_item_v5_1(item: dict[str, Any]) -> str:
     itype = str(item.get("type") or "").strip().lower()
+    if itype == "openrouter:shell":
+        return "shell_bundle"
     if itype in _SHELL_CALL_TYPES:
         return "shell_call"
     if itype in _SHELL_OUTPUT_TYPES:
@@ -767,9 +777,49 @@ def _pptx_diagnostics_v5_1(
         if not isinstance(item, dict):
             continue
         kind = _classify_output_item_v5_1(item)
-        raw_cid = item.get("call_id")
+        raw_cid = item.get("call_id") or (item.get("id") if kind == "shell_bundle" else None)
         call_id = raw_cid.strip() if isinstance(raw_cid, str) and raw_cid.strip() else None
-        if kind in {"shell_call", "shell_output"}:
+
+        if kind == "shell_bundle":
+            # OpenRouter bundles the call and all command results in one item.
+            # Treat it as a call plus one paired result per command, so every
+            # command must have an explicit successful exit outcome.
+            err = item.get("error")
+            call_record = {
+                "type": item.get("type"),
+                "call_id": call_id,
+                "status": item.get("status"),
+                "exit_code": None,
+                "has_error": err is not None,
+                "error_redacted": _redact_value(err) if err is not None else None,
+                "raw_redacted": _redact_value(item, max_str_len=1500),
+            }
+            if call_id:
+                calls_by_id.setdefault(call_id, []).append(call_record)
+            else:
+                calls_without_id.append(call_record)
+            command_outputs = item.get("output") if isinstance(item.get("output"), list) else []
+            for command_index, command_output in enumerate(command_outputs):
+                if not isinstance(command_output, dict):
+                    continue
+                outcome = command_output.get("outcome")
+                outcome = outcome if isinstance(outcome, dict) else {}
+                outcome_type = str(outcome.get("type") or "").strip().lower()
+                result_record = {
+                    "type": "openrouter:shell.command_output",
+                    "call_id": call_id,
+                    "status": "completed" if outcome_type == "exit" else outcome_type,
+                    "exit_code": _extract_exit_code(command_output),
+                    "has_error": False,
+                    "error_redacted": None,
+                    "command_index": command_index,
+                    "raw_redacted": _redact_value(command_output, max_str_len=1500),
+                }
+                if call_id:
+                    outputs_by_call_id.setdefault(call_id, []).append(result_record)
+                else:
+                    orphan_shell_outputs.append(result_record)
+        elif kind in {"shell_call", "shell_output"}:
             err = item.get("error")
             record = {
                 "type": item.get("type"),
