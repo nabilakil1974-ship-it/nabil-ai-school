@@ -364,13 +364,13 @@ class PowerPointRendererValidationTests(unittest.TestCase):
             "grade": "Grade 12", "language": "English",
             "slides": [
                 {
-                    "stage": stage, "section": f"Stage {stage}", "title": f"Slide {stage}",
+                    "stage": (index // 2) + 1, "section": f"Stage {(index // 2) + 1}", "title": f"Slide {index + 1}",
                     "body": "A short explanation.", "bullets": ["One point"],
                     "visual": ({"type": "steps", "items": ["Observe", "Explain"]}
-                               if stage <= 6 else {"type": "none"}),
+                               if index < 6 else {"type": "none"}),
                     "teacher_notes": "Explain the concept and check the expected student answer."
                 }
-                for stage in range(1, 10)
+                for index in range(18)
             ]
         }
 
@@ -426,7 +426,6 @@ class PowerPointRendererValidationTests(unittest.TestCase):
             {"type": "table", "rows": [["Term", "Meaning"], ["Domain", "Allowed inputs"]]},
         ]
         deck = json.loads(json.dumps(self.deck))
-        deck["slides"] = [slide for original in deck["slides"] for slide in (original, json.loads(json.dumps(original)))]
         for index, visual in enumerate(visuals):
             deck["slides"][index]["visual"] = visual
         raw, count, media = render_pptx(deck)
