@@ -1004,8 +1004,8 @@ async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
                "HTTP-Referer": "https://nabil-powerpoint-studio-lite.onrender.com",
                "X-Title": "NABIL AI Professional PowerPoint Studio"}
     timeout = httpx.Timeout(900, connect=25)
-    await _pptx_update_job(job_id, progress=10, message="أُرسل طلب الإنشاء إلى OpenRouter؛ ننتظر أول استجابة.")
-    _pptx_event(job_id, "openrouter_request_sent", "أُرسل طلب POST إلى OpenRouter /responses.", details={
+    await _pptx_update_job(job_id, progress=10, message="يجري إرسال طلب الإنشاء إلى OpenRouter؛ ننتظر تأكيد الاستلام.")
+    _pptx_event(job_id, "openrouter_request_started", "بدأ الاتصال وإرسال طلب POST إلى OpenRouter /responses.", details={
         "endpoint": "/responses", "model": body.get("model"), "stream": True,
         "tool": "openrouter:shell", "timeout_seconds": 900,
     })
@@ -1051,7 +1051,7 @@ async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
                 etype = str(event.get("type") or "unknown")
                 if etype == "response.created":
                     obj = event.get("response") or {}
-                    _pptx_event(job_id, "model_response_created", "أنشأ OpenRouter معرّف الاستجابة.",
+                    _pptx_event(job_id, "openrouter_request_accepted", "وصل تأكيد من OpenRouter بإنشاء الاستجابة وقبول الطلب.",
                                 details={"response_id": obj.get("id"), "model": obj.get("model")})
                 elif etype == "response.in_progress":
                     last_stage = "model_processing"
