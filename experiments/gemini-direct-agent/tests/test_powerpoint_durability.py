@@ -168,7 +168,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 archive.writestr(
                     f"ppt/slides/_rels/slide{i}.xml.rels",
                     "<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'>"
-                    "<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='../media/image1.png'/>"
+                    f"<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='../media/image{1 if i % 2 else 2}.png'/>"
                     "</Relationships>"
                 )
                 archive.writestr(
