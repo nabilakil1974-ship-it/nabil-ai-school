@@ -106,10 +106,10 @@ class PowerPointDurabilityTests(unittest.TestCase):
     def test_wallet_rejects_final_charge_above_reserve_without_deducting(self):
         async def run():
             hold = await wallet.hold(self.row, "powerpoint", 1, "pptx-reserve-limit-test-0001", True,
-                                     reserve_usd=0.03)
+                                     reserve_usd=0.50)
             with self.assertRaisesRegex(ValueError, "تتجاوز الحجز المؤقت"):
-                await wallet.settle(hold, True, real_cost=0.02, key_cost=0.02,
-                                    price_override=0.04, provider="fake-openrouter", model="fake-model")
+                await wallet.settle(hold, True, real_cost=0.30, key_cost=0.30,
+                                    price_override=0.60, provider="fake-openrouter", model="fake-model")
             with wallet._engine().connect() as conn:
                 ledger = conn.execute(wallet.select(wallet.ops).where(
                     wallet.ops.c.op_id == "pptx-reserve-limit-test-0001")).first()
@@ -305,9 +305,10 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(trace.status_code, 200, trace.text)
                 stages = [event["stage"] for event in trace.json()["events"]]
                 self.assertIn("job_queued", stages)
-                self.assertIn("openrouter_request_sent", stages)
+                self.assertIn("openrouter_request_started", stages)
                 self.assertIn("openrouter_http_response", stages)
                 self.assertIn("openrouter_stream_open", stages)
+                self.assertIn("openrouter_request_accepted", stages)
                 self.assertIn("model_response_created", stages)
                 self.assertIn("model_processing", stages)
                 self.assertIn("shell_call_issued", stages)
