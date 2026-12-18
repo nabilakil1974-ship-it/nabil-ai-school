@@ -996,7 +996,7 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
 
 
 
-async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
+async def _pptx_stream_response_inner(job_id: str, key: str, body: dict) -> dict:
     """Read OpenRouter Responses SSE and persist observable lifecycle/tool events."""
     body = dict(body)
     body["stream"] = True
@@ -1109,6 +1109,16 @@ async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
             if response_obj is None:
                 raise RuntimeError("انتهى تدفق OpenRouter دون حدث response.completed.")
     return response_obj
+
+
+async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
+    """Hard wall-clock cap; read timeout alone can be extended indefinitely by keepalives."""
+    try:
+        return await asyncio.wait_for(_pptx_stream_response_inner(job_id, key, body), timeout=240)
+    except asyncio.TimeoutError as exc:
+        _pptx_event(job_id, "openrouter_total_timeout", "تجاوز طلب OpenRouter الحد الأقصى الكلي البالغ 4 دقائق؛ أُوقف الانتظار.",
+                    level="error", details={"total_timeout_seconds": 240})
+        raise RuntimeError("تجاوز OpenRouter الحد الأقصى الكلي البالغ 4 دقائق دون إكمال الاستجابة.") from exc
 
 
 async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGenerateRequest, session: str, hold):
