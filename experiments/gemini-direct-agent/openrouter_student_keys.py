@@ -991,6 +991,8 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
                 except Exception as xml_exc:
                     raise RuntimeError(f"ملف PPTX يحتوي XML غير صالح في {part}: {xml_exc}") from xml_exc
             media = [n for n in names if n.startswith("ppt/media/")]
+        _pptx_event(job_id, "pptx_structure_validated", "اجتاز ملف PPTX فحص سلامة ZIP وأجزاء OOXML الأساسية وXML الشرائح.",
+                    details={"slides": len(slides), "media": len(media), "bytes": len(raw)})
         _pptx_event(job_id, "artifact_downloaded", "اكتمل تنزيل ملف PPTX الأصلي من OpenRouter.",
                     details={"bytes": len(raw), "slides": len(slides), "media": len(media)})
         await _pptx_update_job(job_id, status="finalizing", progress=94,
@@ -1195,6 +1197,8 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         if hold is not None:
             try:
                 await wallet.settle(hold, False, provider="openrouter-code-key", model=payload.model)
+                _pptx_event(job_id, "wallet_hold_released", "أُفرج عن الحجز كاملاً بعد فشل الإنشاء؛ لا يوجد خصم نهائي.",
+                            details={"op_id": payload.op, "charged_usd": 0})
             except Exception:
                 log.exception("Could not release PowerPoint wallet hold for job %s", job_id)
         log.exception("PowerPoint job %s failed", job_id)
@@ -1321,6 +1325,8 @@ async def powerpoint_job_status(job_id: str, request: Request, background_tasks:
                         level="error", details={"age_seconds": round(age), "stale_timeout_seconds": PPTX_JOB_STALE_TIMEOUT_SECONDS})
             stale_hold = wallet.Hold(row.id, job.op_id, "powerpoint", 0.0)
             await wallet.settle(stale_hold, False, provider="job-recovery", model="unknown")
+            _pptx_event(job_id, "wallet_hold_released", "أُفرج عن الحجز بسبب توقف المهمة؛ لم يُسلّم ملف ولم يُسجل خصم.",
+                        details={"op_id": job.op_id, "charged_usd": 0, "recovery": "stale_timeout"})
             await _pptx_update_job(job_id, status="failed", progress=100,
                 message="توقف التنفيذ قبل اكتمال الملف. لم يُسلّم عرض، وتم تحرير الحجز دون خصم.",
                 error="لم يصل تحديث للمهمة خلال 5 دقائق؛ أُوقفت دون إعادة طلب النموذج أو إنشاء خصم مكرر.")
