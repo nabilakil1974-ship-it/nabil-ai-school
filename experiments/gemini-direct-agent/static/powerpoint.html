@@ -187,7 +187,7 @@ async function refreshTrace(jobId){
 }
 async function watchJob(jobId){
  $("createBtn").disabled=true;$("estimateBtn").disabled=true;
- status("تم حفظ طلبك. نبيل يعمل على إعداد العرض في الخلفية. على الاستضافة المجانية، أبقِ الاستوديو مفتوحاً حتى الاكتمال؛ قد يتوقف التنفيذ إذا دخلت الخدمة في السكون.");
+ status("تم تسجيل طلبك. يجري تنفيذ مراحل إنشاء العرض، وستظهر لك كل مرحلة ونتيجتها هنا.");
  while(true){
   const {data}=await api("/api/student/code/powerpoint/jobs/"+encodeURIComponent(jobId));
   await refreshTrace(jobId);
