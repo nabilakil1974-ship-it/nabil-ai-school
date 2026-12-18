@@ -987,6 +987,16 @@ async def _pptx_finalize_job(job, row):
         return job
     hold = wallet.Hold(row.id, job.op_id, "powerpoint", 0.0)
     actual = float(job.actual_cost_usd or 0.0)
+    # Never interpret a missing provider cost as a free generation. The artifact
+    # is already persisted before finalization, so preserve it for manual billing
+    # review rather than completing the job with a zero charge.
+    if not actual > 0 or actual == float("inf"):
+        message = "تعذّر إثبات تكلفة OpenRouter الفعلية؛ حُفظ ملف PowerPoint ولم يُخصم شيء بانتظار مراجعة التكلفة."
+        _pptx_event(job.id, "billing_cost_unverified", message, level="error",
+                    details={"reported_actual_cost_usd": actual, "temporary_reserved_usd": reserved if "reserved" in locals() else None})
+        await _pptx_update_job(job.id, status="billing_review", progress=96,
+            message=message, error="OpenRouter actual cost is missing, zero, negative, or non-finite; no charge was made.")
+        raise ValueError("لا يمكن تثبيت الخصم قبل إثبات تكلفة OpenRouter الفعلية.")
     final_price = round(actual * 2.0, 6)
     with _engine().connect() as conn:
         ledger_before = conn.execute(select(wallet.ops).where(
