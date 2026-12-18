@@ -145,6 +145,14 @@ class PowerPointShellDiagnosticsTests(unittest.TestCase):
         })
         self.assertEqual(pair, ("ctr_1", "cfile_1"))
 
+    def test_timeout_settings_default_and_bound_values(self):
+        self.assertEqual(osk._pptx_timeout_seconds(None, 900, 120, 1800), 900)
+        self.assertEqual(osk._pptx_timeout_seconds("bad", 900, 120, 1800), 900)
+        self.assertEqual(osk._pptx_timeout_seconds("45", 900, 120, 1800), 120)
+        self.assertEqual(osk._pptx_timeout_seconds("9999", 900, 120, 1800), 1800)
+        self.assertGreaterEqual(osk.PPTX_JOB_STALE_TIMEOUT_SECONDS,
+                                osk.PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS + 120)
+
     def test_final_price_requires_a_real_positive_provider_cost(self):
         self.assertEqual(osk._pptx_final_price_from_actual_cost(0.25), 0.5)
         for invalid in (None, 0, -0.1, float("nan"), float("inf")):
