@@ -860,6 +860,7 @@ async def powerpoint_job_status(job_id: str, request: Request, background_tasks:
             with _engine().connect() as conn:
                 job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
     elif job.status == "downloading":
+        import wallet
         age = (_now() - (wallet._aware(job.updated_at) or _now())).total_seconds()
         if age > 240:
             with _engine().begin() as conn:
