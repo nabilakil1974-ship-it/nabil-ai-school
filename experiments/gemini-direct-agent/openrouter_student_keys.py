@@ -1223,8 +1223,12 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         _pptx_event(job_id, "request_prepared", "اكتمل تجهيز تعليمات العرض وطلب OpenRouter.",
                     details={"model": payload.model, "tool": "openrouter:shell", "input_chars": len(_pptx_prompt(payload))})
         body = {"model": payload.model, "instructions": PPTX_SYSTEM_PROMPT, "input": _pptx_prompt(payload),
+                # A PPTX cannot be produced by a text-only answer. Require the hosted
+                # shell tool instead of leaving tool_choice=auto, which allowed the
+                # model to keep generating text/reasoning without executing commands.
                 "tools": [{"type":"openrouter:shell","parameters":{"engine":"openrouter","environment":{
                     "type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["registry.npmjs.org","*.npmjs.org"]}}}}],
+                "tool_choice": "required",
                 "max_output_tokens": 12000}
         data = await _pptx_stream_response(job_id, key, body)
         diagnostics = _pptx_diagnostics_v5_1(data, None, None)
