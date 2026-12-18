@@ -437,7 +437,7 @@ class PowerPointRendererValidationTests(unittest.TestCase):
         for expected in (
             "Functional Groups", "Chemistry", "Grade 12 LS",
             "English", "Explain with verified examples.",
-            "الكفايات", "ملاحظات الأستاذ",
+            "الكفايات", "مخرجات التعلم", "ملاحظات الأستاذ",
         ):
             self.assertIn(expected, rendered)
         self.assertNotIn("{{", rendered)
