@@ -657,8 +657,8 @@ async def _pptx_estimate_for(row, key: str, model: str):
         raise HTTPException(status_code=402, detail={"wallet":"low","message":"رصيد كودك لا يكفي لتأمين الحجز المؤقت الأعلى لهذا العرض. لم يبدأ الإنشاء ولم يُخصم شيء.","estimated_usd":total,"temporary_reserve_usd":reserve})
     return {"model": model, "estimated_openrouter_usd": model_estimate, "estimated_usd": total,
             "estimated_range_usd": [total, upper], "temporary_reserve_usd": reserve,
-            "billing_rule": "2x_actual_openrouter_cost_after_validated_download",
-            "service_label": "الخصم النهائي يساوي ضعفي التكلفة الفعلية لـOpenRouter بعد تنزيل ملف PPTX والتحقق منه.",
+            "billing_rule": "2x_actual_openrouter_cost_when_validated_pptx_is_ready_on_student_page",
+            "service_label": "الخصم النهائي يساوي ضعفي التكلفة الفعلية لـOpenRouter فور اكتمال ملف PPTX واجتيازه الفحص وظهوره جاهزاً على صفحة الطالب، سواء نزّله الطالب أم لا.",
             "available_usd": balance["available_usd"],
             "balance_left_usd": balance["left_usd"], "balance_percent_left": balance["percent_left"],
             "estimated_deduction_percent": round(100 * total / max(balance["left_usd"], 0.000001), 2)}
@@ -1397,7 +1397,7 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
                          "grade": payload.grade, "language": payload.language})
     _pptx_event(job_id, "wallet_hold_created", "تم تسجيل حجز الرصيد لبدء العملية؛ لم يُسجل كخصم نهائي.",
                 details={"op_id": payload.op, "temporary_reserved_usd": float(getattr(hold, "held", 0) or 0),
-                         "final_charge_rule": "2x actual OpenRouter cost after validated PPTX download"})
+                         "final_charge_rule": "2x actual OpenRouter cost when validated PPTX is ready on student page"})
     _pptx_event(job_id, "job_queued", "سُجل الطلب في قاعدة البيانات وأُضيف إلى BackgroundTasks.",
                 details={"model": payload.model, "status": "queued"})
     background_tasks.add_task(_pptx_execute_job, job_id, row, key, payload,
