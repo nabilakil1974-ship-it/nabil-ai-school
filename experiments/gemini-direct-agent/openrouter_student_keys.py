@@ -997,6 +997,19 @@ async def _pptx_update_job(job_id: str, **values):
         conn.execute(update(_pptx_jobs).where(_pptx_jobs.c.id == job_id).values(**values))
 
 
+def _pptx_reported_actual_cost(data: dict[str, Any]) -> float:
+    """Read only this response's own usage.cost; never infer it from shared-key totals."""
+    usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+    raw_cost = usage.get("cost")
+    try:
+        cost = float(raw_cost)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    if not cost > 0 or cost == float("inf"):
+        return 0.0
+    return cost
+
+
 def _pptx_final_price_from_actual_cost(actual_cost: Any) -> float:
     """Return 2x provider cost; reject missing/invalid cost instead of charging zero."""
     try:
@@ -1295,12 +1308,11 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         cid, fid = _pptx_find_file(data)
         if not cid or not fid:
             raise RuntimeError("لم يُرجع OpenRouter مرجع ملف PPTX وحيداً مرتبطاً بحاويته.")
-        usage = data.get("usage") or {}
-        actual = float(usage.get("cost") or 0.0)
-        if actual <= 0:
-            await _refresh(row)
-            refreshed = row_by_session(session)
-            actual = max(0.0, float(refreshed.spent_usd or 0.0) - float(row.spent_usd or 0.0)) if refreshed else 0.0
+        # Only trust usage.cost attached to this exact response. The key's
+        # cumulative usage is shared and can include unrelated concurrent calls.
+        # Missing/invalid cost remains zero so the artifact can be preserved in
+        # billing_review after download; it must never be guessed or charged. 
+        actual = _pptx_reported_actual_cost(data)
         # Persist the OpenRouter file identity before network transfer, enabling retry
         # against this same cfile without a second model call or second charge.
         await _pptx_update_job(job_id, status="downloading", progress=78,
