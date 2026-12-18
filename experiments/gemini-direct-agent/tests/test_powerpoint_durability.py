@@ -47,10 +47,13 @@ class PowerPointDurabilityTests(unittest.TestCase):
             self.code_id = result.inserted_primary_key[0]
             self.row = conn.execute(osk.select(osk._codes).where(osk._codes.c.id == self.code_id)).first()
 
-    def test_schema_has_persisted_library_metadata(self):
+    def test_schema_has_no_persistent_pptx_artifact_column(self):
         from sqlalchemy import inspect
         columns = {c["name"] for c in inspect(osk._engine()).get_columns("nabil_powerpoint_jobs")}
-        self.assertTrue({"result", "status", "code_id", "op_id", "title", "subject", "grade", "language", "model", "container_id", "file_id", "download_attempts"} <= columns)
+        self.assertTrue({"status", "code_id", "op_id", "title", "subject", "grade", "language", "model", "download_attempts", "actual_image_cost_usd", "generated_images"} <= columns)
+        self.assertNotIn("result", columns)
+        self.assertNotIn("container_id", columns)
+        self.assertNotIn("file_id", columns)
 
 
     def test_legacy_database_migration_adds_library_columns(self):
@@ -63,7 +66,8 @@ class PowerPointDurabilityTests(unittest.TestCase):
         code_columns = {c["name"] for c in inspect(engine).get_columns("nabil_access_codes")}
         job_columns = {c["name"] for c in inspect(engine).get_columns("nabil_powerpoint_jobs")}
         self.assertIn("student_name", code_columns)
-        self.assertTrue({"actual_cost_usd", "title", "subject", "grade", "language", "model", "container_id", "file_id", "download_attempts"} <= job_columns)
+        self.assertTrue({"actual_cost_usd", "actual_image_cost_usd", "generated_images", "title", "subject", "grade", "language", "model", "download_attempts"} <= job_columns)
+        self.assertNotIn("result", job_columns)
         engine.dispose()
 
     def test_wallet_success_charges_once_and_retries_are_idempotent(self):
@@ -138,7 +142,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
         self.assertEqual(fid, "cfile_test")
 
 
-    def test_mocked_end_to_end_generate_save_retry_download_and_library(self):
+    def test_mocked_end_to_end_generate_direct_download_and_idempotency(self):
         session = "test-session-token-for-powerpoint"
         with osk._engine().begin() as conn:
             conn.execute(osk._sessions.insert().values(
@@ -191,6 +195,13 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 }}]})
             if path == "/key":
                 return ApiResponse({"data": {"usage": 0.02}})
+            if path == "/images/models":
+                return ApiResponse({"data": [{"id": "google/gemini-nano-banana-3"}]})
+            if path == "/images/models/google/gemini-nano-banana-3/endpoints":
+                return ApiResponse({"endpoints": [{"supported_parameters": {
+                    "resolution": {"values": ["1K", "2K"]},
+                    "aspect_ratio": {"values": ["1:1", "16:9"]}
+                }}]})
             raise AssertionError("Unexpected OpenRouter endpoint: " + path)
 
         class FakeHttpResponse:
@@ -212,13 +223,19 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 return False
             async def post(self, *args, **kwargs):
                 type(self).post_calls += 1
+                with osk._engine().begin() as conn:
+                    job = conn.execute(osk.select(osk._pptx_jobs).where(
+                        osk._pptx_jobs.c.op_id == "mock-e2e-powerpoint-op-0001")).first()
+                    conn.execute(osk.update(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job.id).values(
+                        status="artifact_received", slides=8, media=1))
+                osk._PPTX_ARTIFACTS[job.id] = (pptx_bytes, osk.time.monotonic() + osk._PPTX_ARTIFACT_TTL_SECONDS)
                 return FakeHttpResponse(body={
                     "usage": {"cost": 0.02},
                     "output": [
                         {"type": "shell_call", "call_id": "shell_test", "status": "completed"},
                         {"type": "shell_call_output", "call_id": "shell_test", "status": "completed", "exit_code": 0},
-                        {"content": [{"container_id": "container_test",
-                            "files": [{"file_id": "cfile_test"}]}]}
+                        {"type": "openrouter:image_generation", "result": "data:image/png;base64,AA=="},
+                        {"type": "openrouter:image_generation", "result": "data:image/png;base64,AA=="}
                     ]
                 })
             async def get(self, *args, **kwargs):
@@ -234,8 +251,8 @@ class PowerPointDurabilityTests(unittest.TestCase):
         app = FastAPI()
         app.include_router(osk.router)
         request = {
-            "model": "fake/model", "title": "Plant Transport", "subject": "Biology",
-            "grade": "Grade 12 LS", "language": "English", "instructions": ""
+            "model": "fake/model", "title": "Plant Transport",
+            "grade": "Grade 12 LS", "language": "English"
         }
         headers = {"x-nabil-code-session": session}
         with patch.object(osk, "_cipher", return_value=FakeCipher()), patch.object(osk, "_openrouter", side_effect=fake_openrouter), patch.object(httpx, "AsyncClient", FakeAsyncClient):
@@ -256,11 +273,13 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 status = client.get(f"/api/student/code/powerpoint/jobs/{job_id}", headers=headers)
                 self.assertEqual(status.status_code, 200, status.text)
                 self.assertEqual(status.json()["status"], "completed", status.text)
-                self.assertEqual(status.json()["slides"], 1)
+                self.assertEqual(status.json()["slides"], 8)
                 self.assertEqual(status.json()["media"], 1)
-                # The first file download timed out; recovery fetched the same cfile
-                # and did not invoke OpenRouter generation a second time.
-                self.assertEqual(FakeAsyncClient.get_calls, 2)
+                # The PPTX exists only in process memory; no file was persisted in the DB.
+                with osk._engine().connect() as conn:
+                    stored = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
+                self.assertFalse(hasattr(stored, "result"))
+                self.assertEqual(FakeAsyncClient.post_calls, 1)
 
                 # A retry with the same operation ID must return the saved job, not call OpenRouter again.
                 retry = client.post("/api/student/code/powerpoint/generate",
@@ -271,18 +290,19 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(retry.json()["job_id"], job_id)
                 self.assertEqual(FakeAsyncClient.post_calls, 1)
 
-                # Saved files remain downloadable after the subscription is exhausted.
+                # The same in-memory file can be downloaded again without regenerating it.
                 with osk._engine().begin() as conn:
                     conn.execute(osk.update(osk._codes).where(osk._codes.c.id == self.code_id)
                                  .values(status="exhausted"))
-                download = client.get(f"/api/student/code/powerpoint/jobs/{job_id}/download",
-                                      headers=headers)
+                download = client.get(f"/api/student/code/powerpoint/jobs/{job_id}/download", headers=headers)
                 self.assertEqual(download.status_code, 200, download.text)
                 self.assertEqual(download.content, pptx_bytes)
+                second_download = client.get(f"/api/student/code/powerpoint/jobs/{job_id}/download", headers=headers)
+                self.assertEqual(second_download.status_code, 200, second_download.text)
+                self.assertEqual(second_download.content, pptx_bytes)
                 library = client.get("/api/student/code/powerpoint/library", headers=headers)
-                self.assertEqual(library.status_code, 200, library.text)
-                self.assertEqual(len(library.json()["items"]), 1)
-                self.assertEqual(library.json()["items"][0]["title"], "Plant Transport")
+                self.assertEqual(library.status_code, 404)
+                self.assertEqual(FakeAsyncClient.post_calls, 1)
 
 
 if __name__ == "__main__":
