@@ -401,7 +401,7 @@ class PowerPointRendererValidationTests(unittest.TestCase):
         from pptx_renderer import validate_deck
         broken = json.loads(json.dumps(self.deck))
         broken["slides"][0]["visual"] = {
-            "type": "table", "rows": [["Term", "Meaning"], ["Limit"]]
+            "type": "table", "rows": [["Term", "Meaning", "Example"], ["Limit", "Boundary"]]
         }
         with self.assertRaisesRegex(ValueError, "عدد أعمدة الجدول"):
             validate_deck(broken)
