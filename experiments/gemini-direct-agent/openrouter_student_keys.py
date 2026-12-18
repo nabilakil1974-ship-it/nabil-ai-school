@@ -742,6 +742,7 @@ async def _pptx_estimate_for(row, key: str, model: str):
     if not endpoint_rows or not any(
         "2K" in ((e.get("supported_parameters") or {}).get("resolution") or {}).get("values", [])
         and "16:9" in ((e.get("supported_parameters") or {}).get("aspect_ratio") or {}).get("values", [])
+        and "opaque" in ((e.get("supported_parameters") or {}).get("background") or {}).get("values", [])
         for e in endpoint_rows
     ):
         raise HTTPException(status_code=503, detail="نموذج الصور لا يؤكد دعم 2K و16:9 حالياً.")
