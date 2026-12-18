@@ -426,10 +426,11 @@ class PowerPointRendererValidationTests(unittest.TestCase):
             {"type": "table", "rows": [["Term", "Meaning"], ["Domain", "Allowed inputs"]]},
         ]
         deck = json.loads(json.dumps(self.deck))
+        deck["slides"] = [slide for original in deck["slides"] for slide in (original, json.loads(json.dumps(original)))]
         for index, visual in enumerate(visuals):
             deck["slides"][index]["visual"] = visual
         raw, count, media = render_pptx(deck)
-        self.assertEqual(count, 9)
+        self.assertEqual(count, 18)
         self.assertEqual(media, 0)
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             self.assertIsNone(archive.testzip())
