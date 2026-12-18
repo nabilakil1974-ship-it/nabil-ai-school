@@ -665,6 +665,8 @@ async def powerpoint_estimate(payload: PowerPointRequest, request: Request):
 
 _SHELL_CALL_TYPES = frozenset({"shell_call", "local_shell_call"})
 _SHELL_OUTPUT_TYPES = frozenset({"shell_call_output", "local_shell_call_output"})
+PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS = 240
+
 _ALLOWED_SHELL_CALL_STATUSES = frozenset({"", "completed", "ok", "succeeded"})
 _ALLOWED_SHELL_OUTPUT_STATUSES = frozenset({"", "completed", "ok", "succeeded"})
 
@@ -1114,10 +1116,10 @@ async def _pptx_stream_response_inner(job_id: str, key: str, body: dict) -> dict
 async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
     """Hard wall-clock cap; read timeout alone can be extended indefinitely by keepalives."""
     try:
-        return await asyncio.wait_for(_pptx_stream_response_inner(job_id, key, body), timeout=240)
+        return await asyncio.wait_for(_pptx_stream_response_inner(job_id, key, body), timeout=PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS)
     except asyncio.TimeoutError as exc:
         _pptx_event(job_id, "openrouter_total_timeout", "تجاوز طلب OpenRouter الحد الأقصى الكلي البالغ 4 دقائق؛ أُوقف الانتظار.",
-                    level="error", details={"total_timeout_seconds": 240})
+                    level="error", details={"total_timeout_seconds": PPTX_OPENROUTER_TOTAL_TIMEOUT_SECONDS})
         raise RuntimeError("تجاوز OpenRouter الحد الأقصى الكلي البالغ 4 دقائق دون إكمال الاستجابة.") from exc
 
 
