@@ -84,9 +84,17 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 status="running", progress=20, message="running",
                 created_at=osk._now(), updated_at=osk._now()))
         osk._PPTX_ARTIFACT_TOKENS[job_id] = "callback-secret"
+        image_asset = b"temporary-image-bytes"
+        osk._PPTX_IMAGE_ASSETS[job_id] = ([(image_asset, "image/png")], osk.time.monotonic() + osk._PPTX_ARTIFACT_TTL_SECONDS)
         app = FastAPI()
         app.include_router(osk.router)
         with TestClient(app) as client:
+            denied_asset = client.get(f"/api/internal/powerpoint/jobs/{job_id}/assets/0")
+            self.assertEqual(denied_asset.status_code, 403)
+            asset = client.get(f"/api/internal/powerpoint/jobs/{job_id}/assets/0",
+                headers={"x-nabil-artifact-token": "callback-secret"})
+            self.assertEqual(asset.status_code, 200)
+            self.assertEqual(asset.content, image_asset)
             denied = client.post(f"/api/internal/powerpoint/jobs/{job_id}/artifact",
                 content=raw, headers={"Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation"})
             self.assertEqual(denied.status_code, 403)
@@ -102,6 +110,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
             stored = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
         self.assertFalse(hasattr(stored, "result"))
         osk._PPTX_ARTIFACTS.pop(job_id, None)
+        osk._PPTX_IMAGE_ASSETS.pop(job_id, None)
         osk._PPTX_ARTIFACT_TOKENS.pop(job_id, None)
 
     def test_legacy_database_migration_adds_library_columns(self):
