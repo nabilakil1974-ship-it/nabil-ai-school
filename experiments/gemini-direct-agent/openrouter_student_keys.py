@@ -88,6 +88,8 @@ _pptx_jobs = Table(
     Column("title", String(180), nullable=True), Column("subject", String(100), nullable=True),
     Column("grade", String(80), nullable=True), Column("language", String(40), nullable=True),
     Column("model", String(120), nullable=True),
+    Column("container_id", String(255), nullable=True), Column("file_id", String(255), nullable=True),
+    Column("download_attempts", Integer, nullable=False, default=0),
     Column("created_at", DateTime(timezone=True), nullable=False), Column("updated_at", DateTime(timezone=True), nullable=False),
 )
 
@@ -141,6 +143,7 @@ def _add_missing_columns(engine) -> None:
         additions = {
             "actual_cost_usd": "FLOAT", "title": "VARCHAR(180)", "subject": "VARCHAR(100)",
             "grade": "VARCHAR(80)", "language": "VARCHAR(40)", "model": "VARCHAR(120)",
+            "container_id": "VARCHAR(255)", "file_id": "VARCHAR(255)", "download_attempts": "INTEGER NOT NULL DEFAULT 0",
         }
         for name, sql_type in additions.items():
             if name not in job_cols:
@@ -704,6 +707,42 @@ async def _pptx_finalize_job(job, row):
         return conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job.id)).first()
 
 
+async def _pptx_download_and_finalize(job_id: str, row, key: str):
+    """Fetch the exact OpenRouter artifact already identified by cfile; never invoke generation again."""
+    with _engine().connect() as conn:
+        job = conn.execute(select(_pptx_jobs).where(
+            _pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
+    if not job or not job.container_id or not job.file_id:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(240, connect=25)) as client:
+            dl = await client.get(
+                f"{BASE}/containers/{job.container_id}/files/{job.file_id}/content",
+                headers={"Authorization": f"Bearer {key}"})
+            dl.raise_for_status()
+            raw = dl.content
+        # Validate the downloaded bytes without rewriting or rebuilding the PPTX.
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            names = set(zf.namelist())
+            slides = [n for n in names if re.fullmatch(r"ppt/slides/slide\\d+\\.xml", n)]
+            if "ppt/presentation.xml" not in names or not slides:
+                raise RuntimeError("الملف الذي أعاده OpenRouter ليس عرض PPTX سليماً.")
+            media = [n for n in names if n.startswith("ppt/media/")]
+        # Persist the original byte sequence before settling the wallet.
+        await _pptx_update_job(job_id, status="finalizing", progress=94,
+            message="تم استلام ملف OpenRouter الأصلي وحفظه كما هو؛ يجري تثبيت التسوية.",
+            result=raw, slides=len(slides), media=len(media), error=None)
+        with _engine().connect() as conn:
+            saved = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
+        await _pptx_finalize_job(saved, row)
+    except Exception as exc:
+        # Keep the cfile/container identifiers and wallet hold. A later poll retries
+        # this same download URL; it never resubmits /responses or regenerates slides.
+        await _pptx_update_job(job_id, status="download_pending", progress=82,
+            message="أنشأ OpenRouter العرض. تعذّر استلام الملف مؤقتاً؛ سنعيد تنزيل الملف نفسه.",
+            error=str(exc)[:2000], download_attempts=int(job.download_attempts or 0) + 1)
+
+
 async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGenerateRequest, session: str, hold):
     import wallet
     try:
@@ -713,7 +752,6 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
                 "tools": [{"type":"openrouter:shell","parameters":{"engine":"openrouter","environment":{
                     "type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["registry.npmjs.org","*.npmjs.org"]}}}}],
                 "max_output_tokens": 12000}
-        actual = 0.0
         async with httpx.AsyncClient(timeout=httpx.Timeout(900, connect=25)) as client:
             response = await client.post(BASE + "/responses",
                 headers={"Authorization":f"Bearer {key}","Content-Type":"application/json",
@@ -721,40 +759,31 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
                          "X-Title":"NABIL AI Professional PowerPoint Studio"}, json=body)
             response.raise_for_status()
             data = response.json()
-            await _pptx_update_job(job_id, progress=72, message="تم توليد الشرائح؛ يجري استلام الملف وفحصه.")
-            cid, fid = _pptx_find_file(data)
-            if not cid or not fid:
-                raise RuntimeError("لم يُرجع OpenRouter ملف PPTX قابلاً للتنزيل.")
-            dl = await client.get(f"{BASE}/containers/{cid}/files/{fid}/content",
-                                  headers={"Authorization":f"Bearer {key}"})
-            dl.raise_for_status()
-            raw = dl.content
-        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-            names=set(zf.namelist())
-            slides=[n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml",n)]
-            if "ppt/presentation.xml" not in names or not slides:
-                raise RuntimeError("الملف الناتج ليس عرض PPTX سليماً.")
-            media=[n for n in names if n.startswith("ppt/media/")]
+        cid, fid = _pptx_find_file(data)
+        if not cid or not fid:
+            raise RuntimeError("لم يُرجع OpenRouter ملف PPTX قابلاً للتنزيل.")
         usage = data.get("usage") or {}
         actual = float(usage.get("cost") or 0.0)
         if actual <= 0:
             await _refresh(row)
             refreshed = row_by_session(session)
             actual = max(0.0, float(refreshed.spent_usd or 0.0) - float(row.spent_usd or 0.0)) if refreshed else 0.0
-        # Commit the complete, verified artifact before touching the wallet ledger.
-        await _pptx_update_job(job_id, status="finalizing", progress=94,
-            message="تم حفظ ملف العرض والتحقق منه؛ يجري تثبيت التسوية المالية.",
-            result=raw, slides=len(slides), media=len(media), actual_cost_usd=actual, error=None)
-        with _engine().connect() as conn:
-            saved = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
-        await _pptx_finalize_job(saved, row)
+        # Save the OpenRouter file identity before attempting the network download.
+        # This makes a slow/failed download recoverable without another model call.
+        await _pptx_update_job(job_id, status="download_pending", progress=78,
+            message="أنشأ OpenRouter الشرائح؛ يجري استلام ملف PPTX الأصلي.",
+            container_id=cid, file_id=fid, actual_cost_usd=actual, error=None)
+        await _pptx_download_and_finalize(job_id, row, key)
     except Exception as exc:
         with _engine().connect() as conn:
             current = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
-        # Never turn a persisted artifact into "failed" after a possibly successful charge.
-        # The status endpoint can safely retry finalization using the same wallet op_id.
-        if current and current.status in ("finalizing", "completed"):
-            log.exception("PowerPoint job %s reached a durable finalization state; preserving its artifact", job_id)
+        # If OpenRouter has already returned a file reference, preserve the job and
+        # let the download recovery path fetch that exact artifact.
+        if current and current.container_id and current.file_id:
+            log.exception("PowerPoint job %s has an OpenRouter artifact; preserving it for download retry", job_id)
+            await _pptx_update_job(job_id, status="download_pending", progress=82,
+                message="تم إنشاء الملف لدى OpenRouter؛ سيُعاد تنزيل الملف نفسه.",
+                error=str(exc)[:2000], download_attempts=int(current.download_attempts or 0) + 1)
             return
         if hold is not None:
             try:
@@ -811,13 +840,40 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
 
 
 @router.get("/api/student/code/powerpoint/jobs/{job_id}")
-async def powerpoint_job_status(job_id: str, request: Request):
-    row, _, _ = await _pptx_key_and_row(request, allow_exhausted=True)
+async def powerpoint_job_status(job_id: str, request: Request, background_tasks: BackgroundTasks):
+    row, key, _ = await _pptx_key_and_row(request, allow_exhausted=True)
     with _engine().connect() as conn:
         job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
     if not job:
         raise HTTPException(status_code=404, detail="المهمة غير موجودة لهذا الكود.")
-    if job.status == "finalizing":
+    if job.status == "download_pending":
+        with _engine().begin() as conn:
+            claimed = conn.execute(update(_pptx_jobs).where(
+                _pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id,
+                _pptx_jobs.c.status == "download_pending"
+            ).values(status="downloading", message="يجري إعادة تنزيل ملف OpenRouter الأصلي."))
+        if claimed.rowcount:
+            background_tasks.add_task(_pptx_download_and_finalize, job_id, row, key)
+            with _engine().connect() as conn:
+                job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
+    elif job.status == "downloading":
+        age = (_now() - (job.updated_at or _now())).total_seconds()
+        if age > 240:
+            with _engine().begin() as conn:
+                conn.execute(update(_pptx_jobs).where(
+                    _pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id,
+                    _pptx_jobs.c.status == "downloading"
+                ).values(status="download_pending", message="انقطع تنزيل الملف؛ ستُعاد محاولة تنزيل الملف نفسه."))
+            with _engine().begin() as conn:
+                claimed = conn.execute(update(_pptx_jobs).where(
+                    _pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id,
+                    _pptx_jobs.c.status == "download_pending"
+                ).values(status="downloading", message="يجري إعادة تنزيل ملف OpenRouter الأصلي."))
+            if claimed.rowcount:
+                background_tasks.add_task(_pptx_download_and_finalize, job_id, row, key)
+            with _engine().connect() as conn:
+                job = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
+    elif job.status == "finalizing":
         try:
             job = await _pptx_finalize_job(job, row)
         except Exception:
@@ -838,7 +894,7 @@ async def powerpoint_job_status(job_id: str, request: Request):
     return {"job_id": job.id, "status": job.status, "progress": job.progress, "message": job.message,
             "slides": job.slides, "media": job.media, "charged_usd": job.charged_usd,
             "balance_left_usd": job.balance_left_usd, "balance_percent_left": job.balance_percent_left,
-            "error": job.error}
+            "error": job.error, "download_attempts": int(job.download_attempts or 0)}
 
 
 @router.get("/api/student/code/powerpoint/jobs/{job_id}/download")
