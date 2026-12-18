@@ -52,6 +52,12 @@ def _pptx_cleanup_memory() -> None:
             _PPTX_ARTIFACTS.pop(job_id, None)
             _PPTX_ARTIFACT_TOKENS.pop(job_id, None)
 
+def _pptx_expire_memory_artifact(job_id: str, expires_at: float) -> None:
+    current = _PPTX_ARTIFACTS.get(job_id)
+    if current and current[1] <= expires_at:
+        _PPTX_ARTIFACTS.pop(job_id, None)
+        _PPTX_ARTIFACT_TOKENS.pop(job_id, None)
+
 # ---------------- the Ali pilot: unchanged ----------------
 _keys = Table(
     "openrouter_student_keys", _meta,
@@ -1054,7 +1060,9 @@ async def powerpoint_receive_artifact(job_id: str, request: Request):
             raise HTTPException(status_code=413, detail="حجم ملف PowerPoint تجاوز الحد المؤقت.")
     raw = bytes(body)
     report = _pptx_validate_artifact(raw)
-    _PPTX_ARTIFACTS[job_id] = (raw, time.monotonic() + _PPTX_ARTIFACT_TTL_SECONDS)
+    expires_at = time.monotonic() + _PPTX_ARTIFACT_TTL_SECONDS
+    _PPTX_ARTIFACTS[job_id] = (raw, expires_at)
+    asyncio.get_running_loop().call_later(_PPTX_ARTIFACT_TTL_SECONDS, _pptx_expire_memory_artifact, job_id, expires_at)
     await _pptx_update_job(job_id, status="artifact_received", progress=92,
         message="تم التحقق من ملف PowerPoint في الذاكرة المؤقتة؛ يجري تثبيت التسوية.",
         slides=report["slides"], media=report["media"], error=None)
