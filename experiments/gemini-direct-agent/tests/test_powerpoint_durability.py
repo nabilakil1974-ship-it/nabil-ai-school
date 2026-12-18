@@ -188,7 +188,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                     headers=headers)
                 self.assertEqual(generated.status_code, 200, generated.text)
                 job_id = generated.json()["job_id"]
-                # First poll queues a retry of the saved cfile; the next observes completion.
+                # Retry the same saved cfile after the simulated timeout; no second generation is allowed.
                 retry_poll = client.get(f"/api/student/code/powerpoint/jobs/{job_id}", headers=headers)
                 self.assertEqual(retry_poll.status_code, 200, retry_poll.text)
                 status = client.get(f"/api/student/code/powerpoint/jobs/{job_id}", headers=headers)
