@@ -281,7 +281,10 @@ async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: 
                 price = fixed_price(p, n)
                 real = float(p.get("real") or 0) * math.ceil(max(n, 1) / max(int(p.get("per") or 1), 1)) if real_cost is None else real_cost
             else:
-                market = metered_price(p["rate"], cfg["rates"], in_chars, out_chars, n)
+                if h.service == "images" and real_cost is not None:
+                    market = max(0.0, float(real_cost))          # image API returns the actual per-operation cost
+                else:
+                    market = metered_price(p["rate"], cfg["rates"], in_chars, out_chars, n)
                 if on_key and not key_cost:
                     key_cost = market                           # ran on the code's own OpenRouter key: that part is already in its usage
                     market = max(market, key_cost)              # what the paid key really cost is the market price
