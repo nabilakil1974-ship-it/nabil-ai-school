@@ -666,7 +666,7 @@ def _redact_string(value: str, max_len: int = 500) -> str:
     value = re.sub(r"(?i)(Bearer\s+)[A-Za-z0-9._~+/-]+=*", r"\1[REDACTED]", value)
     value = re.sub(r"(?i)(Basic\s+)[A-Za-z0-9+/=]+", r"\1[REDACTED]", value)
     value = re.sub(r"sk-or-v1-[A-Za-z0-9_-]+", "[REDACTED_OPENROUTER_KEY]", value)
-    value = re.sub(r"""(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\s*[:=]\s*['"]?[^\s,'"}]+""", r"\1=[REDACTED]", value)
+    value = re.sub(r"""(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|secret)\s*[:=]\s*['"]?[^\s,'"}]+""", r"\1=[REDACTED]", value)
     return value[:max_len]
 
 
