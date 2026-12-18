@@ -1011,7 +1011,7 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
         # Persist the original byte sequence before settling the wallet.
         await _pptx_update_job(job_id, status="finalizing", progress=94,
             message="تم استلام ملف OpenRouter الأصلي وحفظه كما هو؛ يجري تثبيت التسوية.",
-            result=raw, slides=len(slides), media=len(media), error=None)
+            result=raw, slides=slides, media=media, error=None)
         with _engine().connect() as conn:
             saved = conn.execute(select(_pptx_jobs).where(_pptx_jobs.c.id == job_id)).first()
         await _pptx_finalize_job(saved, row)
