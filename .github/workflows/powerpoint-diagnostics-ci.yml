@@ -12,6 +12,9 @@ on:
   pull_request:
     branches: [feat/openrouter-student-keys-internal]
     paths:
+      - "experiments/gemini-direct-agent/pptx_renderer.py"
+      - "experiments/gemini-direct-agent/requirements-render.txt"
+      - "experiments/gemini-direct-agent/requirements.txt"
       - "experiments/gemini-direct-agent/openrouter_student_keys.py"
       - "experiments/gemini-direct-agent/tests/**"
       - ".github/workflows/powerpoint-diagnostics-ci.yml"
