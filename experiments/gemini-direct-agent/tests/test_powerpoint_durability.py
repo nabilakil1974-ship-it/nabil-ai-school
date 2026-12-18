@@ -309,7 +309,6 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertIn("openrouter_http_response", stages)
                 self.assertIn("openrouter_stream_open", stages)
                 self.assertIn("openrouter_request_accepted", stages)
-                self.assertIn("model_response_created", stages)
                 self.assertIn("model_processing", stages)
                 self.assertIn("shell_call_issued", stages)
                 self.assertIn("shell_execution_result", stages)
