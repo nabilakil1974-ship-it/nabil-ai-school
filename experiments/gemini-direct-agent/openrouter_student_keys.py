@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import secrets
+import time
 import zipfile
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
@@ -1149,6 +1150,8 @@ async def _pptx_stream_response_inner(job_id: str, key: str, body: dict) -> dict
     event_count = 0
     shell_calls = 0
     shell_outputs = 0
+    keepalive_count = 0
+    last_keepalive_log = time.monotonic()
     last_stage = "openrouter_waiting"
     async with httpx.AsyncClient(timeout=timeout) as client:
         async with client.stream("POST", BASE + "/responses", headers=headers, json=body) as response:
@@ -1168,7 +1171,15 @@ async def _pptx_stream_response_inner(job_id: str, key: str, body: dict) -> dict
             data_lines = []
             async for line in response.aiter_lines():
                 if line.startswith(":"):
-                    _pptx_event(job_id, "openrouter_keepalive", "OpenRouter أرسل إشارة إبقاء الاتصال حياً.")
+                    keepalive_count += 1
+                    now_monotonic = time.monotonic()
+                    if now_monotonic - last_keepalive_log >= 30:
+                        _pptx_event(job_id, "openrouter_keepalive_summary",
+                                    "ما زال اتصال OpenRouter حياً؛ لم تصل نتيجة نهائية بعد.",
+                                    details={"keepalives_since_last_log": keepalive_count,
+                                             "interval_seconds": round(now_monotonic - last_keepalive_log)})
+                        keepalive_count = 0
+                        last_keepalive_log = now_monotonic
                     continue
                 if line.startswith("data:"):
                     data_lines.append(line[5:].removeprefix(" "))
