@@ -143,14 +143,14 @@ $("estimateBtn").addEventListener("click",async()=>{
  const p=payload();
  if(!ready){status("فعّل كود اشتراكك من منصة NABIL AI أولاً.");return;}
  if(!p.title||!p.subject||!p.grade){status("أكمل عنوان الدرس والمادة والصف.");return;}
- busy(true);$("estimate").style.display="none";status("جارٍ حساب نسبة الخصم من رصيد اشتراكك…");
+ busy(true);$("estimate").style.display="none";status("جارٍ حساب تكلفة OpenRouter التقديرية ونسبة الخصم النهائي المتوقعة…");
  try{
   const {data}=await api("/api/student/code/powerpoint/estimate",p);
   lastEstimate=data;approved=p;
    $("cost").textContent=Number(data.estimated_deduction_percent||0).toFixed(1)+"%";
-   $("range").textContent="المتبقي حالياً: "+Number(data.balance_percent_left||0).toFixed(0)+"% من رصيد اشتراكك. نسبة الخصم تقديرية وقد تتغير بحسب حجم العرض والنتيجة الفعلية.";
+   $("range").textContent="المتبقي حالياً: "+Number(data.balance_percent_left||0).toFixed(0)+"% من رصيد اشتراكك. الخصم النهائي = ضعفا تكلفة OpenRouter الفعلية، ولا يتم إلا بعد تنزيل ملف PPTX والتحقق من سلامته وتجهيزه. قبل ذلك يُحجز مبلغ مؤقت فقط ولا يُخصم.";
   $("estimate").style.display="block";
-  status("راجع نسبة الخصم. لن يبدأ إنشاء العرض قبل موافقتك الصريحة.");
+  status("راجع النسبة التقديرية. موافقتك تنشئ حجزاً مؤقتاً فقط؛ الخصم النهائي لا يحدث إلا بعد اكتمال تنزيل ملف PPTX والتحقق منه.");
   $("createBtn").disabled=false;
  }catch(e){status(e.message);}finally{busy(false);}
 });
