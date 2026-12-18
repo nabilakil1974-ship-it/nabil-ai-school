@@ -41,6 +41,7 @@ def validate_deck(data: Any) -> dict:
     normalized = []
     seen_stages = set()
     visual_count = 0
+    previous_stage = 0
     for index, raw in enumerate(slides, 1):
         if not isinstance(raw, dict):
             raise ValueError(f"الشريحة {index} ليست كائناً صالحاً.")
@@ -48,6 +49,9 @@ def validate_deck(data: Any) -> dict:
         stage = raw.get("stage")
         if not isinstance(stage, int) or isinstance(stage, bool) or stage < 1 or stage > 9:
             raise ValueError(f"رقم المرحلة التربوية في الشريحة {index} يجب أن يكون من 1 إلى 9.")
+        if stage < previous_stage:
+            raise ValueError(f"ترتيب المراحل غير صحيح عند الشريحة {index}؛ يجب ترتيب الشرائح تصاعدياً من المرحلة 1 إلى 9.")
+        previous_stage = stage
         seen_stages.add(stage)
         if not slide_title:
             raise ValueError(f"عنوان الشريحة {index} مفقود.")
@@ -56,7 +60,47 @@ def validate_deck(data: Any) -> dict:
             raise ValueError(f"قائمة الشريحة {index} غير صالحة.")
         bullets = [_clean_text(x, 500) for x in bullets if _clean_text(x, 500)]
         visual = raw.get("visual") if isinstance(raw.get("visual"), dict) else {}
-        if _clean_text(visual.get("type"), 30).lower() in {"steps", "timeline", "cycle", "compare", "equation", "table"}:
+        kind = _clean_text(visual.get("type"), 30).lower()
+        if kind not in {"steps", "timeline", "cycle", "compare", "equation", "table", "none"}:
+            raise ValueError(f"نوع الرسم في الشريحة {index} غير مدعوم.")
+        # Count only visuals that the renderer can actually draw; a type label
+        # with empty fields must never satisfy the six-visual quality gate.
+        if kind in {"steps", "timeline", "cycle"}:
+            items = visual.get("items")
+            if not isinstance(items, list):
+                items = []
+            items = [_clean_text(x, 180) for x in items[:5] if _clean_text(x, 180)]
+            if len(items) < 2:
+                if kind != "none":
+                    raise ValueError(f"يحتاج رسم {kind} في الشريحة {index} إلى عنصرين واضحين على الأقل.")
+            else:
+                visual = {**visual, "items": items}
+                visual_count += 1
+        elif kind == "compare":
+            left, right = _clean_text(visual.get("left"), 500), _clean_text(visual.get("right"), 500)
+            if not left or not right:
+                raise ValueError(f"يحتاج رسم المقارنة في الشريحة {index} إلى طرفين واضحين.")
+            visual = {**visual, "left": left, "right": right}
+            visual_count += 1
+        elif kind == "equation":
+            equation = _clean_text(visual.get("text"), 400)
+            if not equation:
+                raise ValueError(f"المعادلة في الشريحة {index} فارغة.")
+            visual = {**visual, "text": equation}
+            visual_count += 1
+        elif kind == "table":
+            rows = visual.get("rows")
+            if not isinstance(rows, list):
+                rows = []
+            clean_rows = []
+            for row in rows[:4]:
+                if isinstance(row, list):
+                    cells = [_clean_text(v, 90) for v in row[:4]]
+                    if len(cells) >= 2 and all(cells):
+                        clean_rows.append(cells)
+            if len(clean_rows) < 2:
+                raise ValueError(f"يحتاج الجدول في الشريحة {index} إلى صفين وعمودين على الأقل.")
+            visual = {**visual, "rows": clean_rows}
             visual_count += 1
         notes = _clean_text(raw.get("teacher_notes"), 5000)
         if len(notes) < 10:
