@@ -1508,7 +1508,7 @@ async def powerpoint_library(request: Request):
     row, _, _ = await _pptx_key_and_row(request, allow_exhausted=True)
     with _engine().connect() as conn:
         rows = conn.execute(select(_pptx_jobs).where(
-            _pptx_jobs.c.code_id == row.id, _pptx_jobs.c.status == "completed"
+            _pptx_jobs.c.code_id == row.id, _pptx_jobs.c.status.in_(( "completed", "billing_review" ))
         ).order_by(_pptx_jobs.c.created_at.desc()).limit(100)).fetchall()
     return {"items": [{
         "job_id": j.id, "title": j.title or "عرض PowerPoint", "subject": j.subject or "",
@@ -1516,6 +1516,7 @@ async def powerpoint_library(request: Request):
         "slides": j.slides or 0, "media": j.media or 0,
         "created_at": j.created_at.isoformat() if j.created_at else None,
         "charged_usd": float(j.charged_usd or 0),
+        "status": j.status, "message": j.message or "",
     } for j in rows]}
 
 
