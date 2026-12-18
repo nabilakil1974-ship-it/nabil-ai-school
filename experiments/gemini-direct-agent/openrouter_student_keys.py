@@ -643,7 +643,7 @@ def _pptx_parse_image_prompts(data: dict) -> list[str]:
         raise RuntimeError("تعذّر تحليل مخطط الصور التعليمية.") from exc
     images = plan.get("images") if isinstance(plan, dict) else None
     prompts = [str(x.get("prompt") or "").strip() for x in images or [] if isinstance(x, dict)]
-    if len(prompts) != PPTX_IMAGE_COUNT or any(len(x) < 40 or len(x) > 2500 for x in prompts):
+    if len(prompts) != PPTX_IMAGE_COUNT or len(set(prompts)) != PPTX_IMAGE_COUNT or any(len(x) < 40 or len(x) > 2500 for x in prompts):
         raise RuntimeError(f"يجب أن يحتوي مخطط الصور على {PPTX_IMAGE_COUNT} أوصاف مفصلة وصالحة.")
     return prompts
 
