@@ -146,6 +146,20 @@ class PowerPointDurabilityTests(unittest.TestCase):
             self.assertEqual(rows[0].status, "charged")
         asyncio.run(run())
 
+    def test_image_wallet_settlement_uses_actual_openrouter_image_cost(self):
+        async def run():
+            hold = await wallet.hold(self.row, "images", 4, "pptx-image-actual-cost-0001", True)
+            result = await wallet.settle(hold, True, units=4, real_cost=0.2016, key_cost=0.2016,
+                                        provider="openrouter-image-generation", model="google/gemini-nano-banana-3")
+            self.assertAlmostEqual(result["charged"], 0.4032, places=4)
+            with wallet._engine().connect() as conn:
+                row = conn.execute(wallet.select(wallet.ops).where(
+                    wallet.ops.c.code_id == self.code_id,
+                    wallet.ops.c.op_id == "pptx-image-actual-cost-0001")).first()
+            self.assertAlmostEqual(row.real_cost_usd, 0.2016, places=4)
+            self.assertAlmostEqual(row.platform_usd, 0.2016, places=4)
+        asyncio.run(run())
+
     def test_wallet_failure_releases_reservation_without_charge(self):
         async def run():
             hold = await wallet.hold(self.row, "powerpoint", 1, "pptx-failure-test-0001", True)
