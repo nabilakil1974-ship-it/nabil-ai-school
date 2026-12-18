@@ -776,7 +776,7 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
             actual = max(0.0, float(refreshed.spent_usd or 0.0) - float(row.spent_usd or 0.0)) if refreshed else 0.0
         # Save the OpenRouter file identity before attempting the network download.
         # This makes a slow/failed download recoverable without another model call.
-        await _pptx_update_job(job_id, status="download_pending", progress=78,
+        await _pptx_update_job(job_id, status="downloading", progress=78,
             message="أنشأ OpenRouter الشرائح؛ يجري استلام ملف PPTX الأصلي.",
             container_id=cid, file_id=fid, actual_cost_usd=actual, error=None)
         await _pptx_download_and_finalize(job_id, row, key)
