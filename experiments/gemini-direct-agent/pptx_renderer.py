@@ -36,13 +36,18 @@ def validate_deck(data: Any) -> dict:
         raise ValueError("محتوى العرض ليس كائن JSON.")
     title = _clean_text(data.get("title"), 180)
     slides = data.get("slides")
-    if not title or not isinstance(slides, list) or not 9 <= len(slides) <= 30:
-        raise ValueError("يجب أن يتضمن العرض عنواناً ومن 9 إلى 30 شريحة مكتملة.")
+    if not title or not isinstance(slides, list) or not 16 <= len(slides) <= 24:
+        raise ValueError("يجب أن يتضمن العرض عنواناً ومن 16 إلى 24 شريحة مكتملة.")
     normalized = []
+    seen_stages = set()
     for index, raw in enumerate(slides, 1):
         if not isinstance(raw, dict):
             raise ValueError(f"الشريحة {index} ليست كائناً صالحاً.")
         slide_title = _clean_text(raw.get("title"), 180)
+        stage = raw.get("stage")
+        if not isinstance(stage, int) or isinstance(stage, bool) or stage < 1 or stage > 9:
+            raise ValueError(f"رقم المرحلة التربوية في الشريحة {index} يجب أن يكون من 1 إلى 9.")
+        seen_stages.add(stage)
         if not slide_title:
             raise ValueError(f"عنوان الشريحة {index} مفقود.")
         bullets = raw.get("bullets", [])
@@ -54,6 +59,7 @@ def validate_deck(data: Any) -> dict:
         if len(notes) < 10:
             raise ValueError(f"ملاحظات الأستاذ في الشريحة {index} ناقصة.")
         normalized.append({
+            "stage": stage,
             "title": slide_title,
             "section": _clean_text(raw.get("section"), 80),
             "body": _clean_text(raw.get("body"), 1600),
@@ -61,6 +67,9 @@ def validate_deck(data: Any) -> dict:
             "visual": visual,
             "teacher_notes": notes,
         })
+    if seen_stages != set(range(1, 10)):
+        raise ValueError("العرض يجب أن يغطي المراحل التربوية التسع كلها، بالترتيب.")
+    normalized.sort(key=lambda item: item["stage"])
     return {
         "title": title,
         "subject": _clean_text(data.get("subject"), 100),
