@@ -239,12 +239,12 @@ class PowerPointDurabilityTests(unittest.TestCase):
             "grade": "Grade 12",
             "language": "French",
             "slides": [
-                {"section": "Stage " + str(i), "title": "Slide " + str(i),
+                {"stage": ((i - 1) % 9) + 1, "section": "Stage " + str(((i - 1) % 9) + 1), "title": "Slide " + str(i),
                  "body": "A clear explanation for students.",
                  "bullets": ["Key concept", "Worked example"],
                  "visual": {"type": "none"},
                  "teacher_notes": "Explain the idea, ask students to justify their reasoning, and review the expected answer."}
-                for i in range(1, 10)
+                for i in range(1, 19)
             ]
         }
 
@@ -291,14 +291,14 @@ class PowerPointDurabilityTests(unittest.TestCase):
             ledger = conn.execute(wallet.select(wallet.ops).where(
                 wallet.ops.c.code_id == self.code_id, wallet.ops.c.op_id == op)).first()
         self.assertEqual(saved.status, "completed")
-        self.assertEqual(saved.slides, 9)
+        self.assertEqual(saved.slides, 18)
         self.assertIsNone(saved.container_id)
         self.assertIsNone(saved.file_id)
         self.assertEqual(ledger.status, "charged")
         self.assertAlmostEqual(ledger.real_cost_usd, 0.02, places=6)
         self.assertAlmostEqual(ledger.price_usd, 0.04, places=6)
         presentation = Presentation(io.BytesIO(saved.result))
-        self.assertEqual(len(presentation.slides), 9)
+        self.assertEqual(len(presentation.slides), 18)
         self.assertIn("NABIL AI", presentation.slides[0].shapes[1].text)
         self.assertIn("Explain the idea", presentation.slides[0].notes_slide.notes_text_frame.text)
 
