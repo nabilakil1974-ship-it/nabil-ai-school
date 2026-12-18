@@ -94,6 +94,18 @@ _pptx_jobs = Table(
     Column("created_at", DateTime(timezone=True), nullable=False), Column("updated_at", DateTime(timezone=True), nullable=False),
 )
 
+# Durable, per-job execution trace. Contains only redacted diagnostic metadata.
+_pptx_events = Table(
+    "nabil_powerpoint_events", _meta,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("job_id", String(64), nullable=False, index=True),
+    Column("stage", String(80), nullable=False),
+    Column("level", String(16), nullable=False, default="info"),
+    Column("message", String(500), nullable=False),
+    Column("details", Text, nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+
 # Which services each package opens (checked on the server for every request).
 PACKAGES: Dict[str, Dict[str, Any]] = {
     "PLUS": {"price": 10, "label": "NABIL PLUS", "services": ["lessons"]},
@@ -126,7 +138,7 @@ def _cipher() -> Fernet:
 
 def _engine():
     engine = auth_routes.store().engine
-    _meta.create_all(engine, tables=[_keys, _codes, _sessions, _pptx_jobs])
+    _meta.create_all(engine, tables=[_keys, _codes, _sessions, _pptx_jobs, _pptx_events])
     _add_missing_columns(engine)                  # adds the new table only; Ali's table untouched
     return engine
 
@@ -894,6 +906,17 @@ def _pptx_find_file(data):
         return None, None
     return next(iter(valid))
 
+def _pptx_event(job_id: str, stage: str, message: str, level: str = "info", details: Optional[dict] = None):
+    """Persist one truthful, redacted diagnostic event for the student's own job."""
+    safe = _redact_value(details or {}, max_str_len=1200)
+    with _engine().begin() as conn:
+        conn.execute(insert(_pptx_events).values(
+            job_id=job_id, stage=stage, level=level, message=_redact_string(message, 500),
+            details=json.dumps(safe, ensure_ascii=False, separators=(",", ":")),
+            created_at=_now(),
+        ))
+
+
 async def _pptx_update_job(job_id: str, **values):
     values["updated_at"] = _now()
     with _engine().begin() as conn:
@@ -947,6 +970,8 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
             if "ppt/presentation.xml" not in names or not slides:
                 raise RuntimeError("الملف الذي أعاده OpenRouter ليس عرض PPTX سليماً.")
             media = [n for n in names if n.startswith("ppt/media/")]
+        _pptx_event(job_id, "artifact_downloaded", "اكتمل تنزيل ملف PPTX الأصلي من OpenRouter.",
+                    details={"bytes": len(raw), "slides": len(slides), "media": len(media)})
         await _pptx_update_job(job_id, status="finalizing", progress=94,
             message="تم استلام ملف OpenRouter الأصلي وحفظه كما هو؛ يجري تثبيت التسوية.",
             result=raw, slides=len(slides), media=len(media), error=None)
@@ -964,24 +989,133 @@ async def _pptx_download_and_finalize(job_id: str, row, key: str):
             error=str(exc)[:2000], download_attempts=int((current or job).download_attempts or 0) + 1)
 
 
+
+async def _pptx_stream_response(job_id: str, key: str, body: dict) -> dict:
+    """Read OpenRouter Responses SSE and persist observable lifecycle/tool events."""
+    body = dict(body)
+    body["stream"] = True
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+               "HTTP-Referer": "https://nabil-powerpoint-studio-lite.onrender.com",
+               "X-Title": "NABIL AI Professional PowerPoint Studio"}
+    timeout = httpx.Timeout(900, connect=25)
+    await _pptx_update_job(job_id, progress=10, message="أُرسل طلب الإنشاء إلى OpenRouter؛ ننتظر أول استجابة.")
+    _pptx_event(job_id, "openrouter_request_sent", "أُرسل طلب POST إلى OpenRouter /responses.", details={
+        "endpoint": "/responses", "model": body.get("model"), "stream": True,
+        "tool": "openrouter:shell", "timeout_seconds": 900,
+    })
+    response_obj = None
+    event_count = 0
+    shell_calls = 0
+    shell_outputs = 0
+    last_stage = "openrouter_waiting"
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        async with client.stream("POST", BASE + "/responses", headers=headers, json=body) as response:
+            _pptx_event(job_id, "openrouter_http_response", "وصلت استجابة HTTP من OpenRouter.",
+                        details={"http_status": response.status_code, "content_type": response.headers.get("content-type", "")})
+            if response.status_code < 200 or response.status_code >= 300:
+                error_body = (await response.aread()).decode("utf-8", "replace")
+                _pptx_event(job_id, "openrouter_http_error", "رفض OpenRouter الطلب قبل اكتمال المعالجة.",
+                            level="error", details={"http_status": response.status_code, "body": error_body[:1200]})
+                raise RuntimeError(f"OpenRouter HTTP {response.status_code}: {_redact_string(error_body, 1200)}")
+            _pptx_event(job_id, "openrouter_stream_open", "بدأ استقبال تدفق الأحداث من OpenRouter.",
+                        details={"http_status": response.status_code})
+            data_lines = []
+            async for line in response.aiter_lines():
+                if line.startswith(":"):
+                    _pptx_event(job_id, "openrouter_keepalive", "OpenRouter أرسل إشارة إبقاء الاتصال حياً.")
+                    continue
+                if line.startswith("data:"):
+                    data_lines.append(line[5:].removeprefix(" "))
+                    continue
+                if line or not data_lines:
+                    continue
+                raw = "\n".join(data_lines)
+                data_lines = []
+                if raw == "[DONE]":
+                    _pptx_event(job_id, "openrouter_stream_done", "انتهى تدفق SSE بعلامة DONE.",
+                                details={"events": event_count, "shell_calls": shell_calls, "shell_outputs": shell_outputs})
+                    break
+                try:
+                    event = json.loads(raw)
+                except json.JSONDecodeError:
+                    _pptx_event(job_id, "openrouter_invalid_sse", "وصل إطار SSE غير قابل للتحليل؛ تم تجاهله.",
+                                level="warning", details={"sample": raw[:500]})
+                    continue
+                event_count += 1
+                etype = str(event.get("type") or "unknown")
+                if etype == "response.created":
+                    obj = event.get("response") or {}
+                    _pptx_event(job_id, "model_response_created", "أنشأ OpenRouter معرّف الاستجابة.",
+                                details={"response_id": obj.get("id"), "model": obj.get("model")})
+                elif etype == "response.in_progress":
+                    last_stage = "model_processing"
+                    await _pptx_update_job(job_id, progress=16, message="OpenRouter أكد بدء معالجة النموذج.")
+                    _pptx_event(job_id, "model_processing", "OpenRouter أكد أن النموذج بدأ المعالجة.")
+                elif etype in ("response.output_item.added", "response.output_item.done"):
+                    item = event.get("item") or {}
+                    itype = str(item.get("type") or "")
+                    if itype in _SHELL_CALL_TYPES:
+                        shell_calls += 1
+                        last_stage = "shell_call"
+                        await _pptx_update_job(job_id, progress=28, message=f"النموذج أصدر استدعاء Shell رقم {shell_calls}.")
+                        _pptx_event(job_id, "shell_call_issued", f"النموذج أصدر استدعاء Shell رقم {shell_calls}.",
+                                    details={"event": etype, "call_id": item.get("call_id") or item.get("id"),
+                                             "status": item.get("status")})
+                    elif itype in _SHELL_OUTPUT_TYPES:
+                        shell_outputs += 1
+                        last_stage = "shell_output"
+                        await _pptx_update_job(job_id, progress=55, message=f"وصل ناتج تنفيذ Shell رقم {shell_outputs}.")
+                        _pptx_event(job_id, "shell_execution_result", f"وصل ناتج تنفيذ Shell رقم {shell_outputs}.",
+                                    details={"event": etype, "call_id": item.get("call_id"),
+                                             "status": item.get("status"), "exit_code": _extract_exit_code(item),
+                                             "has_error": item.get("error") is not None,
+                                             "output_preview": _redact_value(item.get("output"), max_str_len=800)})
+                elif etype == "response.completed":
+                    response_obj = event.get("response") or {}
+                    _pptx_event(job_id, "model_response_completed", "اكتملت استجابة النموذج من OpenRouter.",
+                                details={"response_id": response_obj.get("id"), "status": response_obj.get("status"),
+                                         "output_items": len(response_obj.get("output") or []),
+                                         "usage": response_obj.get("usage")})
+                elif etype in ("response.failed", "error"):
+                    err = (event.get("response") or {}).get("error") or event.get("error") or event
+                    _pptx_event(job_id, "model_response_failed", "أرسل OpenRouter حدث فشل أثناء المعالجة.",
+                                level="error", details={"event": etype, "error": err})
+                    raise RuntimeError("OpenRouter stream error: " + _redact_string(json.dumps(err, ensure_ascii=False), 1200))
+                elif etype == "response.incomplete":
+                    obj = event.get("response") or {}
+                    _pptx_event(job_id, "model_response_incomplete", "أنهى OpenRouter الاستجابة بحالة غير مكتملة.",
+                                level="error", details={"status": obj.get("status"), "incomplete_details": obj.get("incomplete_details")})
+                    raise RuntimeError("OpenRouter response incomplete: " + json.dumps(obj.get("incomplete_details") or {}, ensure_ascii=False))
+                elif etype in ("response.output_text.delta", "response.reasoning.delta"):
+                    if last_stage != "model_output_started":
+                        last_stage = "model_output_started"
+                        _pptx_event(job_id, "model_output_started", "بدأ وصول محتوى النموذج (النص نفسه غير محفوظ في سجل التشخيص).")
+            if response_obj is None:
+                raise RuntimeError("انتهى تدفق OpenRouter دون حدث response.completed.")
+    return response_obj
+
+
 async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGenerateRequest, session: str, hold):
     import wallet
     try:
-        await _pptx_update_job(job_id, status="running", progress=3, message="بدأ إنشاء العرض.")
-        await _pptx_update_job(job_id, progress=8, message="يجري إعداد المحتوى والشرائح.")
+        await _pptx_update_job(job_id, status="running", progress=3, message="بدأ تنفيذ المهمة في الخادم.")
+        _pptx_event(job_id, "worker_started", "بدأت مهمة PowerPoint الخلفية.")
+        await _pptx_update_job(job_id, progress=8, message="يُحضّر طلب OpenRouter.")
+        _pptx_event(job_id, "request_prepared", "اكتمل تجهيز تعليمات العرض وطلب OpenRouter.",
+                    details={"model": payload.model, "tool": "openrouter:shell", "input_chars": len(_pptx_prompt(payload))})
         body = {"model": payload.model, "instructions": PPTX_SYSTEM_PROMPT, "input": _pptx_prompt(payload),
                 "tools": [{"type":"openrouter:shell","parameters":{"engine":"openrouter","environment":{
                     "type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["registry.npmjs.org","*.npmjs.org"]}}}}],
                 "max_output_tokens": 12000}
-        async with httpx.AsyncClient(timeout=httpx.Timeout(900, connect=25)) as client:
-            response = await client.post(BASE + "/responses",
-                headers={"Authorization":f"Bearer {key}","Content-Type":"application/json",
-                         "HTTP-Referer":"https://nabil-powerpoint-studio-lite.onrender.com",
-                         "X-Title":"NABIL AI Professional PowerPoint Studio"}, json=body)
-            response.raise_for_status()
-            data = response.json()
+        data = await _pptx_stream_response(job_id, key, body)
         diagnostics = _pptx_diagnostics_v5_1(data, None, None)
         log.info("PowerPoint OpenRouter diagnostics: %s", json.dumps(diagnostics, ensure_ascii=False, separators=(",", ":")))
+        _pptx_event(job_id, "shell_diagnostics_complete", "اكتمل فحص استدعاءات Shell ونتائجها.",
+                    details={"shell_executed": diagnostics["shell_executed"],
+                             "shell_completed_ok": diagnostics["shell_completed_ok"],
+                             "shell_calls": diagnostics["shell_calls"],
+                             "unknown_exec_types": diagnostics["unknown_exec_types"],
+                             "orphan_shell_outputs_count": diagnostics["orphan_shell_outputs_count"]})
         if not diagnostics["shell_completed_ok"]:
             raise RuntimeError("لم يثبت اكتمال تنفيذ OpenRouter Shell بنجاح؛ راجع تشخيص المهمة.")
         cid, fid = _pptx_find_file(data)
@@ -998,6 +1132,8 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         await _pptx_update_job(job_id, status="downloading", progress=78,
             message="أنشأ OpenRouter الشرائح؛ يجري استلام ملف PPTX الأصلي.",
             container_id=cid, file_id=fid, actual_cost_usd=actual, error=None)
+        _pptx_event(job_id, "artifact_identified", "عُثر على مرجع ملف PPTX وحاويته في الاستجابة.",
+                    details={"container_id": cid, "file_id": fid, "reported_cost_usd": actual})
         await _pptx_download_and_finalize(job_id, row, key)
     except Exception as exc:
         with _engine().connect() as conn:
@@ -1011,6 +1147,8 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
                 message="تم إنشاء الملف لدى OpenRouter؛ سيُعاد تنزيل الملف نفسه.",
                 error=str(exc)[:2000], download_attempts=int(current.download_attempts or 0) + 1)
             return
+        _pptx_event(job_id, "generation_failed", "فشل مسار إنشاء العرض قبل تسليم ملف صالح.",
+                    level="error", details={"exception_type": type(exc).__name__, "error": str(exc)[:1200]})
         if hold is not None:
             try:
                 await wallet.settle(hold, False, provider="openrouter-code-key", model=payload.model)
@@ -1019,6 +1157,7 @@ async def _pptx_execute_job(job_id: str, row, key: str, payload: PowerPointGener
         log.exception("PowerPoint job %s failed", job_id)
         await _pptx_update_job(job_id, status="failed", progress=100,
                                message="تعذّر إكمال العرض. لم يُسلّم ملفاً.", error=str(exc)[:2000], result=None)
+        _pptx_event(job_id, "job_failed", "سُجلت المهمة فاشلة ولم يُسلّم ملف.", level="error")
 
 
 @router.post("/api/student/code/powerpoint/generate")
@@ -1059,10 +1198,29 @@ async def powerpoint_generate(payload: PowerPointGenerateRequest, request: Reque
                     "message": raced.message}
         await wallet.settle(hold, False, provider="openrouter-code-key", model=payload.model)
         raise
+    _pptx_event(job_id, "job_queued", "سُجل الطلب في قاعدة البيانات وأُضيف إلى BackgroundTasks.",
+                details={"model": payload.model, "status": "queued"})
     background_tasks.add_task(_pptx_execute_job, job_id, row, key, payload,
                               request.headers.get("x-nabil-code-session", ""), hold)
     return {"job_id": job_id, "status": "queued", "progress": 1,
             "message": "تم تسجيل الطلب. أبقِ الاستوديو مفتوحاً حتى اكتمال العرض؛ الخدمة المجانية قد تدخل في السكون عند غياب الطلبات."}
+
+
+@router.get("/api/student/code/powerpoint/jobs/{job_id}/trace")
+async def powerpoint_job_trace(job_id: str, request: Request):
+    row, _, _ = await _pptx_key_and_row(request, allow_exhausted=True)
+    with _engine().connect() as conn:
+        job = conn.execute(select(_pptx_jobs.c.id).where(
+            _pptx_jobs.c.id == job_id, _pptx_jobs.c.code_id == row.id)).first()
+        if not job:
+            raise HTTPException(status_code=404, detail="المهمة غير موجودة لهذا الكود.")
+        rows = conn.execute(select(_pptx_events).where(
+            _pptx_events.c.job_id == job_id).order_by(_pptx_events.c.id.asc()).limit(300)).fetchall()
+    return {"job_id": job_id, "events": [{
+        "id": e.id, "stage": e.stage, "level": e.level, "message": e.message,
+        "details": json.loads(e.details or "{}"),
+        "created_at": e.created_at.isoformat() if e.created_at else None,
+    } for e in rows]}
 
 
 @router.get("/api/student/code/powerpoint/jobs/{job_id}")
