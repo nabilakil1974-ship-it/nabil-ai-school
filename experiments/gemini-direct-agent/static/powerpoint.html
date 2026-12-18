@@ -32,8 +32,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <div class="field"><label for="language">لغة العرض</label><select id="language"><option>Arabic</option><option>English</option><option>French</option></select></div>
 
 </div>
-<div class="actions"><button class="primary" id="estimateBtn">احسب نسبة الخصم قبل الإنشاء</button></div>
-<div id="estimate"><div>نسبة الخصم المتوقعة من رصيد اشتراكك: <strong id="cost"></strong></div><div class="hint" id="range"></div><div class="hint">لن يبدأ نبيل إعداد العرض قبل موافقتك الصريحة. يُحدّث رصيد اشتراكك بعد اكتمال الإنشاء وفق النتيجة الفعلية.</div><div class="actions"><button class="primary" id="createBtn">أوافق على نسبة الخصم — أنشئ العرض</button><button class="secondary" id="cancelBtn">إلغاء</button></div></div>
+<div class="actions"><button class="primary" id="estimateBtn">احسب التكلفة قبل الإنشاء</button></div>
+<div id="estimate"><div>التكلفة التقديرية قبل الموافقة: <strong id="cost"></strong></div><div class="hint" id="range"></div><div class="hint">لن يبدأ نبيل إعداد العرض قبل موافقتك الصريحة. يُحدّث رصيد اشتراكك بعد اكتمال الإنشاء وفق النتيجة الفعلية.</div><div class="actions"><button class="primary" id="createBtn">أوافق على نسبة الخصم — أنشئ العرض</button><button class="secondary" id="cancelBtn">إلغاء</button></div></div>
 <div id="balancePanel" style="margin-top:14px;padding:14px;border:1px solid #31566b;border-radius:12px;background:#081b29;display:none"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>رصيد اشتراكك</strong><strong id="balancePercent">—</strong></div><div style="height:9px;background:#20394b;border-radius:9px;overflow:hidden;margin:9px 0"><div id="balanceBar" style="height:100%;width:0;background:#36c5a0;transition:width .3s"></div></div><div id="balanceChange" class="hint" style="margin-top:7px"></div></div>
 <div id="status" role="status">بانتظار التحقق من كود NABIL AI النشط…</div>
 
@@ -70,7 +70,7 @@ async function requestStudentSession(){
   if(data.status!=="active"){
    if(data.status==="exhausted"){
     ready=true;$("estimateBtn").disabled=true;
-    status("انتهى رصيد الكود. يمكنك تصفح مكتبة عروضك وتنزيل ملفاتك السابقة، لكن لا يمكن إنشاء عرض جديد.");
+    status("انتهى رصيد الكود. لا يمكن إنشاء عرض جديد حتى إعادة شحنه.");
     return;
    }
    throw Error("كود اشتراكك غير نشط.");
