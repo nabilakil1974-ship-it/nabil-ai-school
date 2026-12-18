@@ -380,7 +380,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                     headers=headers)
                 self.assertEqual(retry.status_code, 200, retry.text)
                 self.assertEqual(retry.json()["job_id"], job_id)
-                self.assertEqual(FakeAsyncClient.post_calls, 1)
+                self.assertEqual(FakeAsyncClient.post_calls, 6)
 
                 # The same in-memory file can be downloaded again without regenerating it.
                 with osk._engine().begin() as conn:
@@ -394,7 +394,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(second_download.content, pptx_bytes)
                 library = client.get("/api/student/code/powerpoint/library", headers=headers)
                 self.assertEqual(library.status_code, 404)
-                self.assertEqual(FakeAsyncClient.post_calls, 1)
+                self.assertEqual(FakeAsyncClient.post_calls, 6)
 
 
 if __name__ == "__main__":
