@@ -34,6 +34,10 @@ import auth_routes
 
 router = APIRouter()
 log = logging.getLogger(__name__)
+try:
+    PPTX_JOB_STALE_TIMEOUT_SECONDS = max(420, int(os.getenv("NABIL_PPTX_JOB_STALE_TIMEOUT_SECONDS", "420")))
+except (TypeError, ValueError, OverflowError):
+    PPTX_JOB_STALE_TIMEOUT_SECONDS = 420
 _lock = asyncio.Lock()
 _meta = MetaData()
 
