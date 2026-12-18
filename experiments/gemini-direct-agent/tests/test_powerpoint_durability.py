@@ -407,6 +407,13 @@ class PowerPointRendererValidationTests(unittest.TestCase):
             validate_deck(broken)
 
 
+    def test_slide_text_between_221_and_300_chars_is_accepted(self):
+        from pptx_renderer import validate_deck
+        expanded = json.loads(json.dumps(self.deck))
+        expanded["slides"][0]["body"] = "x" * 250
+        normalized = validate_deck(expanded)
+        self.assertEqual(len(normalized["slides"][0]["body"]), 250)
+
     def test_overlong_slide_text_is_rejected_before_rendering(self):
         from pptx_renderer import validate_deck
         broken = json.loads(json.dumps(self.deck))
