@@ -135,6 +135,9 @@ async function resumePending(){
  try{
   const {data}=await api("/api/student/code/powerpoint/generate",p);
   localStorage.setItem("nabilPptxJob",data.job_id);
+  // Once the server has acknowledged the job, keep only its opaque ID locally.
+  // Do not retain lesson details in browser storage.
+  localStorage.removeItem("nabilPptxPending");
   await watchJob(data.job_id);
  }catch(e){status(e.message+"\nلم نرسل طلباً جديداً تلقائياً. راجع الرصيد قبل أي محاولة أخرى.");}
 }
