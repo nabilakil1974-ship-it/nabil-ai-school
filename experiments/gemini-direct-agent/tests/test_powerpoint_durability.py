@@ -366,6 +366,37 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(len(library.json()["items"]), 1)
                 self.assertEqual(library.json()["items"][0]["title"], "Plant Transport")
 
+                # A validated artifact awaiting manual billing review must remain
+                # visible in the student library and downloadable without a charge.
+                review_values = dict(saved_job._mapping)
+                review_values.update({
+                    "id": "mock-billing-review-job-0001",
+                    "op_id": "mock-billing-review-op-0001",
+                    "status": "billing_review",
+                    "progress": 96,
+                    "message": "ملف محفوظ بانتظار مراجعة التكلفة؛ لم يُخصم شيء.",
+                    "error": "test billing review",
+                })
+                with osk._engine().begin() as conn:
+                    conn.execute(osk._pptx_jobs.insert().values(**review_values))
+                review_library = client.get("/api/student/code/powerpoint/library", headers=headers)
+                self.assertEqual(review_library.status_code, 200, review_library.text)
+                review_items = review_library.json()["items"]
+                self.assertEqual(len(review_items), 2)
+                review_item = next(item for item in review_items
+                                   if item["id"] == "mock-billing-review-job-0001")
+                self.assertEqual(review_item["status"], "billing_review")
+                self.assertIn("مراجعة التكلفة", review_item["message"])
+                review_download = client.get(
+                    "/api/student/code/powerpoint/jobs/mock-billing-review-job-0001/download",
+                    headers=headers)
+                self.assertEqual(review_download.status_code, 200, review_download.text)
+                self.assertEqual(review_download.content, pptx_bytes)
+                with wallet._engine().connect() as conn:
+                    review_ledger = conn.execute(wallet.select(wallet.ops).where(
+                        wallet.ops.c.code_id == self.code_id,
+                        wallet.ops.c.op_id == "mock-billing-review-op-0001")).first()
+                self.assertIsNone(review_ledger, "billing_review must not create a charge")
 
     def test_openrouter_total_timeout_is_recorded_and_stops_waiting(self):
         async def slow_stream(job_id, key, body):
