@@ -649,18 +649,19 @@ async def _pptx_estimate_for(row, key: str, model: str):
     image_quote = wallet.quote("images", PPTX_IMAGE_COUNT)
     image_provider_estimate = round(float(wallet.config()["rates"]["image"]) * PPTX_IMAGE_COUNT, 4)
     total = round(max(float(quote["price"]), model_estimate) + float(image_quote["price"]), 4)
+    required_hold = round(float(quote["hold"]) + float(image_quote["hold"]), 4)
     upper = round(total + max(0.05, model_estimate * 0.6), 4)
     await _refresh(row)
     with _engine().connect() as conn:
         fresh = conn.execute(select(_codes).where(_codes.c.id == row.id)).first()
     balance = wallet.totals(fresh)
-    if float(balance.get("available_usd") or 0) + 1e-9 < total:
-        raise HTTPException(status_code=402, detail={"wallet":"low","message":"رصيد كودك لا يكفي للتكلفة التقديرية لهذا العرض. اشحن كودك أولاً.","estimated_usd":total})
+    if float(balance.get("available_usd") or 0) + 1e-9 < required_hold:
+        raise HTTPException(status_code=402, detail={"wallet":"low","message":"رصيد كودك لا يكفي لحجز المبلغ المؤقت المطلوب لهذا العرض. اشحن كودك أولاً.","estimated_usd":total,"required_hold_usd":required_hold})
     return {"model": model, "estimated_openrouter_usd": model_estimate,
             "estimated_image_count": PPTX_IMAGE_COUNT, "image_model": PPTX_IMAGE_MODEL,
             "estimated_image_provider_usd": image_provider_estimate,
             "estimated_image_service_usd": float(image_quote["price"]),
-            "estimated_usd": total, "estimated_range_usd": [total, upper],
+            "estimated_usd": total, "estimated_range_usd": [total, upper], "required_hold_usd": required_hold,
             "service_price_usd": float(quote["price"]), "service_label": quote["label"],
             "available_usd": balance["available_usd"],
             "balance_left_usd": balance["left_usd"], "balance_percent_left": balance["percent_left"],
