@@ -415,5 +415,26 @@ class PowerPointRendererValidationTests(unittest.TestCase):
             validate_deck(broken)
 
 
+    def test_all_supported_editable_visual_types_render(self):
+        from pptx_renderer import render_pptx
+        visuals = [
+            {"type": "steps", "items": ["Question", "Method", "Answer"]},
+            {"type": "timeline", "items": ["Start", "Develop", "Review"]},
+            {"type": "cycle", "items": ["Observe", "Think", "Apply"]},
+            {"type": "compare", "left": "Direct proportion", "right": "Inverse proportion"},
+            {"type": "equation", "text": "a² + b² = c²"},
+            {"type": "table", "rows": [["Term", "Meaning"], ["Domain", "Allowed inputs"]]},
+        ]
+        deck = json.loads(json.dumps(self.deck))
+        for index, visual in enumerate(visuals):
+            deck["slides"][index]["visual"] = visual
+        raw, count, media = render_pptx(deck)
+        self.assertEqual(count, 9)
+        self.assertEqual(media, 0)
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertIn("ppt/presentation.xml", archive.namelist())
+
+
 if __name__ == "__main__":
     unittest.main()
