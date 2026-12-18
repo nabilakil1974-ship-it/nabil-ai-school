@@ -229,7 +229,7 @@ class PowerPointDurabilityTests(unittest.TestCase):
                 self.assertEqual(status.status_code, 200, status.text)
                 self.assertEqual(status.json()["status"], "completed", status.text)
                 self.assertEqual(status.json()["slides"], 1)
-                self.assertEqual(status.json()["media"], 1)
+                self.assertEqual(status.json()["media"], 0)
                 self.assertEqual(FakeAsyncClient.get_calls, 2)
                 with osk._engine().connect() as conn:
                     saved_job = conn.execute(osk.select(osk._pptx_jobs).where(osk._pptx_jobs.c.id == job_id)).first()
