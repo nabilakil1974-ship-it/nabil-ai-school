@@ -647,7 +647,7 @@ async def _pptx_estimate_for(row, key: str, model: str):
     # Estimate a likely charge, and temporarily reserve a wider ceiling (3.2x provider estimate).
     total = round(model_estimate * 2.0, 4)
     upper = round(model_estimate * 3.2 + 0.0001, 4)
-    reserve = upper
+    reserve = round(max(float(wallet.quote("powerpoint")["hold"]), upper), 4)
     await _refresh(row)
     with _engine().connect() as conn:
         fresh = conn.execute(select(_codes).where(_codes.c.id == row.id)).first()
