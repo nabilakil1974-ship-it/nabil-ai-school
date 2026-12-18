@@ -274,7 +274,8 @@ class PowerPointDurabilityTests(unittest.TestCase):
             if path == "/images/models/google/gemini-nano-banana-3/endpoints":
                 return ApiResponse({"endpoints": [{"supported_parameters": {
                     "resolution": {"values": ["1K", "2K"]},
-                    "aspect_ratio": {"values": ["1:1", "16:9"]}
+                    "aspect_ratio": {"values": ["1:1", "16:9"]},
+                    "background": {"values": ["auto", "opaque"]}
                 }}]})
             raise AssertionError("Unexpected OpenRouter endpoint: " + path)
 
