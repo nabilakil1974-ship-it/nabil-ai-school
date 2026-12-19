@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>مراقبة الصف | NABIL AI</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#172338;--line:#33445d;--muted:#a9b8cc}
+*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+body{margin:0;padding:14px;background:var(--bg);color:#f8fafc}
+main{max-width:850px;margin:auto;display:grid;gap:12px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:15px}
+h1{font-size:1.35rem;margin:0 0 7px}p{color:var(--muted);line-height:1.7;font-size:.92rem}
+.video{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3;max-height:65vh}
+video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+canvas{pointer-events:none}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button,select{font:inherit;border:0;border-radius:9px;padding:11px 14px}
+button{background:#087e65;color:white;font-weight:700}button:disabled{opacity:.45}
+button.stop{background:#a82032}select{background:#0b1220;color:white;border:1px solid #52627a}
+.status{margin-top:12px;padding:13px;border-radius:10px;background:#0b1220;line-height:1.7}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.stat{background:#0b1220;border-radius:10px;padding:12px}
+.stat span{display:block;color:var(--muted);font-size:.82rem}
+.stat b{display:block;font-size:1.35rem;margin-top:5px}
+.note{font-size:.82rem;color:#f8d99b}
+@media(max-width:480px){body{padding:9px}.stats{grid-template-columns:1fr 1fr}.stat:last-child{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+<section>
+<h1>مراقبة الصف — الوقوف والجلوس</h1>
+<p>نسخة أولى خفيفة: تفتح كاميرا الجهاز وتقدّر وضعية الجسم لتمييز الوقوف عن الجلوس. لا تتعرّف على أسماء الطلاب ولا تحفظ صورهم أو فيديوهاتهم.</p>
+<div class="video"><video id="camera" autoplay muted playsinline></video><canvas id="overlay"></canvas></div>
+<div class="controls">
+<select id="cameraMode" aria-label="الكاميرا"><option value="environment" selected>الكاميرا الخلفية</option><option value="user">الكاميرا الأمامية</option></select>
+<button id="start">تشغيل المراقبة</button>
+<button id="stop" class="stop" disabled>إيقاف</button>
+</div>
+<div id="status" class="status" role="status">جاهز. اضغط «تشغيل المراقبة» واسمح باستخدام الكاميرا.</div>
+<div class="stats">
+<div class="stat"><span>أجسام مكتشفة</span><b id="people">0</b></div>
+<div class="stat"><span>واقف</span><b id="standing">0</b></div>
+<div class="stat"><span>قاعد</span><b id="seated">0</b></div>
+</div>
+<p class="note">لأفضل نتيجة: ثبّت الهاتف أفقياً بحيث تظهر أجسام الطلاب من الكتفين حتى القدمين. إذا لم تظهر الركبتان أو القدمان بوضوح، ستُعرض الحالة «غير واضحة» بدلاً من التخمين.</p>
+</section>
+</main>
+<script type="module">
+import {FilesetResolver, PoseLandmarker} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const $ = id => document.getElementById(id);
+const video = $("camera"), canvas = $("overlay"), ctx = canvas.getContext("2d");
+let stream = null, landmarker = null, running = false, raf = 0, lastRun = 0;
+const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+
+function visible(point){return !!point && (point.visibility ?? 0) >= 0.4}
+function angleAt(a,b,c){
+  const v1={x:a.x-b.x,y:a.y-b.y},v2={x:c.x-b.x,y:c.y-b.y};
+  const dot=v1.x*v2.x+v1.y*v2.y;
+  const mag=Math.hypot(v1.x,v1.y)*Math.hypot(v2.x,v2.y);
+  if(!mag)return null;
+  return Math.acos(Math.max(-1,Math.min(1,dot/mag)))*180/Math.PI;
+}
+function classify(lm){
+  const pairs=[[23,25,27],[24,26,28]];
+  const angles=[];
+  for(const [hip,knee,ankle] of pairs){
+    if(visible(lm[hip])&&visible(lm[knee])&&visible(lm[ankle])){
+      const a=angleAt(lm[hip],lm[knee],lm[ankle]);
+      if(a!==null)angles.push(a);
+    }
+  }
+  if(!angles.length)return "غير واضحة";
+  const mean=angles.reduce((a,b)=>a+b,0)/angles.length;
+  if(mean>=153)return "واقف";
+  if(mean<=132)return "قاعد";
+  return "غير واضحة";
+}
+function drawPose(lm,label){
+  const points=lm.filter(p=>p && p.x>=0 && p.x<=1 && p.y>=0 && p.y<=1);
+  if(!points.length)return;
+  const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+  const x=Math.min(...xs)*canvas.width,y=Math.min(...ys)*canvas.height;
+  const w=(Math.max(...xs)-Math.min(...xs))*canvas.width,h=(Math.max(...ys)-Math.min(...ys))*canvas.height;
+  ctx.strokeStyle=label==="واقف"?"#f59e0b":label==="قاعد"?"#22c55e":"#94a3b8";
+  ctx.lineWidth=3;ctx.strokeRect(x,y,w,h);
+  ctx.fillStyle=ctx.strokeStyle;ctx.font="bold 18px system-ui";ctx.fillText(label,Math.max(4,x),Math.max(22,y-7));
+}
+function render(result){
+  if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){canvas.width=video.videoWidth;canvas.height=video.videoHeight}
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const poses=result.landmarks||[];
+  let standing=0,seated=0,unclear=0;
+  for(const lm of poses){
+    const state=classify(lm);
+    if(state==="واقف")standing++;else if(state==="قاعد")seated++;else unclear++;
+    drawPose(lm,state);
+  }
+  $("people").textContent=poses.length;
+  $("standing").textContent=standing;
+  $("seated").textContent=seated;
+  $("status").textContent=poses.length
+    ? "المراقبة تعمل. "+(standing?"تم رصد "+standing+" في وضع الوقوف. ":"لا يوجد رصد واضح للوقوف. ")+(unclear?"حالة "+unclear+" غير واضحة بسبب زاوية التصوير أو عدم ظهور الساقين.":"")
+    : "الكاميرا تعمل، لكن لم يُرصد جسم واضح. وسّع مجال الكاميرا وحاول إظهار أجسام الطلاب.";
+}
+function loop(now){
+  if(!running)return;
+  if(video.readyState>=2 && now-lastRun>=250){
+    lastRun=now;
+    try{render(landmarker.detectForVideo(video,now))}
+    catch(e){$("status").textContent="تعذّر تحليل هذه اللقطة؛ تستمر المحاولة."}
+  }
+  raf=requestAnimationFrame(loop);
+}
+async function start(){
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error("يلزم فتح الصفحة عبر HTTPS ومتصفح يدعم الكاميرا.");
+  $("status").textContent="جارٍ تشغيل الكاميرا وتحميل نموذج التحليل الخفيف...";
+  const facing=$("cameraMode").value;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:640},height:{ideal:480}},audio:false});
+    video.srcObject=stream;await video.play();
+    const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    landmarker=await PoseLandmarker.createFromOptions(vision,{
+      baseOptions:{modelAssetPath:MODEL,delegate:"CPU"},
+      runningMode:"VIDEO",numPoses:8,
+      minPoseDetectionConfidence:.45,minPosePresenceConfidence:.45,minTrackingConfidence:.45
+    });
+    running=true;$("start").disabled=true;$("stop").disabled=false;
+    $("status").textContent="بدأت المراقبة. وجّه الكاميرا نحو الصف مع إظهار الساقين قدر الإمكان.";
+    loop(performance.now());
+  }catch(error){stop();throw error}
+}
+function stop(){
+  running=false;cancelAnimationFrame(raf);raf=0;
+  if(stream)stream.getTracks().forEach(track=>track.stop());
+  stream=null;video.srcObject=null;landmarker=null;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  $("start").disabled=false;$("stop").disabled=true;
+  $("people").textContent="0";$("standing").textContent="0";$("seated").textContent="0";
+  $("status").textContent="المراقبة متوقفة.";
+}
+$("start").addEventListener("click",async()=>{try{await start()}catch(e){$("status").textContent="تعذّر التشغيل: "+e.message}});
+$("stop").addEventListener("click",stop);
+window.addEventListener("pagehide",stop);
+</script>
+</body>
+</html>
