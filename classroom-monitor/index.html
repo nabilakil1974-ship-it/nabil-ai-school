@@ -226,12 +226,36 @@
 
     startBtn.onclick = async () => {
       const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      // Force the rear camera on phones; never silently fall back to the front camera.
-      const constraints = isMobile
-        ? { video: { facingMode: { exact: "environment" } }, audio: false }
-        : { video: true, audio: false };
       try {
+        // On phones, explicitly select a rear-facing camera. Never accept the selfie camera.
+        let constraints = isMobile
+          ? { video: { facingMode: { exact: "environment" } }, audio: false }
+          : { video: true, audio: false };
         stream = await navigator.mediaDevices.getUserMedia(constraints);
+
+        if (isMobile) {
+          let track = stream.getVideoTracks()[0];
+          let settings = track?.getSettings?.() || {};
+          // Some mobile browsers report the facing mode unreliably; use the camera label as a second check.
+          let devices = await navigator.mediaDevices.enumerateDevices();
+          let rear = devices.find(d => d.kind === "videoinput" && /back|rear|environment|خلف/i.test(d.label));
+          if (settings.facingMode === "user") {
+            stream.getTracks().forEach(t => t.stop());
+            stream = null;
+            if (!rear) throw new Error("لم أجد الكاميرا الخلفية. اسمح للمتصفح بالوصول إلى الكاميرا ثم أعد المحاولة.");
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: { deviceId: { exact: rear.deviceId } }, audio: false
+            });
+            track = stream.getVideoTracks()[0];
+            settings = track?.getSettings?.() || {};
+          }
+          if (settings.facingMode === "user") {
+            stream.getTracks().forEach(t => t.stop());
+            stream = null;
+            throw new Error("المتصفح اختار الكاميرا الأمامية. أوقفتها ولم أبدأ المراقبة.");
+          }
+        }
+
         video.srcObject = stream;
         await video.play();
         const facing = stream.getVideoTracks()[0]?.getSettings?.().facingMode;
