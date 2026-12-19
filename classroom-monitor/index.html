@@ -10,6 +10,8 @@
     .stage { position: relative; background: #000; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; }
     video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
     .bar { margin-top: 10px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .camera-choice { margin: 10px auto; display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; }
+    select { padding:10px 12px; border-radius:8px; font-weight:700; background:#fff; color:#111827; border:0; }
     button { padding: 10px 16px; border: 0; border-radius: 8px; font-weight: 700; cursor: pointer; background: #2563eb; color: #fff; }
     button.stop { background: #dc2626; }
     #status { margin: 10px 0; padding: 10px; border-radius: 8px; background: #1e293b; font-weight: 700; }
@@ -19,6 +21,13 @@
 <body>
   <div class="box">
     <div id="status">اضغط تشغيل لفتح الكاميرا</div>
+    <div class="camera-choice">
+      <label for="cameraSelect">اختر الكاميرا:</label>
+      <select id="cameraSelect">
+        <option value="environment">الخلفية — تصوير الصف</option>
+        <option value="user">الأمامية — تصوير الوجه</option>
+      </select>
+    </div>
     <div class="stage">
       <video id="video" playsinline muted></video>
       <canvas id="canvas"></canvas>
@@ -49,6 +58,9 @@
     const startBtn = document.getElementById("startBtn");
     const stopBtn = document.getElementById("stopBtn");
     const resetBtn = document.getElementById("resetBtn");
+    const cameraSelect = document.getElementById("cameraSelect");
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    cameraSelect.value = isMobile ? "environment" : "user";
 
     const work = document.createElement("canvas");
     work.width = W; work.height = H;
@@ -224,52 +236,60 @@
       }, 2000);
     }
 
+    async function openSelectedCamera() {
+      const selected = cameraSelect.value;
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { exact: selected } }, audio: false
+      });
+      const track = newStream.getVideoTracks()[0];
+      const actualFacing = track?.getSettings?.().facingMode;
+      if (actualFacing && actualFacing !== selected) {
+        newStream.getTracks().forEach(t => t.stop());
+        throw new Error("المتصفح لم يفتح الكاميرا التي اخترتها. لم أبدأ المراقبة.");
+      }
+      stream = newStream;
+      video.srcObject = stream;
+      await video.play();
+      const mirror = selected === "user";
+      video.style.transform = canvas.style.transform = mirror ? "scaleX(-1)" : "none";
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      resetBtn.disabled = false;
+      beginCalibration();
+      if (!timer) timer = setInterval(tick, 300);
+    }
+
     startBtn.onclick = async () => {
-      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
       try {
-        // On phones, explicitly select a rear-facing camera. Never accept the selfie camera.
-        let constraints = isMobile
-          ? { video: { facingMode: { exact: "environment" } }, audio: false }
-          : { video: true, audio: false };
-        stream = await navigator.mediaDevices.getUserMedia(constraints);
-
-        if (isMobile) {
-          let track = stream.getVideoTracks()[0];
-          let settings = track?.getSettings?.() || {};
-          // Some mobile browsers report the facing mode unreliably; use the camera label as a second check.
-          let devices = await navigator.mediaDevices.enumerateDevices();
-          let rear = devices.find(d => d.kind === "videoinput" && /back|rear|environment|خلف/i.test(d.label));
-          if (settings.facingMode === "user") {
-            stream.getTracks().forEach(t => t.stop());
-            stream = null;
-            if (!rear) throw new Error("لم أجد الكاميرا الخلفية. اسمح للمتصفح بالوصول إلى الكاميرا ثم أعد المحاولة.");
-            stream = await navigator.mediaDevices.getUserMedia({
-              video: { deviceId: { exact: rear.deviceId } }, audio: false
-            });
-            track = stream.getVideoTracks()[0];
-            settings = track?.getSettings?.() || {};
-          }
-          if (settings.facingMode === "user") {
-            stream.getTracks().forEach(t => t.stop());
-            stream = null;
-            throw new Error("المتصفح اختار الكاميرا الأمامية. أوقفتها ولم أبدأ المراقبة.");
-          }
-        }
-
-        video.srcObject = stream;
-        await video.play();
-        const facing = stream.getVideoTracks()[0]?.getSettings?.().facingMode;
-        const mirror = !isMobile && facing !== "environment";
-        video.style.transform = canvas.style.transform = mirror ? "scaleX(-1)" : "none";
-
-        startBtn.disabled = true;
-        stopBtn.disabled = false;
-        resetBtn.disabled = false;
-
-        beginCalibration();
-        if (!timer) timer = setInterval(tick, 300);
+        await openSelectedCamera();
       } catch (e) {
-        statusEl.textContent = "تعذر فتح الكاميرا: " + e.message;
+        stream?.getTracks().forEach(t => t.stop());
+        stream = null;
+        video.srcObject = null;
+        statusEl.textContent = "تعذر فتح الكاميرا المختارة: " + e.message;
+      }
+    };
+
+    cameraSelect.onchange = async () => {
+      if (!stream) return;
+      clearTimeout(calibTimer);
+      monitoring = false;
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+      video.srcObject = null;
+      statusEl.textContent = "جاري تبديل الكاميرا...";
+      try {
+        await openSelectedCamera();
+      } catch (e) {
+        stream?.getTracks().forEach(t => t.stop());
+        stream = null;
+        video.srcObject = null;
+        clearInterval(timer);
+        timer = null;
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        resetBtn.disabled = true;
+        statusEl.textContent = "تعذر تبديل الكاميرا: " + e.message;
       }
     };
 
