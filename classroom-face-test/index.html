@@ -1,37 +1,71 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>تجربة نبيل – التعرّف على طلاب الصف</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NABIL AI – مراقبة الصف التجريبية</title>
 <style>
-*{box-sizing:border-box;font-family:system-ui,sans-serif}body{margin:0;padding:16px;background:#0f172a;color:#f8fafc}.wrap{max-width:900px;margin:auto;display:grid;gap:14px}.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:16px}h1,h2{font-size:1.15rem;margin:0 0 12px}.video{position:relative;max-width:640px;margin:auto;background:#000;border-radius:12px;overflow:hidden}video{display:block;width:100%}canvas#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}input,button{padding:11px;border:0;border-radius:9px;font-size:1rem}input{flex:1;min-width:130px;background:#0f172a;color:white;border:1px solid #475569}button{background:#2563eb;color:white;font-weight:700;cursor:pointer}button.alt{background:#475569}button.warn{background:#b45309}button.del{background:#dc2626;padding:7px}.status{margin-top:12px;padding:12px;background:#0f172a;border-radius:9px;color:#7dd3fc}.item{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0f172a;padding:10px;border-radius:9px;margin-top:8px}.muted{color:#94a3b8;font-size:.85rem}.notice{font-size:.9rem;line-height:1.6;color:#fde68a}.list{display:grid;gap:8px}
+*{box-sizing:border-box;font-family:system-ui,sans-serif}body{margin:0;padding:12px;background:#0b1220;color:#f8fafc}.wrap{max-width:1000px;margin:auto;display:grid;gap:12px}.card{background:#172338;border:1px solid #34445d;border-radius:15px;padding:14px}h1,h2{font-size:1.12rem;margin:0 0 10px}.muted{color:#a8b7cc;font-size:.88rem;line-height:1.55}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}input,button{padding:11px;border:0;border-radius:9px;font-size:1rem}input{flex:1;min-width:130px;background:#0b1220;color:white;border:1px solid #52627a}button{background:#2563eb;color:white;font-weight:700;cursor:pointer}button.alt{background:#475569}button.good{background:#087e65}button.warn{background:#a65c0a}button.del{background:#b42332;padding:7px}.video{position:relative;width:100%;height:min(68vh,650px);min-height:260px;background:#000;border-radius:12px;overflow:hidden}video{width:100%;height:100%;object-fit:contain;background:#000}canvas#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.status{margin-top:10px;padding:12px;background:#0b1220;border-radius:9px;color:#8ee3ff;line-height:1.6}.notice{font-size:.88rem;line-height:1.65;color:#fcd58b}.hidden{display:none!important}.mapstage{position:relative;max-width:100%;background:#0b1220;border-radius:10px;overflow:hidden;min-height:100px}.mapstage img{display:block;width:100%;height:auto}.pin{position:absolute;transform:translate(-50%,-50%);background:#facc15;color:#111827;border:2px solid #fff;border-radius:50%;width:30px;height:30px;font-weight:900;padding:0}.item{display:flex;justify-content:space-between;gap:8px;align-items:center;background:#0b1220;border-radius:8px;padding:9px;margin-top:7px}.pill{display:inline-block;background:#0b1220;border:1px solid #42536c;padding:4px 8px;border-radius:20px;font-size:.8rem}
 </style></head>
 <body><main class="wrap">
-<section class="card"><h1>1. كاميرا الصف والتعرّف التجريبي</h1><div class="video"><video id="video" autoplay muted playsinline></video><canvas id="overlay"></canvas></div>
-<div class="row"><button id="start">تشغيل الكاميرا</button><button id="stop" class="alt">إيقاف الكاميرا</button><button id="voice" class="alt">الصوت: مفعل</button><button id="export" class="alt">تصدير CSV</button></div><div id="status" class="status">اضغط تشغيل الكاميرا للبدء.</div></section>
-<section class="card"><h2>2. تسجيل طالب</h2><p class="muted">وجّه الكاميرا نحو طالب واحد، اكتب اسمه ومقعده، ثم احفظ العيّنة.</p><div class="row"><input id="name" placeholder="اسم الطالب"><input id="seat" placeholder="الصف / الطاولة"><button id="save">التقاط وحفظ</button></div></section>
-<section class="card"><h2>3. توجيهات صوتية</h2><div class="row"><button class="warn" data-msg="خليك منتبه على الصف وجالس بمكانك">الجلوس والانتباه</button><button class="warn" data-msg="عندك سؤال؟ ارفع إيدك لو سمحت">تنظيم الحركة</button><button class="warn" data-msg="لحظة لنسمع سؤال رفيقك">تنظيم الأسئلة</button></div></section>
-<section class="card"><h2>4. الطلاب المسجلون (<span id="count">0</span>)</h2><div id="list" class="list"></div><p class="notice">تنبيه: هذه نسخة اختبارية فقط. العيّنة تبقى داخل ذاكرة المتصفح على هذا الجهاز ولا تُرفع إلى خادم. لا تسجّل وجوه الطلاب إلا بعد موافقة ولي الأمر/الطالب والجهة المدرسية المختصة.</p></section>
-</main><canvas id="work" width="16" height="16" hidden></canvas>
+<section class="card">
+<h1>مراقبة الصف – NABIL AI</h1>
+<p class="muted">وضعان مستقلان: مراقبة الحركة حتى دون تسجيل أسماء، والتعرّف التجريبي على الوجوه المسجلة عند توفر دعم المتصفح وجودة الصورة.</p>
+<div class="video" id="videoBox"><video id="video" autoplay muted playsinline></video><canvas id="overlay"></canvas></div>
+<div class="row">
+<button id="monitor" class="good">▶ بدء مراقبة الصف</button><button id="stop" class="alt">إيقاف</button><button id="full" class="alt">ملء الشاشة</button>
+<button id="face" class="alt">التعرّف على الوجوه: مفعّل</button>
+</div>
+<div id="status" class="status">المراقبة متوقفة. اضغط «بدء مراقبة الصف» لتشغيل الكاميرا والرصد.</div>
+<div class="row"><button id="baseline" class="warn">اعتماد الوضع الحالي مرجعاً للحركة</button><span class="pill" id="motionState">لم يُعتمد مرجع بعد</span></div>
+</section>
+<section class="card">
+<h2>خريطة الصف المصوّرة (اختيارية)</h2>
+<p class="muted">صوّر الصف من جهة اللوح وارفع الصورة. اضغط على مواقع الطاولات لإضافة نقاط. يمكنك كتابة اسم الطالب أو تركه فارغاً؛ المراقبة لا تتوقف إذا لم تضف أسماء.</p>
+<div class="row"><input id="mapFile" type="file" accept="image/*"><input id="seatName" placeholder="اسم الطالب (اختياري)"><button id="clearMap" class="alt">مسح الخريطة</button></div>
+<div class="mapstage" id="mapstage"><img id="mapImage" class="hidden" alt="صورة خريطة الصف"></div>
+<div id="seatList"></div>
+</section>
+<section class="card">
+<h2>تسجيل طالب للتعرّف على الوجه (اختياري)</h2>
+<p class="muted">هذا خيار إضافي وليس شرطاً لتشغيل مراقبة الصف. وجّه الكاميرا نحو طالب واحد واكتب اسمه ومقعده ثم التقط العينة. هذه العينة التجريبية ليست نظام تعرف بيومتري موثوقاً.</p>
+<div class="row"><input id="name" placeholder="اسم الطالب"><input id="seat" placeholder="المقعد / الطاولة"><button id="save">التقاط وحفظ العينة</button></div>
+<div id="students"></div>
+</section>
+<section class="card">
+<h2>ملخص الرصد</h2><div id="events" class="muted">لا توجد أحداث بعد.</div>
+<div class="row"><button id="clearEvents" class="alt">مسح سجل الأحداث</button></div>
+<p class="notice">تنبيه: هذه نسخة اختبارية. رصد الحركة يحدد منطقة التغيير ولا يستنتج وحده أن الطالب يتحدث أو يسيء التصرف. خريطة المقاعد تحدد المكان المتوقع فقط ولا تثبت هوية الشخص. التعرف على الوجه الحالي تجريبي وغير مناسب لاتخاذ قرارات تأديبية. استخدم المراقبة بإعلام الطلاب والحصول على الموافقات اللازمة، ولا تسجل الصوت أو الفيديو.</p>
+</section>
+</main><canvas id="work" width="16" height="16" hidden></canvas><canvas id="motion" width="160" height="90" hidden></canvas>
 <script>
-const $=id=>document.getElementById(id),video=$('video'),overlay=$('overlay'),ctx=overlay.getContext('2d'),work=$('work'),wctx=work.getContext('2d',{willReadFrequently:true});
-const KEY='nabil_classroom_students_test_v1';let students=[];try{students=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){}
-let voice=true,stream=null,raf=0,lastTalk={};const detector=('FaceDetector'in window)?new FaceDetector({fastMode:true,maxDetectedFaces:5}):null;
-function persist(){localStorage.setItem(KEY,JSON.stringify(students));render()}
-function say(t,k){if(!voice||!('speechSynthesis'in window))return;let n=Date.now();if(lastTalk[k]&&n-lastTalk[k]<7000)return;lastTalk[k]=n;speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(t);u.lang='ar-LB';speechSynthesis.speak(u)}
-function descriptor(b){wctx.drawImage(video,b.x,b.y,b.width,b.height,0,0,16,16);let d=wctx.getImageData(0,0,16,16).data,v=[],sum=0;for(let i=0;i<d.length;i+=4){let g=(.299*d[i]+.587*d[i+1]+.114*d[i+2])/255;v.push(g);sum+=g*g}let norm=Math.sqrt(sum)||1;return v.map(x=>x/norm)}
-function similarity(a,b){let dot=0;for(let i=0;i<Math.min(a.length,b.length);i++)dot+=a[i]*b[i];return dot}
+const $=id=>document.getElementById(id),video=$('video'),overlay=$('overlay'),ctx=overlay.getContext('2d'),work=$('work'),wctx=work.getContext('2d',{willReadFrequently:true}),motion=$('motion'),mctx=motion.getContext('2d',{willReadFrequently:true});
+const STUDENTS='nabil_classroom_students_test_v2',MAP='nabil_classroom_map_test_v1';let students=[],seats=[],stream=null,raf=0,monitoring=false,faceOn=true,voice=true,prev=null,lastMotion=0,events=[];
+try{students=JSON.parse(localStorage.getItem(STUDENTS)||'[]')}catch(e){}try{seats=JSON.parse(localStorage.getItem(MAP)||'[]')}catch(e){}
+const detector=('FaceDetector'in window)?new FaceDetector({fastMode:true,maxDetectedFaces:12}):null;
+function saveStudents(){localStorage.setItem(STUDENTS,JSON.stringify(students));renderStudents()}
+function log(msg){let t=new Date().toLocaleTimeString('ar-LB');events.unshift(t+' — '+msg);events=events.slice(0,12);$('events').innerHTML=events.map(x=>'<div class="item">'+esc(x)+'</div>').join('')}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function say(t){if(!voice||!('speechSynthesis'in window))return;speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(t);u.lang='ar-LB';speechSynthesis.speak(u)}
+function renderStudents(){$('students').innerHTML=students.map(s=>'<div class="item"><span>'+esc(s.name)+' – '+esc(s.seat||'بدون مقعد')+'</span><button class="del" onclick="delStudent('+Number(s.id)+')">حذف</button></div>').join('')}
+window.delStudent=id=>{students=students.filter(s=>s.id!==id);saveStudents()}
+function renderMap(){let im=$('mapImage');if(seats.length||im.src){$('seatList').innerHTML=seats.map((s,i)=>'<div class="item"><span>نقطة '+(i+1)+': '+esc(s.name||'بدون اسم')+'</span><button class="del" onclick="delSeat('+i+')">حذف</button></div>').join('')}else $('seatList').textContent='لم تُرفع صورة صف بعد.';document.querySelectorAll('.pin').forEach(x=>x.remove());seats.forEach((s,i)=>{let b=document.createElement('button');b.className='pin';b.textContent=i+1;b.style.left=(s.x*100)+'%';b.style.top=(s.y*100)+'%';b.title=s.name||'مقعد غير مسمى';$('mapstage').appendChild(b)})}
+window.delSeat=i=>{seats.splice(i,1);localStorage.setItem(MAP,JSON.stringify(seats));renderMap()}
+$('mapFile').onchange=e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{$('mapImage').src=r.result;$('mapImage').classList.remove('hidden');$('mapImage').dataset.ready='1';try{localStorage.setItem(MAP+'_image',r.result)}catch(err){$('status').textContent='الصورة كبيرة للتخزين المحلي؛ تبقى ظاهرة خلال هذه الجلسة فقط.'}renderMap()};r.readAsDataURL(f)};
+let storedImage='';try{storedImage=localStorage.getItem(MAP+'_image')||''}catch(e){}if(storedImage){$('mapImage').src=storedImage;$('mapImage').classList.remove('hidden')}
+$('mapstage').onclick=e=>{if(e.target.classList.contains('pin')||!$('mapImage').dataset.ready&& !$('mapImage').src)return;let r=$('mapstage').getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(x<0||x>1||y<0||y>1)return;seats.push({x,y,name:$('seatName').value.trim()});$('seatName').value='';localStorage.setItem(MAP,JSON.stringify(seats));renderMap()};
+$('clearMap').onclick=()=>{if(!confirm('مسح خريطة الصف؟'))return;seats=[];localStorage.removeItem(MAP);localStorage.removeItem(MAP+'_image');$('mapImage').removeAttribute('src');$('mapImage').classList.add('hidden');$('mapImage').dataset.ready='';renderMap()};
+function descriptor(b){wctx.drawImage(video,b.x,b.y,b.width,b.height,0,0,16,16);let d=wctx.getImageData(0,0,16,16).data,v=[],sum=0;for(let i=0;i<d.length;i+=4){let g=(.299*d[i]+.587*d[i+1]+.114*d[i+2])/255;v.push(g);sum+=g*g}let n=Math.sqrt(sum)||1;return v.map(x=>x/n)}
+function sim(a,b){let z=0;for(let i=0;i<Math.min(a.length,b.length);i++)z+=a[i]*b[i];return z}
 function center(){let s=Math.min(video.videoWidth,video.videoHeight)*.45;return{x:(video.videoWidth-s)/2,y:(video.videoHeight-s)/2,width:s,height:s}}
-async function boxes(){if(detector){try{let f=await detector.detect(video);if(f.length)return f.map(x=>x.boundingBox)}catch(e){}}return video.videoWidth?[center()]:[]}
-async function tick(){if(video.readyState>=2){overlay.width=video.videoWidth;overlay.height=video.videoHeight;ctx.clearRect(0,0,overlay.width,overlay.height);let bs=await boxes(),msg='جاري المراقبة…';for(let b of bs){let v=descriptor(b),best=null,score=0;for(let s of students){let z=similarity(v,s.vec);if(z>score){score=z;best=s}}let ok=best&&score>=.90;ctx.strokeStyle=ok?'#22c55e':'#38bdf8';ctx.lineWidth=3;ctx.strokeRect(b.x,b.y,b.width,b.height);ctx.fillStyle=ok?'#22c55e':'#38bdf8';ctx.font='bold 18px sans-serif';ctx.fillText(ok?best.name+' – '+(best.seat||''): 'غير معروف',b.x,Math.max(22,b.y-8));if(ok){msg='أهلاً '+best.name+' – '+(best.seat||'');say('أهلاً يا '+best.name,'hi'+best.id)}}$('status').textContent=msg}raf=requestAnimationFrame(tick)}
-$('start').onclick=async()=>{try{if(!navigator.mediaDevices?.getUserMedia)throw Error('المتصفح لا يدعم الكاميرا أو الصفحة ليست HTTPS');stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});video.srcObject=stream;await video.play();$('status').textContent='الكاميرا تعمل';if(!raf)tick()}catch(e){$('status').textContent='تعذّر تشغيل الكاميرا: '+e.message}};
-$('stop').onclick=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;cancelAnimationFrame(raf);raf=0;ctx.clearRect(0,0,overlay.width,overlay.height);$('status').textContent='تم إيقاف الكاميرا'};
-$('save').onclick=async()=>{let name=$('name').value.trim(),seat=$('seat').value.trim();if(!name)return alert('اكتب اسم الطالب');if(video.readyState<2)return alert('شغّل الكاميرا أولاً');let b=(await boxes())[0];if(!b)return alert('لم يتم العثور على وجه. قرّب الطالب من الكاميرا.');students.push({id:Date.now(),name,seat,vec:descriptor(b),time:new Date().toLocaleString('ar-LB')});persist();$('name').value='';$('seat').value='';$('status').textContent='تم حفظ عيّنة '+name+' على هذا الجهاز';say('تم حفظ '+name,'save'+Date.now())};
-$('voice').onclick=()=>{voice=!voice;$('voice').textContent='الصوت: '+(voice?'مفعل':'مكتوم');if(!voice&&'speechSynthesis'in window)speechSynthesis.cancel()};
-document.querySelectorAll('[data-msg]').forEach(b=>b.onclick=()=>{$('status').textContent='توجيه الصف: '+b.dataset.msg;say(b.dataset.msg,b.dataset.msg)});
-$('export').onclick=()=>{let rows=[['الاسم','المقعد','وقت التسجيل'],...students.map(s=>[s.name,s.seat,s.time])],csv=rows.map(r=>r.map(x=>'"'+String(x||'').replace(/"/g,'""')+'"').join(',')).join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='nabil-classroom-students.csv';a.click();URL.revokeObjectURL(a.href)};
-window.removeStudent=id=>{students=students.filter(s=>s.id!==id);persist()};
-function render(){$('count').textContent=students.length;$('list').innerHTML=students.map(s=>'<div class="item"><div><b>'+escapeHtml(s.name)+'</b><div class="muted">'+escapeHtml(s.seat||'بدون مقعد')+' • '+escapeHtml(s.time||'')+'</div></div><button class="del" onclick="removeStudent('+Number(s.id)+')">حذف</button></div>').join('')}
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-render();
+async function faceBoxes(){if(detector){try{return (await detector.detect(video)).map(x=>x.boundingBox)}catch(e){}}return []}
+function detectMotion(){mctx.drawImage(video,0,0,160,90);let d=mctx.getImageData(0,0,160,90).data,grid=Array.from({length:12},()=>0),count=0;if(prev){for(let y=0;y<90;y+=3)for(let x=0;x<160;x+=3){let p=(y*160+x)*4,delta=Math.abs(d[p]-prev[p])+Math.abs(d[p+1]-prev[p+1])+Math.abs(d[p+2]-prev[p+2]);if(delta>75){let col=Math.min(3,Math.floor(x/40)),row=Math.min(2,Math.floor(y/30));grid[row*4+col]++;count++}}}prev=d.slice();let max=Math.max(...grid),idx=grid.indexOf(max);if(count>110&&Date.now()-lastMotion>4500){lastMotion=Date.now();let row=Math.floor(idx/4)+1,col=idx%4+1,seat=seats.length?seats.reduce((a,b)=>Math.abs(b.x-(col-.5)/4)+Math.abs(b.y-(row-.5)/3)<Math.abs(a.x-(col-.5)/4)+Math.abs(a.y-(row-.5)/3)?b:a,null):null;let msg='حركة ملحوظة في المنطقة '+row+'، جهة '+col+' من تقسيم الصورة';if(seat?.name)msg+='، قرب نقطة المقعد '+seat.name;log(msg);$('status').textContent=msg+' — لم يتم تحديد هوية الشخص.'; }$('motionState').textContent=count>110?'تم رصد حركة':'المشهد مستقر نسبياً';}
+async function tick(){if(!monitoring)return;if(video.readyState>=2){overlay.width=video.videoWidth;overlay.height=video.videoHeight;ctx.clearRect(0,0,overlay.width,overlay.height);detectMotion();if(faceOn&&detector){let bs=await faceBoxes();for(let b of bs){ctx.strokeStyle='#22c55e';ctx.lineWidth=3;ctx.strokeRect(b.x,b.y,b.width,b.height);let v=descriptor(b),best=null,score=0;for(let s of students){let q=sim(v,s.vec);if(q>score){score=q;best=s}}let label=best&&score>=.90?best.name+' (تجريبي)':'وجه غير محدد';ctx.fillStyle='#22c55e';ctx.font='bold 17px sans-serif';ctx.fillText(label,b.x,Math.max(20,b.y-7))}}}raf=requestAnimationFrame(tick)}
+$('monitor').onclick=async()=>{try{if(!navigator.mediaDevices?.getUserMedia)throw Error('الكاميرا غير مدعومة أو الصفحة ليست HTTPS');if(!stream){stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});video.srcObject=stream;await video.play()}monitoring=true;prev=null;$('status').textContent='مراقبة الصف تعمل. رصد الحركة متاح حتى دون أسماء أو تسجيل وجوه.';log('بدأت مراقبة الصف');if(!raf)tick()}catch(e){$('status').textContent='تعذّر تشغيل الكاميرا: '+e.message}};
+$('stop').onclick=()=>{monitoring=false;cancelAnimationFrame(raf);raf=0;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;prev=null;ctx.clearRect(0,0,overlay.width,overlay.height);$('status').textContent='تم إيقاف المراقبة والكاميرا';$('motionState').textContent='المراقبة متوقفة'};
+$('full').onclick=()=>{let el=$('videoBox');if(el.requestFullscreen)el.requestFullscreen();else $('status').textContent='ملء الشاشة غير مدعوم في هذا المتصفح'};
+$('face').onclick=()=>{faceOn=!faceOn;$('face').textContent='التعرّف على الوجوه: '+(faceOn?'مفعّل':'متوقف');$('status').textContent=faceOn?'تم تفعيل محاولة التعرف التجريبي على الوجوه.':'رصد الحركة مستمر، والتعرف على الوجوه متوقف.'};
+$('baseline').onclick=()=>{if(video.readyState<2)return alert('ابدأ المراقبة أولاً');prev=null;$('motionState').textContent='تمت إعادة تهيئة مرجع الحركة';$('status').textContent='تم اعتماد المشهد الحالي كنقطة بداية لرصد التغييرات. هذا رصد للحركة وليس فهماً لوضعية الجلوس.';log('إعادة تهيئة مرجع الحركة')};
+$('save').onclick=async()=>{let name=$('name').value.trim(),seat=$('seat').value.trim();if(!name)return alert('اكتب اسم الطالب');if(video.readyState<2)return alert('شغّل مراقبة الصف أولاً');let b=(await faceBoxes())[0];if(!b)return alert('لم يكتشف المتصفح وجهاً. هذه الميزة تعتمد على دعم FaceDetector.');students.push({id:Date.now(),name,seat,vec:descriptor(b)});saveStudents();$('name').value='';$('seat').value='';log('حُفظت عينة وجه تجريبية باسم '+name)};
+$('clearEvents').onclick=()=>{$('events').textContent='لا توجد أحداث بعد.';events=[]};
+renderStudents();renderMap();
 </script></body></html>
