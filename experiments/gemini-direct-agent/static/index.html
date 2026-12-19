@@ -729,24 +729,13 @@ C8DyrNrLZ5cEb9iUEUeH/9k=" alt="صورة الأستاذ نبيل"><div id="status
 <script>
 // Embedded in the platform's board (?embed=1): no login screen; this device is a guest with its own small daily quota.
 const EMBED=new URLSearchParams(location.search).get('embed')==='1';
-let CLASS_CT=(new URLSearchParams(location.search).get('ct')||'').replace(/[^a-f0-9]/g,'').slice(0,40);   // only on the teacher's device during his class
-try{const c=JSON.parse(localStorage.getItem('nabil.class')||'null');if(!CLASS_CT&&c&&Date.now()-c.t<3600e3)CLASS_CT=c.ct}catch(_){}
 if(EMBED){
  let gid='';try{gid=localStorage.getItem('nabil.guest')||''}catch(_){}
  if(!/^[a-z0-9]{24}$/.test(gid)){gid=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem('nabil.guest',gid)}catch(_){}}
  const f0=window.fetch.bind(window);
- window.fetch=(u,o={})=>{if(typeof u==='string'&&u.startsWith('/api/')){o={...o,headers:{...(o.headers||{}),'X-Nabil-Guest':gid,...(CLASS_CT?{'X-Nabil-Class':CLASS_CT}:{})}}}return f0(u,o)};
+ window.fetch=(u,o={})=>{if(typeof u==='string'&&u.startsWith('/api/')){o={...o,headers:{...(o.headers||{}),'X-Nabil-Guest':gid}}}return f0(u,o)};
  document.documentElement.classList.add('embed');
  document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('start');if(b)b.textContent='🎙 اسأل';
-  // «🔑 الحصة»: the teacher types his PIN here once; on this device only, Nabil then answers with the class voice, without the guest limit
-  const k=document.createElement('button');k.id='classKey';k.type='button';k.style.cssText='font:700 14px system-ui;border:0;border-radius:10px;padding:6px 10px;margin:4px;cursor:pointer';
-  const paint=()=>{k.textContent=CLASS_CT?'🔑 الحصة شغّالة':'🔑 الحصة';k.style.background=CLASS_CT?'#2ecc71':'#33405f';k.style.color=CLASS_CT?'#06250f':'#fff'};paint();
-  k.onclick=async()=>{const on=!CLASS_CT;const pin=on?prompt('رمز الحصة:'):(JSON.parse(localStorage.getItem('nabil.class')||'{}').pin||prompt('رمز الحصة:'));if(!pin)return;
-   try{const r=await fetch('/api/class-mode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({pin,on,minutes:60})});const d=await r.json();
-    if(!r.ok){alert(typeof d.detail==='string'?d.detail:'ما زبط');return}
-    if(on&&d.ct){CLASS_CT=d.ct;GEMINI_OK=true;try{localStorage.setItem('nabil.class',JSON.stringify({ct:d.ct,pin,t:Date.now()}))}catch(_){}}
-    else{CLASS_CT='';try{localStorage.removeItem('nabil.class')}catch(_){}}paint()}catch(_){alert('ما في اتصال')}};
-  const c=document.querySelector('.controls');if(c)c.appendChild(k)});
 }
 
 (()=>{'use strict';const $=s=>document.querySelector(s),chat=$('#chat'),status=$('#status'),typed=$('#typed');
@@ -957,7 +946,7 @@ function speakChunkWithNabil(text,lang,epoch,whole=false){
    timer=setTimeout(()=>{if(!audio){try{aborter.abort()}catch(_){};NATURAL_FAILS++;browserVoice()}},whole?30000:12000);
    // In the board panel the whole answer is read by Gemini's voice (free daily share); when it is used up, Rami reads it.
    const gem=whole&&GEMINI_OK;
-   const getVoice=v=>fetch('/api/tts?v='+v+'&t='+encodeURIComponent(speechText)+(v==='gemini'&&CLASS_CT?'&ct='+CLASS_CT:''),{signal:aborter.signal});
+    const getVoice=v=>fetch('/api/tts?v='+v+'&t='+encodeURIComponent(speechText),{signal:aborter.signal});
    (gem?getVoice('gemini').then(r=>{if(r.ok)return r;GEMINI_OK=false;clearTimeout(timer);timer=setTimeout(()=>{if(!audio){try{aborter.abort()}catch(_){};NATURAL_FAILS++;browserVoice()}},20000);return getVoice('rami')}):getVoice('rami')).then(async response=>{
     if(!response.ok)throw new Error('voice');
     const blob=await response.blob();
