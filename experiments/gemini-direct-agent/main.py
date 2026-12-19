@@ -1166,12 +1166,42 @@ class _ExamCodeKeyMW(_BHM):
 app.add_middleware(_ExamCodeKeyMW)
 
 
+class _ExhaustedCodeGateMW(_BHM):
+    """An exhausted activation code must not fall through to the platform/free account on ANY API route."""
+    async def dispatch(self, request, call_next):
+        session = request.headers.get("x-nabil-code-session", "")
+        path = request.url.path
+        if (not session or path in ("/api/student/code/balance", "/api/student/code/activate")
+                or path == "/health" or path.startswith("/static/")):
+            return await call_next(request)
+        try:
+            row = openrouter_student_keys.row_by_session(session)
+        except Exception:
+            # Preserve service availability if the code store itself is temporarily unreachable.
+            return await call_next(request)
+        if row is not None and row.status == "exhausted":
+            return _JR(status_code=402, content={"detail": {
+                "wallet": "empty",
+                "message": "رصيدك قد نفد. أدخل كود اشتراك جديد للمتابعة."
+            }})
+        if row is not None and row.status != "active":
+            return _JR(status_code=403, content={"detail": {
+                "wallet": "revoked",
+                "message": "كود الاشتراك موقوف. تواصل مع الأستاذ نبيل."
+            }})
+        return await call_next(request)
+
+
+app.add_middleware(_ExhaustedCodeGateMW)
+
+
 def _coded(request) -> bool:
     """A student/teacher with an activation code while the wallet is on: they pay per use, so no account and no guest limit."""
     if request is None or not wallet.enabled():
         return False
     try:
-        return openrouter_student_keys.row_by_session(request.headers.get("x-nabil-code-session", "")) is not None
+        row = openrouter_student_keys.row_by_session(request.headers.get("x-nabil-code-session", ""))
+        return row is not None and row.status == "active"
     except Exception:
         return False
 
