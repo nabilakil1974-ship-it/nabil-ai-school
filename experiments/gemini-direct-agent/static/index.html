@@ -735,7 +735,7 @@ if(EMBED){
  const f0=window.fetch.bind(window);
  window.fetch=(u,o={})=>{if(typeof u==='string'&&u.startsWith('/api/')){o={...o,headers:{...(o.headers||{}),'X-Nabil-Guest':gid}}}return f0(u,o)};
  document.documentElement.classList.add('embed');
- document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('start');if(b)b.textContent='🎙 اسأل';
+  document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('start');if(b)b.textContent='🎙 اسأل'});
 }
 
 (()=>{'use strict';const $=s=>document.querySelector(s),chat=$('#chat'),status=$('#status'),typed=$('#typed');
