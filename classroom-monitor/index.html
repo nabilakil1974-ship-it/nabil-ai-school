@@ -101,6 +101,18 @@
     const colStandHold = new Array(COLS).fill(0);
     const cellActiveHold = new Array(COLS * ROWS).fill(0);
 
+    let alertReleaseTimer = null;
+    function setTeacherAlertHold(active) {
+      try {
+        if (teacherFrame && teacherFrame.contentWindow) {
+          teacherFrame.contentWindow.postMessage({ type: "NABIL_CLASSROOM_ALERT", active: !!active }, "*");
+        }
+      } catch (e) {}
+    }
+    function releaseTeacherAfterAlert() {
+      clearTimeout(alertReleaseTimer);
+      setTeacherAlertHold(false);
+    }
     function speakSafe(text) {
       if (!("speechSynthesis" in window)) return;
       const now = Date.now();
@@ -108,7 +120,14 @@
       lastSpeechAt = now;
       const u = new SpeechSynthesisUtterance(text);
       u.lang = "ar-SA";
-      speechSynthesis.speak(u);
+      u.onend = releaseTeacherAfterAlert;
+      u.onerror = releaseTeacherAfterAlert;
+      setTeacherAlertHold(true);
+      // Safety release in case Android/browser never fires onend/onerror.
+      clearTimeout(alertReleaseTimer);
+      alertReleaseTimer = setTimeout(releaseTeacherAfterAlert, 12000);
+      try { speechSynthesis.speak(u); }
+      catch (e) { releaseTeacherAfterAlert(); }
     }
 
     function snapGray() {
