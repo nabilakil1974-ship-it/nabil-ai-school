@@ -226,8 +226,9 @@
 
     startBtn.onclick = async () => {
       const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      // Force the rear camera on phones; never silently fall back to the front camera.
       const constraints = isMobile
-        ? { video: { facingMode: { ideal: "environment" } }, audio: false }
+        ? { video: { facingMode: { exact: "environment" } }, audio: false }
         : { video: true, audio: false };
       try {
         stream = await navigator.mediaDevices.getUserMedia(constraints);
