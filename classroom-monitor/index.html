@@ -63,8 +63,8 @@
     const stopBtn = document.getElementById("stopBtn");
     const resetBtn = document.getElementById("resetBtn");
     const cameraSelect = document.getElementById("cameraSelect");
-    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    cameraSelect.value = isMobile ? "environment" : "user";
+    // Always open the rear camera by default; the user can switch to the front camera manually.
+    cameraSelect.value = "environment";
 
     const work = document.createElement("canvas");
     work.width = W; work.height = H;
