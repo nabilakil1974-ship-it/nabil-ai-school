@@ -243,8 +243,9 @@ async def hold(row, service: str, units: float, op_id: str, approved: bool) -> H
             fresh = c.execute(select(osk._codes).where(osk._codes.c.id == row.id)).first()
             t = totals(fresh, c)
             if fresh.status == "exhausted" or t["available_usd"] + 1e-9 < q["hold"]:
-                msg = NEW_CODE if t["left_usd"] <= 1e-6 else f"رصيدك ما بيكفّي لهالخدمة (باقي {t['percent_left']}%). اطلب كود جديد — 70114995 (الأستاذ نبيل، واتساب)"
-                raise HTTPException(status_code=402, detail={"wallet": "empty", "message": msg, "phone": "70114995", "percent_left": t["percent_left"]})
+                exhausted = fresh.status == "exhausted" or t["left_usd"] <= 1e-6
+                msg = NEW_CODE if exhausted else "رصيدك المتبقي لا يكفي لتنفيذ هذه الخدمة. اختر خدمة أقل كلفة أو جدّد اشتراكك."
+                raise HTTPException(status_code=402, detail={"wallet": "empty" if exhausted else "insufficient", "message": msg, "phone": "70114995", "percent_left": t["percent_left"]})
             if not approved and q["kind"] == "fixed":           # the price first, as a % of what is left; nothing runs before «موافق»
                 share = 100 * q["price"] / t["left_usd"] if t["left_usd"] > 0 else 100
                 raise HTTPException(status_code=409, detail={"need_approval": True, "op": op_id, "percent_left": t["percent_left"],
