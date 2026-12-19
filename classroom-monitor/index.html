@@ -7,6 +7,7 @@
   <style>
     body { margin: 0; background: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; text-align: center; padding: 12px; }
     .box { max-width: 720px; margin: 0 auto; }
+    .stage[hidden] { display: none; }
     .stage { position: relative; background: #000; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; }
     video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
     .bar { margin-top: 10px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
@@ -28,12 +29,13 @@
         <option value="user">الأمامية — تصوير الوجه</option>
       </select>
     </div>
-    <div class="stage">
+    <div class="stage" id="cameraStage" hidden>
       <video id="video" playsinline muted></video>
       <canvas id="canvas"></canvas>
     </div>
     <div class="bar">
-      <button id="startBtn">تشغيل</button>
+      <button id="startBtn">فتح الكاميرا وضبط اتجاهها</button>
+      <button id="confirmBtn" disabled hidden>تم ضبط الاتجاه — بدء المراقبة</button>
       <button id="stopBtn" class="stop" disabled>إيقاف</button>
       <button id="resetBtn" disabled>تحديث المرجع</button>
     </div>
@@ -56,6 +58,8 @@
     const ctx = canvas.getContext("2d");
     const statusEl = document.getElementById("status");
     const startBtn = document.getElementById("startBtn");
+    const confirmBtn = document.getElementById("confirmBtn");
+    const cameraStage = document.getElementById("cameraStage");
     const stopBtn = document.getElementById("stopBtn");
     const resetBtn = document.getElementById("resetBtn");
     const cameraSelect = document.getElementById("cameraSelect");
@@ -69,6 +73,7 @@
     let stream = null, timer = null, calibTimer = null;
     let baseGray = null, baseMean = 0;
     let monitoring = false;
+    let monitoringStarted = false;
 
     let lastAlertState = "calm";
     let candidateState = "calm";
@@ -252,11 +257,13 @@
       await video.play();
       const mirror = selected === "user";
       video.style.transform = canvas.style.transform = mirror ? "scaleX(-1)" : "none";
+      cameraStage.hidden = false;
       startBtn.disabled = true;
+      confirmBtn.hidden = false;
+      confirmBtn.disabled = false;
       stopBtn.disabled = false;
-      resetBtn.disabled = false;
-      beginCalibration();
-      if (!timer) timer = setInterval(tick, 300);
+      resetBtn.disabled = true;
+      statusEl.textContent = "وجّه الكاميرا نحو الصف. بعد التأكد من الصورة اضغط «تم ضبط الاتجاه — بدء المراقبة».";
     }
 
     startBtn.onclick = async () => {
@@ -266,12 +273,29 @@
         stream?.getTracks().forEach(t => t.stop());
         stream = null;
         video.srcObject = null;
+        cameraStage.hidden = true;
+        confirmBtn.hidden = true;
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
         statusEl.textContent = "تعذر فتح الكاميرا المختارة: " + e.message;
       }
     };
 
+    confirmBtn.onclick = () => {
+      if (!stream) return;
+      cameraStage.hidden = true;
+      confirmBtn.disabled = true;
+      confirmBtn.hidden = true;
+      monitoringStarted = true;
+      resetBtn.disabled = false;
+      statusEl.textContent = "تم اعتماد اتجاه الكاميرا. جاري تثبيت صورة الصف...";
+      beginCalibration();
+      if (!timer) timer = setInterval(tick, 300);
+    };
+
     cameraSelect.onchange = async () => {
       if (!stream) return;
+      const resumeMonitoring = monitoringStarted;
       clearTimeout(calibTimer);
       monitoring = false;
       stream.getTracks().forEach(t => t.stop());
@@ -280,15 +304,27 @@
       statusEl.textContent = "جاري تبديل الكاميرا...";
       try {
         await openSelectedCamera();
+        if (resumeMonitoring) {
+          cameraStage.hidden = true;
+          confirmBtn.hidden = true;
+          monitoringStarted = true;
+          resetBtn.disabled = false;
+          beginCalibration();
+          if (!timer) timer = setInterval(tick, 300);
+        }
       } catch (e) {
         stream?.getTracks().forEach(t => t.stop());
         stream = null;
         video.srcObject = null;
+        cameraStage.hidden = true;
+        confirmBtn.hidden = true;
         clearInterval(timer);
         timer = null;
         startBtn.disabled = false;
+        confirmBtn.disabled = true;
         stopBtn.disabled = true;
         resetBtn.disabled = true;
+        monitoringStarted = false;
         statusEl.textContent = "تعذر تبديل الكاميرا: " + e.message;
       }
     };
@@ -298,6 +334,7 @@
       clearInterval(timer);
       timer = null;
       monitoring = false;
+      monitoringStarted = false;
       stream?.getTracks().forEach(t => t.stop());
       stream = null;
       baseGray = null;
@@ -305,6 +342,9 @@
       if ("speechSynthesis" in window) speechSynthesis.cancel();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       statusEl.textContent = "تم الإيقاف";
+      cameraStage.hidden = true;
+      confirmBtn.hidden = true;
+      confirmBtn.disabled = true;
       startBtn.disabled = false;
       stopBtn.disabled = true;
       resetBtn.disabled = true;
