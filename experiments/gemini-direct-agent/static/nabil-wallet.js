@@ -10,13 +10,18 @@
   var API = (CFG.api || location.origin).replace(/\/$/, '');
   var WA = 'https://wa.me/96170114995?text=' + encodeURIComponent('مرحبا أستاذ نبيل، بدي كود جديد لمنصة NABIL AI');
   var KEY = 'nabilCodeSession';
+  var balanceRequestId = 0;
   var rawFetch = window.fetch.bind(window);
   var SITES = ['nabil-ai-tutor-preview.onrender.com', 'nabil-openrouter-ali.onrender.com'].concat(CFG.sites || []);
   try { SITES.push(new URL(API).host); } catch (e) {}
   (function takeFromLink() {                    // arrived from the other NABIL site with the code: keep it here, clean the address
     var m = /[#&]nabil_cs=([\w-]{20,200})/.exec(location.hash);
     if (!m) return;
-    try { localStorage.nabilCodeSession = m[1]; localStorage.nabilGateOk = String(Date.now()); } catch (e) {}
+    try {
+      var previous = localStorage.nabilCodeSession;
+      localStorage.nabilCodeSession = m[1]; localStorage.nabilGateOk = String(Date.now());
+      if (previous !== m[1]) { delete localStorage.nabilLastPct; delete localStorage.nabilLastPctSession; localStorage.nabilLastAlert = '101'; }
+    } catch (e) {}
     var h = location.hash.replace(/[#&]?nabil_cs=[\w-]+/, '').replace(/^#&/, '#');
     try { history.replaceState(null, '', location.pathname + location.search + (h === '#' ? '' : h)); } catch (e) {}
   })();
@@ -73,7 +78,7 @@
       var b = this, m = g.querySelector('[data-msg]'); b.disabled = true; m.textContent = '';
       rawFetch(API + '/api/student/code/activate', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: g.querySelector('input').value})})
         .then(function (r) { return r.json().then(function (x) { if (!r.ok) throw new Error(typeof x.detail === 'string' ? x.detail : 'صار خطأ'); return x; }); })
-        .then(function (x) { ls(KEY, x.session); ls('nabilGateOk', String(Date.now())); ls('nabilLastPct', null); g.remove(); note('تفعّل الكود ✓ اكبس الزر من جديد.'); refresh(); })
+        .then(function (x) { balanceRequestId++; ls(KEY, x.session); ls('nabilGateOk', String(Date.now())); ls('nabilLastPct', null); ls('nabilLastPctSession', x.session); ls('nabilLastAlert', '101'); g.remove(); note('تفعّل الكود ✓ اكبس الزر من جديد.'); refresh(); })
         .catch(function (e) { m.textContent = e.message === 'Failed to fetch' ? 'ما في اتصال، جرّب كمان شوي.' : e.message; })
         .then(function () { b.disabled = false; });
     };
@@ -81,7 +86,8 @@
   // The student's balance, always as a %: a small badge that goes down as he uses the platform; tap it for the price list.
   var badge = null, timer = null;
   var inFrame = (function () { try { return window.top !== window; } catch (e) { return true; } })();
-  function showBadge(p) {
+  function showBadge(p, session) {
+    if (session && ls(KEY) !== session) return;
     if (!document.body || inFrame) return;            // inside the live-Nabil panel: the page around it shows the balance
     if (!badge) {
       badge = document.createElement('button'); badge.type = 'button'; badge.id = 'nabil-balance';
@@ -95,16 +101,23 @@
     badge.style.background = p <= 10 ? '#cf222e' : p <= 30 ? '#bf8700' : '#1a7f37';
     var last = +(ls('nabilLastAlert') || 101), st = [80, 50, 30, 10];
     for (var i = 0; i < st.length; i++) if (last > st[i] && p <= st[i]) { note('باقي برصيدك ' + p + '%'); break; }
-    ls('nabilLastPct', String(p)); ls('nabilLastAlert', String(p));
+    ls('nabilLastPct', String(p)); ls('nabilLastPctSession', session || ls(KEY) || ''); ls('nabilLastAlert', String(p));
   }
   function refresh() {
     var s = ls(KEY); if (!s) return;
-    rawFetch(API + '/api/wallet/balance', {headers: {'x-nabil-code-session': s}}).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) { if (d && typeof d.percent_left === 'number') showBadge(d.percent_left); }).catch(function () {});
+    var requestId = ++balanceRequestId;
+    rawFetch(API + '/api/wallet/balance', {headers: {'x-nabil-code-session': s}, cache: 'no-store'}).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        // Never paint a delayed balance from an older request or a replaced activation code.
+        if (requestId !== balanceRequestId || ls(KEY) !== s || !d) return;
+        if (typeof d.percent_left === 'number') showBadge(d.percent_left, s);
+      }).catch(function () {});
   }
   function later() { clearTimeout(timer); timer = setTimeout(refresh, 1500); }
   function priceList() {
-    rawFetch(API + '/api/wallet/my-prices', {headers: {'x-nabil-code-session': ls(KEY) || ''}}).then(function (r) { return r.json(); }).then(function (d) {
+    var s = ls(KEY) || '';
+    rawFetch(API + '/api/wallet/my-prices', {headers: {'x-nabil-code-session': s}, cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (d) {
+      if (ls(KEY) !== s) return;
       var g = box('<h3 style="margin:0 0 6px">لائحة الأسعار</h3><p style="margin:0 0 10px;color:#555">باقي برصيدك: ' + esc(d.percent_left) + '%. كل خدمة بتنخصم كنسبة من اشتراكك:</p>' +
         '<table style="width:100%;border-collapse:collapse;text-align:right">' + (d.fixed || []).map(function (x) {
           return '<tr><td style="padding:6px;border-bottom:1px solid #eee">' + esc(x.label) + '</td><td style="padding:6px;border-bottom:1px solid #eee;white-space:nowrap">' + esc(x.percent) + '</td></tr>'; }).join('') + '</table>' +
@@ -114,10 +127,10 @@
     }).catch(function () {});
   }
   function start() {
-    if (ls(KEY) && ls('nabilLastPct')) showBadge(+ls('nabilLastPct'));     // at once, from the last known %; then fresh
+    if (ls(KEY) && ls('nabilLastPct') && ls('nabilLastPctSession') === ls(KEY)) showBadge(+ls('nabilLastPct'), ls(KEY)); // cached value belongs to this exact session
     refresh();
     setInterval(function () { if (!document.hidden) refresh(); }, 30000);   // Nabil talking in a panel spends too
-    ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (ev) { document.addEventListener(ev, function () { if (badge) showBadge(+(ls('nabilLastPct') || 100)); }); });
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (ev) { document.addEventListener(ev, function () { if (badge && ls('nabilLastPctSession') === ls(KEY)) showBadge(+(ls('nabilLastPct') || 100), ls(KEY)); }); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   function detailOf(resp) {
@@ -135,13 +148,13 @@
     function send(again) { return rawFetch(again && keep ? keep.clone() : input, init); }
     return send(false).then(function (resp) {
       if (resp.ok && /\/api\//.test(url)) later();
-      if (resp.status !== 409 && resp.status !== 402) return resp;
+      if (ls(KEY) !== s || (resp.status !== 409 && resp.status !== 402)) return resp;
       return detailOf(resp).then(function (d) {
-        if (!d) return resp;
+        if (ls(KEY) !== s || !d) return resp;
         if (resp.status === 402 && d.wallet) { empty(d); return resp; }
         if (resp.status === 409 && d.need_approval) {
           return approve(d).then(function (yes) {
-            if (!yes) return resp;
+            if (!yes || ls(KEY) !== s) return resp;
             h.set('x-nabil-approve', '1'); if (d.op) h.set('x-nabil-op', d.op);
             return send(true).then(function (r2) {
               if (r2.ok) later();
@@ -154,5 +167,12 @@
       });
     });
   };
-  window.NabilWallet = {balance: function () { return rawFetch(API + '/api/wallet/balance', {headers: {'x-nabil-code-session': ls(KEY) || ''}}).then(function (r) { return r.json(); }); }, empty: empty};
+  window.addEventListener('storage', function (e) {
+    if (e.key !== KEY) return;
+    balanceRequestId++;
+    ls('nabilLastPct', null); ls('nabilLastPctSession', null); ls('nabilLastAlert', '101');
+    if (badge) { badge.remove(); badge = null; }
+    refresh();
+  });
+  window.NabilWallet = {balance: function () { var s = ls(KEY) || ''; return rawFetch(API + '/api/wallet/balance', {headers: {'x-nabil-code-session': s}, cache: 'no-store'}).then(function (r) { return r.json(); }); }, empty: empty};
 })();
