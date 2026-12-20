@@ -61,7 +61,10 @@ async def openrouter_answer(system: str, msgs: list, key: str = "") -> str:
                          json={"model": model, "messages": [{"role": "system", "content": system}] + msgs, "temperature": 0.45, "max_tokens": 1400})
     if r.status_code != 200:
         raise RuntimeError(f"openrouter chat {r.status_code}: {r.text[:200]}")
-    return (r.json()["choices"][0]["message"].get("content") or "").strip()
+    j = r.json()
+    ai_meter.record(model, j.get("usage"), on_key=bool(key), tin=(len(system) + sum(len(m["content"]) for m in msgs)) / 3,
+                    tout=len(j["choices"][0]["message"].get("content") or "") / 3)
+    return (j["choices"][0]["message"].get("content") or "").strip()
 
 
 def gkey() -> str:
@@ -86,12 +89,15 @@ import youtube_publish
 import accounts
 import auth_routes
 import openrouter_student_keys
+import ai_meter
 import wallet
+import whish_orders
 from starlette.concurrency import run_in_threadpool
 
 app.include_router(auth_routes.router)
 app.include_router(openrouter_student_keys.router)
 app.include_router(wallet.router)
+app.include_router(whish_orders.router)
 
 # ---- the wallet on this service's own AI endpoints (NABIL_WALLET=on): price first, balance checked, charged after success ----
 from starlette.middleware.base import BaseHTTPMiddleware as _BHM
@@ -113,13 +119,17 @@ class _WalletMW(_BHM):
         except HTTPException as exc:
             return _JR(status_code=exc.status_code, content={"detail": exc.detail})
         in_chars = len(request.query_params.get("t", "")) if service == "voice" else len(body.decode("utf-8", "ignore"))
+        meter = ai_meter.Meter()                                # every AI call of this request reports its real cost here
+        token = ai_meter.METER.set(meter)
         try:
             resp = await call_next(request)
         except Exception:
-            await wallet.settle(h, False)
+            await wallet.settle_meter(h, False, meter)
             raise
+        finally:
+            ai_meter.METER.reset(token)
         if resp.status_code >= 400:
-            await wallet.settle(h, False)
+            await wallet.settle_meter(h, False, meter)
             return resp
         chunks, size = [], [0]
 
@@ -133,9 +143,8 @@ class _WalletMW(_BHM):
                 ok = True
             finally:
                 out = in_chars if service == "voice" else len(b"".join(chunks).decode("utf-8", "ignore"))
-                on_key = bool(getattr(request.state, "code_key_used", False))
-                await wallet.settle(h, ok, in_chars=0 if service == "voice" else in_chars, out_chars=out, on_key=on_key,
-                                    provider="openrouter-code-key" if on_key else ("gemini-free" if service != "voice" else "voice"), model=MODEL)
+                await wallet.settle_meter(h, ok, meter, in_chars=0 if service == "voice" else in_chars, out_chars=out,
+                                          provider="voice" if service == "voice" else "gemini-free")
         from starlette.responses import StreamingResponse as _SR
         return _SR(counted(), status_code=resp.status_code, headers=dict(resp.headers), media_type=resp.media_type)
 
@@ -241,8 +250,6 @@ async def tts_route(t: str, v: str = "rami", request: Request = None):
     await _student_or_admin(request)
     if v == "gemini":
         ck = _code_key(request)                            # a paying code: Nabil's good voice on the code's own OpenRouter key
-        if ck:
-            request.state.code_key_used = True
         return await _gemini_voice(t, paid=class_device(request) or bool(ck), or_key=ck, class_session=class_device(request))
     try:
         audio = await tts.synth(t, v)
@@ -250,6 +257,11 @@ async def tts_route(t: str, v: str = "rami", request: Request = None):
         logger.error("TTS failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=503, detail="voice unavailable")
     return _Resp(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+def _voice_usd(text: str) -> float:
+    cfg = wallet.config()
+    return wallet.metered_price("voice", cfg["rates"], 0, len(text))
 
 
 _GEM_CACHE: dict = {}
@@ -277,7 +289,15 @@ async def _gemini_voice(t: str, paid: bool = False, or_key: str = "", class_sess
             if or_key:
                 if class_session:
                     _CLASS["used"] += 1
-                pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(or_key, text), timeout=35)
+                try:
+                    pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(or_key, text), timeout=35)
+                    ai_meter.record("tts", on_key=True, usd=_voice_usd(text))    # OpenRouter's audio answer carries no cost
+                except Exception as exc:
+                    if class_session or not API_KEY or _GEM_OFF["day"] == today:
+                        raise
+                    logger.warning("voice on the code's key failed (%s); Nabil's free voice, same wallet", type(exc).__name__)
+                    pcm = await asyncio.wait_for(lesson_audio.gemini_pcm(API_KEY, text), timeout=25)
+                    ai_meter.record("tts", on_key=False, usd=_voice_usd(text))
             elif paid and CLASS_OR_KEY:
                 _CLASS["used"] += 1
                 pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(CLASS_OR_KEY, text), timeout=35)
@@ -369,6 +389,7 @@ async def _openrouter_exam(system: str, parts, *, json_mode: bool = True):
     if "{" in answer:
         answer = answer[answer.index("{"):answer.rindex("}") + 1]
     usage = result.get("usage") or {}
+    ai_meter.record(model, usage, on_key=_EXAM_CODE_KEY.get() is not None)
     return answer, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
 
 
@@ -377,7 +398,12 @@ async def _gemini_vision(system: str, parts):
     if code_key is not None:
         if not code_key:
             raise RuntimeError("Activation code has no active AI key")
-        return await _openrouter_exam(system, parts)
+        try:
+            return await _openrouter_exam(system, parts)
+        except Exception as exc:
+            if not API_KEY:
+                raise
+            logger.warning("the code's key failed (%s); Gemini answers, charged to the same wallet", str(exc)[:160])
     if not API_KEY and CLASS_OR_KEY:
         return await _openrouter_exam(system, parts)
     client = genai.Client(api_key=gkey())
@@ -387,6 +413,7 @@ async def _gemini_vision(system: str, parts):
     meta = getattr(resp, "usage_metadata", None)
     tin = (getattr(meta, "prompt_token_count", 0) or 0) if meta else 0
     tout = ((getattr(meta, "candidates_token_count", 0) or 0) + (getattr(meta, "thoughts_token_count", 0) or 0)) if meta else 0
+    ai_meter.record(MODEL, on_key=False, tin=tin, tout=tout)
     return resp.text or "", tin, tout
 
 
@@ -397,35 +424,58 @@ GRADE_PAID_MODELS = [x.strip() for x in os.getenv("NABIL_GRADE_OPENROUTER_MODEL"
 GRADE_PAID_ON = os.getenv("NABIL_GRADE_PAID", "on").strip().lower() not in ("off", "0", "no", "false")
 
 
-async def _grade_vision(system: str, parts):
-    """Mark handwriting with the active customer's own code key; never borrow another customer's or the service key."""
+# The economical grader (NABIL_GRADE_MODE=economy, the default): two cheaper models read each sheet independently; what they do
+# not settle together goes to the strong model above. NABIL_GRADE_MODE=strong brings back the strong model twice on every sheet.
+GRADE_ECO_MODELS = [x.strip() for x in os.getenv("NABIL_GRADE_ECONOMY_MODELS", "google/gemini-3.5-flash,google/gemini-3.5-flash-lite").split(",") if x.strip()]
+
+
+async def _openrouter_grade(key: str, model: str, system: str, parts):
+    import base64 as _b, httpx
+    content = [{"type": "image_url", "image_url": {"url": f"data:{p[0]};base64,{_b.b64encode(p[1]).decode()}"}} if isinstance(p, tuple)
+               else {"type": "text", "text": p} for p in parts]
+    async with httpx.AsyncClient(timeout=240) as c:
+        r = await c.post("https://openrouter.ai/api/v1/chat/completions",
+                         headers={"Authorization": f"Bearer {key}", "X-Title": "NABIL AI grading"},
+                         json={"model": model, "temperature": 0.1, "max_tokens": 20000, "usage": {"include": True},
+                               "messages": [{"role": "system", "content": system + " Output ONLY the JSON object."},
+                                            {"role": "user", "content": content}]})
+    if r.status_code != 200:
+        raise RuntimeError(f"grading on {model}: {r.status_code} {r.text[:200]}")
+    j = r.json(); u = j.get("usage") or {}
+    ai_meter.record(model, u, on_key=_EXAM_CODE_KEY.get() is not None)          # paid even when the text is unusable
+    text = (j["choices"][0]["message"].get("content") or "").strip()
+    if "{" in text and "}" in text:                          # the model may wrap the JSON in words or ``` fences
+        text = text[text.index("{"):text.rindex("}") + 1]
+    if not text:
+        raise RuntimeError(f"grading on {model}: empty answer")
+    logger.info("graded on %s (%s in / %s out)", model, u.get("prompt_tokens"), u.get("completion_tokens"))
+    return text, u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
+
+
+def _grade_key() -> str:
+    """The customer's own code key; never another customer's. Without a code: the service's class key, when paid marking is on."""
     code_key = _EXAM_CODE_KEY.get()
-    grade_key = code_key if code_key is not None else CLASS_OR_KEY
-    if (GRADE_PAID_ON or code_key is not None) and grade_key:
-        import base64 as _b, httpx
-        content = [{"type": "image_url", "image_url": {"url": f"data:{p[0]};base64,{_b.b64encode(p[1]).decode()}"}} if isinstance(p, tuple)
-                   else {"type": "text", "text": p} for p in parts]
+    return code_key if code_key is not None else (CLASS_OR_KEY if GRADE_PAID_ON else "")
+
+
+async def _grade_economy(system: str, parts, which: int):
+    key = _grade_key()
+    if not key or not GRADE_ECO_MODELS:
+        raise RuntimeError("no key for the economical grader")
+    return await _openrouter_grade(key, GRADE_ECO_MODELS[which % len(GRADE_ECO_MODELS)], system, parts)
+
+
+async def _grade_vision(system: str, parts):
+    """The strong marker, on the customer's own key. If OpenRouter fails: the platform's Gemini, charged to the same wallet."""
+    key = _grade_key()
+    if key:
         for model in GRADE_PAID_MODELS:
             try:
-                async with httpx.AsyncClient(timeout=240) as c:
-                    r = await c.post("https://openrouter.ai/api/v1/chat/completions",
-                                     headers={"Authorization": f"Bearer {grade_key}", "X-Title": "NABIL AI grading"},
-                                     json={"model": model, "temperature": 0.1, "max_tokens": 20000,
-                                           "messages": [{"role": "system", "content": system + " Output ONLY the JSON object."},
-                                                        {"role": "user", "content": content}]})
-                if r.status_code == 200:
-                    j = r.json(); u = j.get("usage") or {}
-                    text = (j["choices"][0]["message"].get("content") or "").strip()
-                    if "{" in text:                          # the model may wrap the JSON in words or ``` fences
-                        text = text[text.index("{"):text.rindex("}") + 1]
-                    if text:
-                        logger.info("graded on %s (%s in / %s out)", model, u.get("prompt_tokens"), u.get("completion_tokens"))
-                        return text, u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
-                logger.error("paid grading %s %s: %s", model, r.status_code, r.text[:200])
+                return await _openrouter_grade(key, model, system, parts)
             except Exception as exc:
-                logger.error("paid grading %s failed: %s", model, exc)
-    if code_key is not None:
-        raise RuntimeError("Grading failed with this activation code's OpenRouter key; refusing a shared-key fallback")
+                logger.error("paid grading %s failed: %s", model, str(exc)[:300])
+    if not API_KEY:
+        raise RuntimeError("Grading failed on OpenRouter and no Gemini key is set")
     try:
         client = genai.Client(api_key=gkey())
         ps = [types.Part.from_bytes(data=p[1], mime_type=p[0]) if isinstance(p, tuple) else types.Part.from_text(text=p) for p in parts]
@@ -435,6 +485,7 @@ async def _grade_vision(system: str, parts):
         tin = (getattr(meta, "prompt_token_count", 0) or 0) if meta else 0
         tout = ((getattr(meta, "candidates_token_count", 0) or 0) + (getattr(meta, "thoughts_token_count", 0) or 0)) if meta else 0
         if resp.text:
+            ai_meter.record(GRADE_MODEL, on_key=False, tin=tin, tout=tout)
             return resp.text, tin, tout
     except Exception as exc:
         logger.error("grade model %s failed, using %s: %s", GRADE_MODEL, MODEL, str(exc)[:200])
@@ -445,7 +496,8 @@ def exam_store() -> "exams_mod.Exams":
     global _exams
     if _exams is None or _exams.store is not auth_routes.store():
         _exams = exams_mod.Exams(auth_routes.store(), lambda s_, p_: _gemini_json(s_, p_), lambda s_, p_: _gemini_vision(s_, p_), MODEL,
-                                    grader=lambda s_, p_: _grade_vision(s_, p_))
+                                    grader=lambda s_, p_: _grade_vision(s_, p_),
+                                    economy=lambda s_, p_, i_: _grade_economy(s_, p_, i_))
     return _exams
 
 
@@ -755,14 +807,80 @@ async def exam_grade(eid: int, request: Request):
 
     async def grade_then_charge():
         ok, n = False, 0
+        meter = ai_meter.Meter()
+        ai_meter.METER.set(meter)                                # this task's own context: one batch, one bill
         try:
             await exam_store().grade(bid, eid, data, name)
             b = await run_in_threadpool(exam_store().batch, bid)
             ok, n = b["status"] == "done", len(b.get("results") or [])            # unread sheets are not counted
         finally:
-            await wallet.settle(hold, ok and n > 0, units=n, provider="grading", model="exam-grade")
+            logger.info("grading batch %s: %s sheets, %.4f $, %s of %s exercises sent to the strong model", bid, n, meter.total_usd, meter.escalated, meter.exercises)
+            await wallet.settle_meter(hold, ok and n > 0, meter, units=n, provider="grading")
     asyncio.get_running_loop().create_task(grade_then_charge())
     return {"batch": bid}
+
+
+# ---- before/after: the SAME scan marked by the old way (strong model twice) and by the economical one, with what each really cost ----
+_COMPARE: dict = {}
+
+
+@app.post("/api/admin/exams/{eid}/compare-grading")
+async def compare_grading(eid: int, request: Request):
+    """Ustaz Nabil only, on the service's own class key (his credit, never a student's). Marks the scan twice; nobody is billed."""
+    auth_routes.require_admin(request)
+    if not CLASS_OR_KEY:
+        raise HTTPException(status_code=503, detail="يلزم OPENROUTER_CLASS_KEY للقياس.")
+    if any(x["status"] == "running" for x in _COMPARE.values()):
+        raise HTTPException(status_code=409, detail="في قياس شغّال هلّق.")
+    data = await request.body()
+    name = request.headers.get("x-file-name", "scan.pdf")
+    if not data or len(data) > 60 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="ابعت ملف PDF (حتى 60 MB).")
+    try:
+        await run_in_threadpool(exam_store().get, eid)
+    except exams_mod.ExamError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    cid = uuid.uuid4().hex[:12]
+    _COMPARE.clear()
+    _COMPARE[cid] = {"status": "running"}
+
+    async def run(mode: str) -> dict:
+        meter = ai_meter.Meter()
+        ai_meter.METER.set(meter)
+        exams_mod.GRADE_MODE.set(mode)
+        bid = await run_in_threadpool(exam_store().start_grading, eid, data, name)
+        await exam_store().grade(bid, eid, data, name)
+        b = await run_in_threadpool(exam_store().batch, bid)
+        n = len(b["results"])
+        return {"batch": bid, "status": b["status"], "sheets": n, "usd": round(meter.total_usd, 6), "usd_per_sheet": round(meter.total_usd / n, 6) if n else None,
+                "models": meter.models(), "calls": len(meter.calls), "exercises": meter.exercises, "escalated": meter.escalated,
+                "failed_readings": sum(1 for r in b["results"] for w in r["written"].values() if w.get("review")),
+                "marks": {r["key"]: {"total": r["total"], **{q: w.get("mark") for q, w in r["written"].items()}} for r in b["results"]}}
+
+    async def both() -> None:
+        try:
+            before = await asyncio.create_task(run("strong"))       # each in its own context: separate meters
+            after = await asyncio.create_task(run("economy"))
+            same = diff = 0
+            for k, qs in before["marks"].items():
+                for q, m in qs.items():
+                    if q != "total":
+                        same, diff = same + (after["marks"].get(k, {}).get(q) == m), diff + (after["marks"].get(k, {}).get(q) != m)
+            _COMPARE[cid] = {"status": "done", "before": before, "after": after, "same_marks": same, "different_marks": diff,
+                             "saving_percent": round(100 * (1 - after["usd"] / before["usd"]), 1) if before["usd"] else None}
+        except Exception as exc:
+            logger.exception("compare grading failed")
+            _COMPARE[cid] = {"status": "failed", "error": str(exc)[:200]}
+    asyncio.get_running_loop().create_task(both())
+    return {"id": cid}
+
+
+@app.get("/api/admin/compare-grading/{cid}")
+async def compare_grading_result(cid: str, request: Request):
+    auth_routes.require_admin(request)
+    if cid not in _COMPARE:
+        raise HTTPException(status_code=404, detail="ما في قياس بهالرقم.")
+    return _COMPARE[cid]
 
 
 def _sheets_in_file(eid: int, data: bytes, name: str) -> int:
@@ -860,6 +978,13 @@ def _usage_of(chunk) -> tuple:
     return prompt, output
 
 
+def _mark_failed() -> None:
+    """The stream ends in an error: the wallet must not take anything for it."""
+    m = ai_meter.METER.get()
+    if m is not None:
+        m.failed = True
+
+
 def _reserve_usd(message: str, history: list) -> float:
     # Worst case for one question: every tool round re-sends the conversation plus tool results, at the longest answer.
     base_in = (len(SYSTEM_INSTRUCTIONS) + len(message) + sum(len(t.text) for t in history)) // 3 + 500
@@ -919,9 +1044,6 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
 
     usage = {"in": 0, "out": 0, "tools": 0, "measured": True, "text": 0}
 
-    if code_key:
-        request.state.code_key_used = True
-
     async def generate() -> AsyncIterator[str]:
         received = False
         failed_note = ""
@@ -935,12 +1057,9 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
                     yield ndjson({"type": "done"})
                     return
             except Exception as exc:
-                logger.warning("class answer via OpenRouter failed (%s): %s", type(exc).__name__, str(exc)[:300])
-        if code_key:
-            yield ndjson({"type": "error", "text": "تعذر الاتصال بـ OpenRouter عبر مفتاح كودك الشخصي. لم يتم استخدام مفتاح المنصة."})
-            yield ndjson({"type": "done"})
-            return
+                logger.warning("answer via OpenRouter failed (%s): %s — Gemini next, same wallet", type(exc).__name__, str(exc)[:300])
         if client is None:
+            _mark_failed()
             yield ndjson({"type": "error", "text": "تعذر الاتصال بـ OpenRouter، ولم يُضبط مفتاح Gemini كمسار احتياطي."})
             yield ndjson({"type": "done"})
             return
@@ -991,6 +1110,7 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
                 ]))
             if not received:
                 failed_note = "empty answer"
+                _mark_failed()
                 yield ndjson({"type": "error", "message": "ما وصل جواب. أعد السؤال."})
             else:
                 yield ndjson({"type": "done"})
@@ -1016,8 +1136,11 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
                 except Exception as exc2:
                     logger.error("DeepSeek backup unavailable (%s): %s", type(exc2).__name__, str(exc2)[:300])
             if not answered:
+                _mark_failed()
                 yield ndjson({"type": "error", "message": "تعذّر إكمال الرد الآن. حاول مجدداً بعد قليل."})
         finally:
+            if usage["in"] or usage["out"]:
+                ai_meter.record(MODEL, on_key=False, tin=usage["in"], tout=usage["out"])     # Gemini answered: same wallet, market price
             # Settle with the real token counts (also when the student closed the page mid-answer).
             if quota:
                 if not usage["measured"]:
@@ -1079,7 +1202,12 @@ async def _gemini_json_only(system: str, prompt: str):
     if code_key is not None:
         if not code_key:
             raise RuntimeError("Activation code has no active AI key")
-        return await _openrouter_exam(system, [prompt])
+        try:
+            return await _openrouter_exam(system, [prompt])
+        except Exception as exc:
+            if not API_KEY:
+                raise
+            logger.warning("the code's key failed (%s); Gemini answers, charged to the same wallet", str(exc)[:160])
     if not API_KEY and CLASS_OR_KEY:
         return await _openrouter_exam(system, [prompt])
     client = genai.Client(api_key=gkey())
@@ -1096,6 +1224,7 @@ async def _gemini_json_only(system: str, prompt: str):
     meta = getattr(resp, "usage_metadata", None)
     tin = (getattr(meta, "prompt_token_count", 0) or 0) if meta else 0
     tout = ((getattr(meta, "candidates_token_count", 0) or 0) + (getattr(meta, "thoughts_token_count", 0) or 0)) if meta else 0
+    ai_meter.record(MODEL, on_key=False, tin=tin, tout=tout)
     return resp.text or "", tin, tout
 
 
@@ -1148,12 +1277,15 @@ class _ExamCodeKeyMW(_BHM):
     """Bind each exam request to its own activated code key; ContextVar is safe across concurrent users."""
     async def dispatch(self, request, call_next):
         path = request.url.path
-        is_exam_ai = (path in ("/api/exams", "/api/exams/import") or
+        is_teach = path.startswith("/api/teach/")
+        is_exam_ai = (is_teach or path in ("/api/exams", "/api/exams/import") or
                       (path.startswith("/api/exams/") and path.endswith("/grade")))
         session = request.headers.get("x-nabil-code-session", "")
         if not is_exam_ai or not session:
             return await call_next(request)
         key = _exam_code_key(request)
+        if not key and is_teach:
+            return await call_next(request)
         if not key:
             return _JR(status_code=401, content={"detail": "كود التفعيل غير صالح أو لا يملك مفتاحاً نشطاً. أعد تفعيل الكود."})
         token = _EXAM_CODE_KEY.set(key)
@@ -1172,7 +1304,7 @@ class _ExhaustedCodeGateMW(_BHM):
         session = request.headers.get("x-nabil-code-session", "")
         path = request.url.path
         if (not session or path in ("/api/student/code/balance", "/api/student/code/activate")
-                or path == "/health" or path.startswith("/static/")):
+                or path in ("/health", "/api/wallet/balance") or path.startswith(("/static/", "/api/admin/", "/api/internal/"))):
             return await call_next(request)
         try:
             row = openrouter_student_keys.row_by_session(session)
@@ -1182,7 +1314,7 @@ class _ExhaustedCodeGateMW(_BHM):
         if row is not None and row.status == "exhausted":
             return _JR(status_code=402, content={"detail": {
                 "wallet": "empty",
-                "message": "رصيدك قد نفد. أدخل كود اشتراك جديد للمتابعة."
+                "message": wallet.NEW_CODE, "phone": "70114995", "percent_left": 0
             }})
         if row is not None and row.status != "active":
             return _JR(status_code=403, content={"detail": {
@@ -1219,6 +1351,8 @@ async def _student_or_admin(request: Request):
 
 
 async def _student(request: Request):
+    if _coded(request):                                      # a paying code: the wallet is its account and its limit
+        return {"student_id": "code", "daily_quota": None, "must_change_password": False, "username": "code", "coded": True}
     if not REQUIRE_LOGIN:
         return {"student_id": "dev", "daily_quota": None, "must_change_password": False, "username": "dev"}
     s = await run_in_threadpool(auth_routes.current_student_or_guest, request)
@@ -1231,10 +1365,11 @@ async def _student(request: Request):
 
 async def _metered(student, request_id: str, call):
     """One AI call taken from the student's daily questions: reserve, call, settle with the real tokens (refund on failure)."""
-    if not API_KEY:
+    if not API_KEY and not _EXAM_CODE_KEY.get():
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     rid = request_id or uuid.uuid4().hex
-    if REQUIRE_LOGIN:
+    account = REQUIRE_LOGIN and not student.get("coded")
+    if account:
         try:
             await run_in_threadpool(auth_routes.store().reserve, student, rid, MODEL, accounts.cost_usd(MODEL, 8000, 3000))
         except accounts.QuotaError as exc:
@@ -1242,10 +1377,10 @@ async def _metered(student, request_id: str, call):
     try:
         result, tin, tout = await call()
     except Exception as exc:
-        if REQUIRE_LOGIN:
+        if account:
             await run_in_threadpool(auth_routes.store().settle, rid, 0, 0, 0, True, type(exc).__name__)
         raise HTTPException(status_code=503, detail={"kind": "ai", "message": "تعذّر الرد الآن. جرّب بعد قليل."})
-    if REQUIRE_LOGIN:
+    if account:
         await run_in_threadpool(auth_routes.store().settle, rid, tin, tout, 0, False, "lesson")
     return result
 
@@ -1280,11 +1415,12 @@ async def teach_start(payload: TeachStart, request: Request = None):
     hit = await run_in_threadpool(t.cached, payload.lesson_id, payload.board_lang)
     if hit:
         return {"ok": True, "cached": True, "script": hit}
-    if not API_KEY:
+    if not API_KEY and not _EXAM_CODE_KEY.get():
         raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
     # preparing a new lesson uses one of the student's questions; every later student gets it free
     rid = payload.request_id or uuid.uuid4().hex
-    if REQUIRE_LOGIN:
+    account = REQUIRE_LOGIN and not student.get("coded")
+    if account:
         try:
             await run_in_threadpool(auth_routes.store().reserve, student, rid, MODEL, accounts.cost_usd(MODEL, 30000, 16000))
         except accounts.QuotaError as exc:
@@ -1292,10 +1428,10 @@ async def teach_start(payload: TeachStart, request: Request = None):
     try:
         script = await t.script(payload.lesson_id, payload.board_lang)
     except (teach.ScriptError, accounts.QuotaError) as exc:
-        if REQUIRE_LOGIN:
+        if account:
             await run_in_threadpool(auth_routes.store().settle, rid, 0, 0, 0, True, "script")
         raise HTTPException(status_code=503, detail={"kind": "script", "message": "ما قدرت حضّر هالدرس هلّق. جرّب بعد شوي.", "why": str(getattr(exc, "message", exc))[:200]})
-    if REQUIRE_LOGIN:
+    if account:
         await run_in_threadpool(auth_routes.store().settle, rid, 0, 0, 0, False, "lesson script (platform cost)")
     return {"ok": True, "cached": script.get("cached", False), "script": script}
 

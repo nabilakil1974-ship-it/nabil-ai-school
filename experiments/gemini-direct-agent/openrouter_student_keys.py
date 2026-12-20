@@ -76,6 +76,8 @@ PACKAGES: Dict[str, Dict[str, Any]] = {
     "PLUS": {"price": 10, "label": "NABIL PLUS", "services": ["lessons"]},
     "PRO": {"price": 20, "label": "NABIL PRO", "services": ["lessons", "ask", "voice"]},
     "PREMIUM": {"price": 30, "label": "NABIL PREMIUM", "services": ["lessons", "ask", "voice", "exams", "images", "live"]},
+    # bought on the platform with Whish: no packages, the student chose the amount and spends it on any service
+    "ALL": {"price": 0, "label": "NABIL AI", "services": ["lessons", "ask", "voice", "exams", "images", "live", "prep", "timetable"]},
     # a teacher's wallet: lesson preparation, exams and grading, the school timetable, plus everything a student has
     "TEACHER": {"price": 0, "label": "NABIL TEACHER", "services": ["lessons", "ask", "voice", "exams", "images", "live", "prep", "timetable"]},
 }
@@ -231,6 +233,11 @@ async def _disable_orphan(management_key: str, name: str) -> None:
 async def create_code(payload: CreateRequest, request: Request):
     """One click → a new OpenRouter key with the typed limit + a new code bound to it. Same request_id twice → the same row."""
     auth_routes.require_admin(request)
+    return await issue_code(payload)
+
+
+async def issue_code(payload: CreateRequest) -> Dict[str, Any]:
+    """The same, without the admin check: for the admin route above and for a verified Whish payment (whish_orders.py)."""
     management_key = _management_key()
     cipher = _cipher()
     engine = _engine()
@@ -389,19 +396,22 @@ async def _refresh(r) -> Dict[str, Any]:
     key = _cipher().decrypt(r.key_encrypted.encode()).decode()
     spent = r.spent_usd or 0.0
     try:
-        resp = await _openrouter("GET", "/key", key)
+        resp = await asyncio.wait_for(_openrouter("GET", "/key", key), timeout=6)
         if resp.status_code == 200:
-            spent = float((resp.json().get("data") or {}).get("usage") or 0.0)
+            spent = max(spent, float((resp.json().get("data") or {}).get("usage") or 0.0))      # usage only grows (keys never reset)
     except Exception:
-        pass
+        pass                                                            # OpenRouter silent for a moment: our own ledger still holds
     import wallet                                                      # one ledger: OpenRouter's usage + the platform's charges
     with _engine().begin() as conn:
         conn.execute(update(_codes).where(_codes.c.id == r.id).values(spent_usd=spent, checked_at=_now()))
         r2 = conn.execute(select(_codes).where(_codes.c.id == r.id)).first()
         t = wallet.totals(r2, conn)
         status = r2.status
-        if t["left_usd"] <= 1e-6 and status == "active":
+        if t["left_usd"] <= wallet.DUST and status == "active":
             status = "exhausted"
+            conn.execute(update(_codes).where(_codes.c.id == r.id).values(status=status))
+        elif t["left_usd"] > wallet.DUST and status == "exhausted":     # closed on a momentary estimate, the fresh number says otherwise
+            status = "active"
             conn.execute(update(_codes).where(_codes.c.id == r.id).values(status=status))
     left = t["percent_left"]
     return {"percent_left": left, "status": status, "stations": STATIONS, "package": r.package,
@@ -411,6 +421,31 @@ async def _refresh(r) -> Dict[str, Any]:
 @router.get("/api/student/code/balance")
 async def balance(request: Request):
     return await _refresh(_row_for(request))
+
+
+async def refresh_before(r) -> None:
+    """The server's own balance check before every paid request. Without a key (old rows) the ledger alone decides."""
+    if r.key_encrypted:
+        try:
+            await _refresh(r)
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
+
+@router.post("/api/internal/student/openrouter-key")
+async def internal_student_key(request: Request):
+    """Server to server only (the wallet's shared secret): the OpenRouter key of this activated code, for the platform's own
+    AI calls on the student's behalf. Never reachable from a browser, never logged."""
+    import wallet
+    wallet._server(request)
+    r = row_by_session(request.headers.get("x-nabil-code-session", ""))
+    if r is None or r.status not in ("active", "exhausted") or not r.key_encrypted:
+        raise HTTPException(status_code=401, detail="كود الطالب غير صالح أو لا يملك مفتاح OpenRouter نشطاً.")
+    if r.status == "exhausted":
+        raise HTTPException(status_code=402, detail={"wallet": "empty", "message": wallet.NEW_CODE, "phone": "70114995"})
+    return {"key": _cipher().decrypt(r.key_encrypted.encode()).decode(), "provider": "openrouter"}
 
 
 def require_service(r, service: str) -> None:

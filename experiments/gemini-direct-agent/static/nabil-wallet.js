@@ -71,9 +71,9 @@
       '<button data-go style="width:100%;margin-top:8px;font:inherit;padding:12px;border:0;border-radius:10px;background:#1a7f37;color:#fff;cursor:pointer">' + (d.wallet === 'none' ? 'تفعيل' : 'تفعيل الكود الجديد') + '</button>' +
       '<div data-msg style="color:#cf222e;min-height:1.2em;margin-top:6px"></div>' +
       '<a href="' + WA + '" target="_blank" rel="noopener" style="display:block;padding:12px;border-radius:10px;background:#25d366;color:#fff;text-decoration:none;font-weight:700">' + (d.wallet === 'none' ? 'ما عندك كود؟ اطلبو من الأستاذ نبيل — واتساب 70114995' : 'اطلب كود جديد من الأستاذ نبيل — واتساب 70114995') + '</a>' +
-      '<button data-x style="margin-top:10px;background:none;border:0;color:#555;font:inherit;cursor:pointer">رجوع</button>');
+      (d.wallet === 'empty' ? '' : '<button data-x style="margin-top:10px;background:none;border:0;color:#555;font:inherit;cursor:pointer">رجوع</button>'));
     g.id = 'nabil-wallet-empty';
-    g.querySelector('[data-x]').onclick = function () { g.remove(); };
+    var back = g.querySelector('[data-x]'); if (back) back.onclick = function () { g.remove(); };
     g.querySelector('[data-go]').onclick = function () {
       var b = this, m = g.querySelector('[data-msg]'); b.disabled = true; m.textContent = '';
       rawFetch(API + '/api/student/code/activate', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: g.querySelector('input').value})})
@@ -103,6 +103,31 @@
     for (var i = 0; i < st.length; i++) if (last > st[i] && p <= st[i]) { note('باقي برصيدك ' + p + '%'); break; }
     ls('nabilLastPct', String(p)); ls('nabilLastPctSession', session || ls(KEY) || ''); ls('nabilLastAlert', String(p));
   }
+  // The balance reached 0: the platform stops here, at once, with the same «اكتب كودك / اطلب كود جديد» card, on any page.
+  function expired(msg) {
+    if (document.getElementById('nabil-wallet-empty')) return;
+    ls('nabilLastPct', '0'); ls('nabilGateOk', null);
+    try { window.speechSynthesis.cancel(); document.querySelectorAll('audio,video').forEach(function (m) { m.pause(); }); } catch (e) {}
+    showBadge(0);
+    empty({wallet: 'empty', message: msg || 'خلص رصيدك. اكتب كود جديد أو اطلبو من الأستاذ نبيل.'});
+    tell('wallet-empty');
+  }
+  // Inside the live-Nabil panel: the page around it shows the balance and the card too.
+  function tell(what) { if (inFrame) try { window.parent.postMessage({nabil: what}, '*'); } catch (e) {} }
+  // After every service that may have cost something, the fresh balance (not a minute later).
+  var soon = null;
+  function refreshSoon() { clearTimeout(soon); soon = setTimeout(function () { refresh(); tell('wallet-changed'); }, 250); }
+  function spends(url, method) {
+    var p = new URL(url, location.href).pathname;
+    if (/\/api\/(wallet|student\/code)\/(?!ask|open)|\/api\/voice\/screen/.test(p)) return false;
+    return method !== 'GET' || /^\/api\/(tts|lesson-cache|batches\/)|-word\.json$/.test(p);
+  }
+  function watch(resp) {                          // when the answer has fully arrived the server has already settled it
+    try {
+      var c = resp.clone(); if (!c.body) return refreshSoon();
+      var r = c.body.getReader(); (function next() { r.read().then(function (x) { if (x.done) refreshSoon(); else next(); }, refreshSoon); })();
+    } catch (e) { refreshSoon(); }
+  }
   function refresh() {
     var s = ls(KEY); if (!s) return;
     var requestId = ++balanceRequestId;
@@ -110,10 +135,10 @@
       .then(function (d) {
         // Never paint a delayed balance from an older request or a replaced activation code.
         if (requestId !== balanceRequestId || ls(KEY) !== s || !d) return;
+        if (d.status === 'exhausted' || d.percent_left === 0) return expired();
         if (typeof d.percent_left === 'number') showBadge(d.percent_left, s);
       }).catch(function () {});
   }
-  function later() { clearTimeout(timer); timer = setTimeout(refresh, 1500); }
   function priceList() {
     var s = ls(KEY) || '';
     rawFetch(API + '/api/wallet/my-prices', {headers: {'x-nabil-code-session': s}, cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (d) {
@@ -147,18 +172,18 @@
     init.headers = h;
     function send(again) { return rawFetch(again && keep ? keep.clone() : input, init); }
     return send(false).then(function (resp) {
-      if (resp.ok && /\/api\//.test(url)) later();
-      if (ls(KEY) !== s || (resp.status !== 409 && resp.status !== 402)) return resp;
+      if (ls(KEY) !== s) return resp;
+      if (resp.status !== 409 && resp.status !== 402) { if (s && spends(url, String(init.method || (keep && keep.method) || 'GET').toUpperCase())) watch(resp); return resp; }
       return detailOf(resp).then(function (d) {
         if (ls(KEY) !== s || !d) return resp;
-        if (resp.status === 402 && d.wallet) { empty(d); return resp; }
+        if (resp.status === 402 && d.wallet) { if (d.wallet === 'empty') expired(d.message); else if (d.wallet === 'insufficient') note(d.message); else empty(d); return resp; }
         if (resp.status === 409 && d.need_approval) {
           return approve(d).then(function (yes) {
             if (!yes || ls(KEY) !== s) return resp;
             h.set('x-nabil-approve', '1'); if (d.op) h.set('x-nabil-op', d.op);
             return send(true).then(function (r2) {
-              if (r2.ok) later();
-              if (r2.status === 402) detailOf(r2).then(function (d2) { if (d2 && d2.wallet) empty(d2); });
+                            if (r2.status === 402) detailOf(r2).then(function (d2) { if (d2 && d2.wallet) (d2.wallet === 'empty' ? expired(d2.message) : empty(d2)); });
+              if (r2.ok) watch(r2);
               return r2;
             });
           });
@@ -174,5 +199,5 @@
     if (badge) { badge.remove(); badge = null; }
     refresh();
   });
-  window.NabilWallet = {balance: function () { var s = ls(KEY) || ''; return rawFetch(API + '/api/wallet/balance', {headers: {'x-nabil-code-session': s}, cache: 'no-store'}).then(function (r) { return r.json(); }); }, empty: empty};
+  window.NabilWallet = {balance: function () { var s = ls(KEY) || ''; return rawFetch(API + '/api/wallet/balance', {headers: {'x-nabil-code-session': s}, cache: 'no-store'}).then(function (r) { return r.json(); }); }, empty: empty, expired: expired, refresh: refreshSoon};
 })();

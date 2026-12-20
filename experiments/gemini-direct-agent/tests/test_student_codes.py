@@ -104,7 +104,7 @@ def test_one_code_several_phones_one_balance(env):
     assert c.get("/api/student/code/balance", headers={"x-nabil-code-session": s2}).json()["percent_left"] == 50   # same balance
     c.post("/api/student/code/ask", headers={"x-nabil-code-session": s2}, json={"question": "كمان"})
     r = c.post("/api/student/code/ask", headers=h, json={"question": "كمان"})
-    assert r.status_code == 402 and "كود جديد" in r.json()["detail"] and "70114995" in r.json()["detail"]                               # spent up: stops, no other key
+    assert r.status_code == 402 and "كود جديد" in r.json()["detail"]["message"]  and "70114995" in r.json()["detail"]["message"]                               # spent up: stops, no other key
 
 
 def test_students_never_share_keys(env):

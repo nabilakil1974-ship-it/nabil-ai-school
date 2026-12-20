@@ -31,6 +31,10 @@ def bal(c, s):
     return c.get("/api/admin/wallet/by-session", headers={"x-nabil-code-session": s, **ADMIN}).json()
 
 
+def by_hand(c, **prices):
+    assert c.put("/api/admin/wallet/prices", headers=ADMIN, json={"prices": {k: {"price": v} for k, v in prices.items()}}).status_code == 200
+
+
 def test_voice_runs_without_window_charged_once_after_success(w, monkeypatch):
     c, _, _ = w
     _, s = phone(c)
@@ -72,6 +76,7 @@ def test_fixed_exam_price_and_empty_wallet(w, monkeypatch):
             FakeExams.n += 1
             return {"id": FakeExams.n, "title": "t"}
     monkeypatch.setattr(main, "exam_store", lambda: FakeExams())
+    by_hand(c, exam_make=0.5)
     body = {"grade": 9, "subject": "math", "custom_lessons": "الكسور"}
     r = c.post("/api/exams", json=body, headers={**TEACHER, **H(s)})
     assert r.status_code == 409 and "50%" in r.json()["detail"]["quote"]["text"]                 # 0.50 of 1 $ left, said as %
@@ -81,13 +86,14 @@ def test_fixed_exam_price_and_empty_wallet(w, monkeypatch):
     assert b["platform_usd"] == 1.0 and b["percent_left"] == 0 and b["status"] == "exhausted"
     r = c.post("/api/exams", json=body, headers={**TEACHER, **H(s, ok=True)})
     d = r.json()["detail"]
-    assert r.status_code == 402 and d["wallet"] == "empty" and "70114995" in d["message"] and FakeExams.n == 2
+    assert r.status_code == 402 and d["wallet"] == "empty" and FakeExams.n == 2
     assert "usd" not in json.dumps(d) and "$" not in d["message"]
 
 
 def test_two_phones_one_balance_no_overspend(w):
     """Ten requests at the same moment from two phones of one code: never more than the balance is reserved."""
     c, _, _ = w
+    by_hand(c, exam_make=0.5)
     code, s1 = phone(c, "TEACHER", 1.0)
     s2 = c.post("/api/student/code/activate", json={"code": code}).json()["session"]
     r1, r2 = K.row_by_session(s1), K.row_by_session(s2)
@@ -105,8 +111,9 @@ def test_two_phones_one_balance_no_overspend(w):
     assert bal(c, s2)["held_usd"] == 1.0 and bal(c, s1)["available_usd"] == 0
 
 
-def test_grading_priced_per_three_sheets_charged_for_read_sheets(w, monkeypatch):
+def test_grading_by_hand_price_charged_for_read_sheets(w, monkeypatch):
     c, _, _ = w
+    c.put("/api/admin/wallet/prices", headers=ADMIN, json={"prices": {"exam_grade": {"price": 0.75, "per": 3}}})
     _, s = phone(c, "TEACHER", 5.0)
     monkeypatch.setattr(main, "API_KEY", "fake")
     monkeypatch.setattr(main, "_sheets_in_file", lambda eid, data, name: 7)           # 7 sheets in the scan → 3 packs
@@ -226,20 +233,133 @@ def test_keys_numbered_in_order_and_a_failed_number_is_reused(w):
     assert new(c).json()["key_name"] == "nabil-4"
 
 
-def test_markup_gives_a_margin_and_admin_can_change_it(w):
+def test_every_price_is_three_times_the_real_cost(w):
     c, _, _ = w
     t = {x["service"]: x for x in c.get("/api/admin/wallet/prices", headers=ADMIN).json()["table"]}
-    assert t["ask"]["price"] == pytest.approx(2 * t["ask"]["real_paid"], rel=1e-3) and t["ask"]["margin_pct_paid"] == pytest.approx(50, abs=0.2)
-    r = c.put("/api/admin/wallet/prices", headers=ADMIN, json={"prices": {"ask": {"markup": 4, "max": 0.1}, "live": {"price": 0.75}}}).json()
-    t = {x["service"]: x for x in r["table"]}
-    assert t["ask"]["margin_pct_paid"] == pytest.approx(75, abs=0.2) and t["live"]["margin_paid"] == pytest.approx(0.38)
-    assert c.put("/api/admin/wallet/prices", headers=ADMIN, json={"prices": {"ask": {"markup": 0.5}}}).status_code == 400
+    for k in ("ask", "read", "voice", "images", "lesson_prep", "exam_make", "exam_grade", "live"):
+        assert t[k]["price"] == pytest.approx(3 * t[k]["real_paid"], abs=2e-4), k
+    assert t["saved_lesson"]["price"] == 0.05                                       # costs nothing: his own small price
     _, s = phone(c)
     sec = {"x-nabil-wallet-secret": "srv"}
-    c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "ask", "op": "m1", "approved": True})
-    r = c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "m1", "service": "ask", "ok": True, "in_chars": 3000, "out_chars": 2400}).json()
-    rep = c.get("/api/admin/wallet/report", headers=ADMIN).json()["services"]["ask"]
-    assert rep["revenue"] == pytest.approx(4 * rep["real_cost"], rel=1e-3)      # charged ×4, real cost = market
+
+    def run(op, **k):
+        assert c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "ask", "op": op}).status_code == 200
+        return c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": op, "service": "ask", "ok": True, "in_chars": 3000, "out_chars": 2400, **k}).json()
+    assert run("a", real_cost=0.004, key_cost=0.004)["charged"] == pytest.approx(0.012)              # measured on the student's key
+    b = bal(c, s)
+    assert b["openrouter_usd"] == pytest.approx(0.004) and b["platform_usd"] == pytest.approx(0.008)  # known at once, before OpenRouter's counter moves
+    assert run("b", real_cost=0.05, key_cost=0.05)["charged"] == pytest.approx(0.15)                  # a long answer above the reservation: still × 3
+    assert run("g", real_cost=0.002)["charged"] == pytest.approx(0.006)                               # Gemini fallback: same wallet, same rule
+    assert c.put("/api/admin/wallet/prices", headers=ADMIN, json={"rates": {"multiplier": 4}}).status_code == 200
+    assert run("d", real_cost=0.001)["charged"] == pytest.approx(0.004)
+    assert c.put("/api/admin/wallet/prices", headers=ADMIN, json={"rates": {"multiplier": 0.5}}).status_code == 400
+
+
+def test_old_saved_markup_and_prices_do_not_override_the_rule(w):
+    """The live database may hold prices saved from the old admin page (×2, fixed 0.75)."""
+    c, _, _ = w
+    from sqlalchemy import insert
+    with wallet._engine().begin() as cx:
+        cx.execute(insert(wallet.settings).values(key="prices", value=json.dumps({"ask": {"markup": 2, "max": 0.02}, "exam_grade": {"price": 0.75, "per": 3}})))
+    t = {x["service"]: x for x in wallet.price_table()}
+    assert t["exam_grade"]["price"] == pytest.approx(3 * t["exam_grade"]["real_paid"]) and t["ask"]["price"] == pytest.approx(3 * t["ask"]["real_paid"], abs=2e-4)
+
+
+def test_grading_price_follows_measured_cost_under_an_approved_ceiling(w):
+    c, _, _ = w
+    _, s = phone(c, "TEACHER", 20.0)
+    sec = {"x-nabil-wallet-secret": "srv"}
+    r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_grade", "units": 2, "op": "x"})
+    text = r.json()["detail"]["quote"]["text"]
+    assert r.status_code == 409 and "حوالي 2.1%" in text and "يتخطّى 3.1%" in text and "$" not in text      # 2 × 0.21 of 20 $, ceiling ×1.5
+
+    def grade(op, usd, units=1):
+        assert c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_grade", "units": units, "op": op, "approved": True}).status_code == 200
+        return c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": op, "service": "exam_grade", "ok": True, "units": units, "real_cost": usd, "key_cost": usd}).json()["charged"]
+    assert grade("g1", 0.05) == pytest.approx(0.15)
+    assert grade("g2", 0.30) == pytest.approx(0.315)                                                  # never above what was approved
+    assert grade("g3", 0.05, 1) == pytest.approx(0.15)
+    assert wallet.config()["prices"]["exam_grade"]["real"] == pytest.approx(0.4 / 3, abs=1e-5)         # the next quote uses the measured average
+
+
+def test_balance_checked_with_openrouter_before_every_request_and_stops_at_zero(w):
+    c, fake, _ = w
+    _, s = phone(c, "PREMIUM", 1.0)
+    sec = {"x-nabil-wallet-secret": "srv"}
+    key = list(fake.keys.values())[0]["key"]
+    n = sum(1 for x in fake.calls if x[1] == "/key")
+    hold = lambda op, service="ask": c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": service, "op": op})
+    assert hold("h1").status_code == 200 and sum(1 for x in fake.calls if x[1] == "/key") == n + 1
+    c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "h1", "service": "ask", "ok": False})
+    fake.usage[key] = 0.999                                                                           # almost nothing left
+    r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "ask", "op": "h2"})
+    assert r.status_code == 200 and r.json()["held"] == pytest.approx(0.001)                          # the last question runs on what is left
+    t = c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "h2", "service": "ask", "ok": True, "real_cost": 0.004, "key_cost": 0.001}).json()
+    assert t["percent_left"] == 0 and t["charged"] == pytest.approx(0.001)
+    fake.usage[key] = 1.0                                                                             # OpenRouter's own counter caught up
+    r = hold("h3")
+    assert r.status_code == 402 and r.json()["detail"]["wallet"] == "empty"
+    assert c.get("/api/wallet/balance", headers={"x-nabil-code-session": s}).json()["percent_left"] == 0
+    assert c.post("/api/internal/student/openrouter-key", headers={**sec, "x-nabil-code-session": s}).status_code == 402
+
+
+def test_spent_elsewhere_on_the_key_is_seen_before_the_request(w):
+    c, fake, _ = w
+    _, s = phone(c, "PREMIUM", 1.0)
+    fake.usage[list(fake.keys.values())[0]["key"]] = 1.0
+    r = c.post("/api/wallet/hold", headers={"x-nabil-wallet-secret": "srv"}, json={"session": s, "service": "ask", "op": "z"})
+    assert r.status_code == 402
+
+
+def test_failed_request_gives_back_what_the_key_spent(w):
+    c, fake, _ = w
+    _, s = phone(c, "PREMIUM", 1.0)
+    sec = {"x-nabil-wallet-secret": "srv"}
+    c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "ask", "op": "f"})
+    fake.usage[list(fake.keys.values())[0]["key"]] = 0.01
+    c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "f", "service": "ask", "ok": False, "real_cost": 0.01, "key_cost": 0.01})
+    c.get("/api/wallet/balance", headers={"x-nabil-code-session": s})
+    assert bal(c, s)["left_usd"] == pytest.approx(1.0)
+
+
+def test_internal_key_needs_the_server_secret(w):
+    c, fake, _ = w
+    _, s = phone(c)
+    assert c.post("/api/internal/student/openrouter-key", headers={"x-nabil-code-session": s}).status_code == 403
+    r = c.post("/api/internal/student/openrouter-key", headers={"x-nabil-code-session": s, "x-nabil-wallet-secret": "srv"}).json()
+    assert r == {"key": list(fake.keys.values())[0]["key"], "provider": "openrouter"}
+    assert c.post("/api/internal/student/openrouter-key", headers={"x-nabil-code-session": "x" * 30, "x-nabil-wallet-secret": "srv"}).status_code == 401
+
+
+def test_live_nabil_falls_back_to_gemini_on_the_same_wallet(w, monkeypatch):
+    """OpenRouter down: Nabil still answers (Gemini), the student's wallet pays 3 × the market cost; both down: nothing is taken."""
+    c, _, _ = w
+    _, s = phone(c, "PREMIUM", 5.0)
+    from types import SimpleNamespace as NS
+
+    async def down(*a, **k):
+        raise RuntimeError("openrouter chat 503")
+    monkeypatch.setattr(main, "openrouter_answer", down)
+    monkeypatch.setattr(main, "API_KEY", "free")
+    state = {"ok": True}
+
+    async def stream(**k):
+        if not state["ok"]:
+            raise RuntimeError("429 RESOURCE_EXHAUSTED")
+
+        async def g():
+            yield NS(candidates=[NS(content=NS(parts=[NS(text="جواب نبيل", function_call=None, thought=False)]))],
+                     usage_metadata=NS(prompt_token_count=1000, candidates_token_count=400, thoughts_token_count=0, tool_use_prompt_token_count=0))
+        return g()
+    monkeypatch.setattr(main.genai, "Client", lambda **k: NS(aio=NS(models=NS(generate_content_stream=stream))))
+    monkeypatch.setattr(main.deepseek, "enabled", lambda: False)
+    r = c.post("/api/chat/stream", json={"message": "شو هو الكسر؟"}, headers=H(s))
+    assert r.status_code == 200 and "جواب نبيل" in r.text
+    b = bal(c, s)
+    assert b["openrouter_usd"] == 0 and b["platform_usd"] == pytest.approx(3 * (1000 * 0.30 + 400 * 2.50) / 1e6, rel=1e-3)
+    state["ok"] = False
+    r = c.post("/api/chat/stream", json={"message": "وشو هو الجذر؟"}, headers=H(s))
+    assert '"error"' in r.text and bal(c, s)["platform_usd"] == b["platform_usd"] and bal(c, s)["held_usd"] == 0
 
 
 def test_numbering_continues_after_old_names(w):
@@ -272,5 +392,5 @@ def test_paying_code_speaks_on_its_own_key_and_wallet_adds_only_the_margin(w, mo
     import wallet as W
     with W._engine().connect() as cx:
         op = cx.execute(W.select(W.ops).where(W.ops.c.status == "charged")).first()
-    assert op.provider == "openrouter-code-key" and op.key_cost_usd > 0
-    assert op.platform_usd == pytest.approx(op.price_usd - op.key_cost_usd) and op.price_usd == pytest.approx(2 * op.key_cost_usd, rel=1e-3)
+    assert op.provider == "m:openrouter" and op.key_cost_usd > 0
+    assert op.platform_usd == pytest.approx(op.price_usd - op.key_cost_usd) and op.price_usd == pytest.approx(3 * op.key_cost_usd, rel=1e-3)

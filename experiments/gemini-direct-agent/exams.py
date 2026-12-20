@@ -13,6 +13,8 @@ import datetime as dt
 import hashlib
 import hmac
 import io
+import contextvars
+import logging
 import json
 
 import jsonfix
@@ -24,8 +26,13 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import Column, DateTime, Float, Integer, LargeBinary, String, Table, Text, insert, select, update
 
 import accounts
+import ai_meter
 import exam_omr as O
 import exam_sheets as S
+
+logger = logging.getLogger("nabil.exams")
+# "economy" | "strong" for one grading only (the before/after comparison); empty = the service's NABIL_GRADE_MODE.
+GRADE_MODE: "contextvars.ContextVar[str]" = contextvars.ContextVar("nabil_grade_mode", default="")
 
 exams_t = Table(
     "exams", accounts.metadata,
@@ -248,11 +255,12 @@ def auto_pages(exam: Dict[str, Any]) -> int:
 
 
 class Exams:
-    def __init__(self, store: accounts.Store, generate, vision, model: str, grader=None):
+    def __init__(self, store: accounts.Store, generate, vision, model: str, grader=None, economy=None):
         """generate(system, prompt) -> (text, tin, tout); vision(system, parts) -> (text, tin, tout), parts = [str | (mime, bytes)]."""
         accounts.metadata.create_all(store.engine, tables=[exams_t, exam_batches])
         self.store, self.generate, self.vision, self.model = store, generate, vision, model
         self.grader = grader or vision                       # marking handwriting: the strongest model we have
+        self.economy = economy                               # economy(system, parts, which 0|1): two cheaper independent markers
 
     def _charge(self, tin: int, tout: int) -> None:
         est = accounts.cost_usd(self.model, tin, tout)
@@ -523,30 +531,82 @@ class Exams:
         if not todo:
             return out
         self._guard()
-        parts: List[Any] = []
-        for q in todo:
-            parts.append(f"\n=== {q['id']} — {q['label']} ({q['marks']} marks)\nQUESTION: {q['stem']}\n" +
-                         "".join(f"{p['label']}) {p['text']}\n" for p in q.get("parts") or []) +
-                         f"MODEL ANSWER: {q.get('answer', '')}\nMARKING SCHEME (أسس التصحيح): " + json.dumps(q["scheme"], ensure_ascii=False) +
-                         "\nTHE STUDENT'S HANDWRITTEN ANSWER (image):")
-            parts.append(("image/jpeg", O.jpg(boxes[q["id"]]["crop"], 85)))
+        def build(qs):
+            parts: List[Any] = []
+            for q in qs:
+                parts.append(f"\n=== {q['id']} — {q['label']} ({q['marks']} marks)\nQUESTION: {q['stem']}\n" +
+                             "".join(f"{p['label']}) {p['text']}\n" for p in q.get("parts") or []) +
+                             f"MODEL ANSWER: {q.get('answer', '')}\nMARKING SCHEME (أسس التصحيح): " + json.dumps(q["scheme"], ensure_ascii=False) +
+                             "\nTHE STUDENT'S HANDWRITTEN ANSWER (image):")
+                parts.append(("image/jpeg", O.jpg(boxes[q["id"]]["crop"], 85)))
+            return parts
         system = (READ_LIKE_A_TEACHER + "You mark a Lebanese school exam like a fair, careful teacher, following the marking scheme point by point. Read the student's "
                   "handwriting in each image. Give marks in quarters (0.25) from 0 to the question's marks; partial credit only as the scheme "
                   "allows. If you cannot read the writing with confidence, set readable=false and do not guess a mark. Output ONLY JSON: "
                   '{"answers": [{"id": str, "readable": bool, "mark": number|null, "points": [number], "note": "very short reason in Arabic"}]}')
-        try:
-            text, tin, tout = await self.grader(system, parts)
-            self._charge(tin, tout)
-            got = {a.get("id"): a for a in (_json(text).get("answers") or []) if isinstance(a, dict)}
-        except Exception:
-            got = {}
+
+        def mark_of(q, a):
+            """The mark in quarters, or None when this reading cannot be used."""
+            if not a or not a.get("readable", True) or a.get("mark") is None:
+                return None
+            try:
+                return max(0.0, min(float(q["marks"]), q4(a["mark"])))
+            except (TypeError, ValueError):
+                return None
+
+        def done(q, a, mark):
+            return {"mark": mark, "review": False, "note": str((a or {}).get("note") or "")[:160]}
+
+        if self._economical():
+            import asyncio as _aio
+            parts = build(todo)
+            one, two = await _aio.gather(self._ask_marker(system, parts, 0), self._ask_marker(system, parts, 1))
+            hard = []
+            for q in todo:
+                x, y = mark_of(q, one.get(q["id"])), mark_of(q, two.get(q["id"]))
+                if x is not None and x == y:
+                    out[q["id"]] = done(q, one[q["id"]], x)
+                else:
+                    hard.append(q)
+            self._count(len(todo), len(hard))
+            strong = await self._ask_marker(system, build(hard)) if hard else {}
+            for q in hard:
+                qid = q["id"]
+                z = mark_of(q, strong.get(qid))
+                seen = [m for m in (mark_of(q, one.get(qid)), mark_of(q, two.get(qid))) if m is not None]
+                if z is not None and (z in seen or not seen):           # the strong reading confirms one of the two (or both were unusable)
+                    out[qid] = done(q, strong[qid], z)
+                else:
+                    marks = sorted(set(seen + ([z] if z is not None else [])))
+                    out[qid] = {"mark": None, "review": True, "note": ("القراءات مختلفة: " + " / ".join(fmt_q(m) for m in marks)) if marks else "بحاجة لمراجعة الأستاذ"}
+            return out
+        got = await self._ask_marker(system, build(todo))
         for q in todo:
             a = got.get(q["id"])
-            if not a or not a.get("readable", True) or a.get("mark") is None:
-                out[q["id"]] = {"mark": None, "review": True, "note": (a or {}).get("note") or "بحاجة لمراجعة الأستاذ"}
-                continue
-            out[q["id"]] = {"mark": max(0.0, min(float(q["marks"]), q4(a["mark"]))), "review": False, "note": str(a.get("note") or "")[:160]}
+            m = mark_of(q, a)
+            out[q["id"]] = done(q, a, m) if m is not None else {"mark": None, "review": True, "note": (a or {}).get("note") or "بحاجة لمراجعة الأستاذ"}
         return out
+
+    def _economical(self) -> bool:
+        return self.economy is not None and (GRADE_MODE.get() or os.getenv("NABIL_GRADE_MODE", "economy")).strip().lower() != "strong"
+
+    @staticmethod
+    def _count(total: int, hard: int) -> None:
+        m = ai_meter.METER.get()
+        if m is not None:
+            m.exercises += total
+            m.escalated += hard
+
+    async def _ask_marker(self, system: str, parts: List[Any], which: Optional[int] = None) -> Dict[str, Any]:
+        """One independent reading: {exercise id: answer}; {} when the marker failed (then the others decide, or the teacher).
+        which = 0 | 1: the economical markers; None: the strong one."""
+        try:
+            text, tin, tout = await (self.grader(system, parts) if which is None else self.economy(system, parts, which))
+            self._charge(tin, tout)
+            return {a.get("id"): a for a in (_json(text).get("answers") or []) if isinstance(a, dict)}
+        except Exception:
+            logger.warning("marker %s failed", "strong" if which is None else which, exc_info=True)
+            return {}
 
     async def _mark_free(self, exam: Dict[str, Any], boxes: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         """The free sheet: all its written pages read at once; Gemini finds each exercise by the student's own headings
@@ -559,16 +619,19 @@ class Exams:
         if not keys:
             return {q["id"]: {"mark": 0.0, "review": False, "note": "فارغ", "out_of": q["marks"]} for q in qs}
         self._guard()
-        parts: List[Any] = ["THE EXERCISES OF THE EXAM:"]
-        for q in qs:
-            parts.append(f"\n=== {q['id']} — {q['label']} ({q['marks']} marks)\nQUESTION: {q['stem']}\n" +
-                         "".join(f"{p['label']}) {p['text']}\n" for p in q.get("parts") or []) +
-                         f"MODEL ANSWER: {q.get('answer', '')}\nMARKING SCHEME (أسس التصحيح), point i = 0, 1, 2…: "
-                         + json.dumps([{"i": i, **p} for i, p in enumerate(q["scheme"])], ensure_ascii=False))
-        parts.append(f"\nTHE STUDENT'S HANDWRITTEN ANSWER SHEET: {len(keys)} image(s), image 1, image 2… in order. Each writing line "
-                     "is numbered in the left margin (1, 2, 3… from the top of each image):")
-        for k in keys:
-            parts.append(("image/jpeg", O.jpg(O.numbered(boxes[k]["crop"]), 85)))
+        def build(subset):
+            parts: List[Any] = ["THE EXERCISES OF THE EXAM:"]
+            for q in subset:
+                parts.append(f"\n=== {q['id']} — {q['label']} ({q['marks']} marks)\nQUESTION: {q['stem']}\n" +
+                             "".join(f"{p['label']}) {p['text']}\n" for p in q.get("parts") or []) +
+                             f"MODEL ANSWER: {q.get('answer', '')}\nMARKING SCHEME (أسس التصحيح), point i = 0, 1, 2…: "
+                             + json.dumps([{"i": i, **p} for i, p in enumerate(q["scheme"])], ensure_ascii=False))
+            if len(subset) < len(qs):
+                parts.append("\n(Mark ONLY the exercises listed above; the student's sheet also holds other exercises: ignore them.)")
+            parts.append(f"\nTHE STUDENT'S HANDWRITTEN ANSWER SHEET: {len(keys)} image(s), image 1, image 2… in order. Each writing line "
+                           "is numbered in the left margin (1, 2, 3… from the top of each image):")
+            return parts + pictures
+        pictures = [("image/jpeg", O.jpg(O.numbered(boxes[k]["crop"]), 85)) for k in keys]
         heights = {k: boxes[k]["crop"].shape[0] for k in keys}
         system = (READ_LIKE_A_TEACHER +
                   "You mark a Lebanese school exam like a strict, fair teacher with a red pen, point by point of each marking scheme. "
@@ -581,15 +644,22 @@ class Exams:
                   "Output ONLY JSON: {\"answers\": [{\"id\": str, \"found\": bool, \"points\": [{\"i\": int, \"verdict\": "
                   "\"ok\"|\"partial\"|\"wrong\"|\"missing\"|\"unclear\", \"earned\": number (quarters, 0..that point's marks), "
                   "\"wrote\": str, \"img\": int, \"line\": int, \"note\": \"very short, in English, ASCII only, e.g. should be 2a/3b\"}]}]}")
-        async def one():
-            try:
-                text, tin, tout = await self.grader(system, parts)
-                self._charge(tin, tout)
-                return {a.get("id"): a for a in (_json(text).get("answers") or []) if isinstance(a, dict)}
-            except Exception:
-                return {}
         import asyncio as _aio
-        first, second = await _aio.gather(one(), one())     # marked twice, independently: where they differ, the teacher decides
+        if self._economical():
+            parts = build(qs)
+            first, second = await _aio.gather(self._ask_marker(system, parts, 0), self._ask_marker(system, parts, 1))
+            hard = [q for q in qs if not _settled(q, first.get(q["id"]), second.get(q["id"]))]
+            self._count(len(qs), len(hard))
+            # Both economical markers down: the strong one twice, exactly as before. Otherwise once, on the open exercises only.
+            if not first and not second:
+                first, second = await _aio.gather(self._ask_marker(system, parts), self._ask_marker(system, parts))
+                return {q["id"]: _score_points(q, _agree(q, first.get(q["id"]), second.get(q["id"])), keys, heights) for q in qs}
+            strong = await self._ask_marker(system, build(hard)) if hard else {}
+            ids = {q["id"] for q in hard}
+            return {q["id"]: _score_points(q, _decide(q, first.get(q["id"]), second.get(q["id"]), strong.get(q["id"])) if q["id"] in ids
+                                           else first[q["id"]], keys, heights) for q in qs}
+        parts = build(qs)
+        first, second = await _aio.gather(self._ask_marker(system, parts), self._ask_marker(system, parts))     # marked twice, independently: where they differ, the teacher decides
         return {q["id"]: _score_points(q, _agree(q, first.get(q["id"]), second.get(q["id"])), keys, heights) for q in qs}
 
     def set_mark(self, bid: int, key: str, qid: str, mark: float) -> Dict[str, Any]:
@@ -653,6 +723,60 @@ def _agree(q: Dict[str, Any], a: Optional[Dict[str, Any]], b: Optional[Dict[str,
             show = lambda s: "?" if s < 0 else fmt_q(s)
             pts.append({**base, "i": i, "verdict": "unclear", "note": f"check: {show(sx)} or {show(sy)}"})
     return {**a, "found": True, "points": pts}
+
+
+def _scores(q: Dict[str, Any], a: Optional[Dict[str, Any]]) -> Optional[List[float]]:
+    """One reading of an exercise as a list of marks, point by point (-1 = it could not read that step); None = no reading."""
+    if not a:
+        return None
+    if a.get("found") is False:
+        return [0.0] * len(q["scheme"])
+    by_i = {}
+    for p in a.get("points") or []:
+        try:
+            by_i[int(p.get("i"))] = p
+        except (TypeError, ValueError):
+            continue
+    return [_point_score(by_i.get(i), float(sp["marks"])) for i, sp in enumerate(q["scheme"])]
+
+
+def _settled(q: Dict[str, Any], a: Optional[Dict[str, Any]], b: Optional[Dict[str, Any]]) -> bool:
+    """Two economical readings settle an exercise alone only if both found it, read every step and gave the same marks.
+    «Not found» means a zero for the student: never on the economical markers' word alone."""
+    if not a or not b or a.get("found") is False or b.get("found") is False:
+        return False
+    x, y = _scores(q, a), _scores(q, b)
+    return x == y and min(x, default=0) >= 0
+
+
+def _decide(q: Dict[str, Any], a: Optional[Dict[str, Any]], b: Optional[Dict[str, Any]], s: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The strong marker on an open exercise. A step is settled when the strong reading agrees with at least one of the others;
+    if it stands alone, or cannot read the step, the teacher decides — never a guess."""
+    if not s:
+        return _agree(q, a, b) if a and b else None             # no third reading: as two readings, or the teacher
+    ss, others = _scores(q, s), [r for r in (_scores(q, a), _scores(q, b)) if r is not None]
+    if s.get("found") is False and all((r or {}).get("found") is False for r in (a, b) if r):
+        return s
+    by, place = {}, {}
+    for r in (b, a, s):                                         # where the step is written: the strong reading's place first
+        for p in (r or {}).get("points") or []:
+            try:
+                i = int(p.get("i"))
+            except (TypeError, ValueError):
+                continue
+            place[i] = {**place.get(i, {}), **{k: p[k] for k in ("img", "line", "y") if p.get(k) is not None}}
+            if r is s:
+                by[i] = p
+    pts = []
+    show = lambda v: "?" if v < 0 else fmt_q(v)
+    for i in range(len(q["scheme"])):
+        base = {**place.get(i, {}), **by.get(i, {"verdict": "missing"}), "i": i}      # the verdict is always the strong reading's own
+        if ss[i] >= 0 and any(r[i] == ss[i] for r in others):
+            pts.append(base)
+        else:
+            alt = [r[i] for r in others if r[i] != ss[i]][:1]
+            pts.append({**base, "verdict": "unclear", "note": f"check: {show(ss[i])}" + (f" or {show(alt[0])}" if alt else "")})
+    return {**s, "found": True, "points": pts}
 
 
 def fmt_q(m: float) -> str:
