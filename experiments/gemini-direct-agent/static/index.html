@@ -939,8 +939,21 @@ function startListening(){
 }
 // «اشرحلي درس كذا» said to the blue Nabil on his own page while the board is empty: he sends it to the board himself and the explanation is
 // written and read there. On a page without his board he explains by voice and tells him how to see it written.
-let PAGE={board:false,empty:false};
-window.addEventListener('message',e=>{const d=e.data||{};if(d.nabil==='context')PAGE={board:!!d.board,empty:!!d.boardEmpty}});
+let PAGE={board:false,empty:false,figure:false},figureWait=null;
+window.addEventListener('message',e=>{const d=e.data||{};if(d.nabil==='context')PAGE={board:!!d.board,empty:!!d.boardEmpty,figure:!!d.figure};
+ if(d.nabil==='figure-done'&&figureWait){const w=figureWait;figureWait=null;w(!!d.ok)}});
+// «حط لي c على الضلع AB»: only the board can write on the figure. He passes it on, waits, and says what really happened.
+function wantsFigure(t){const s=String(t).toLowerCase().replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+ return s.length<420&&/(^|\s)(و|ف)?(ت|ن)?(حط|زيد|ضيف|اضف|اكتب|كتب|سمي|علم |اشر|لون|امحي|امسح|شيل|احذف|بين|put|add|write|mark|label|colou?r|remove|ajoute|mets|marque)/.test(s)&&/(رسم|الشكل|صوره|ضلع|اضلاع|زاوي|زوايا|قطر|خصائص|حرف|رمز|figure|drawing|side|angle|dessin|(اي|ايه) بي|بي سي|سي دي)/.test(s)&&!/(اشرح|برهن|احسب|explain|prove|solve)/.test(s)}
+function toFigure(message){
+ if(!EMBED||!PAGE.board||!PAGE.figure||!wantsFigure(message))return false;
+ const l=langFor(message),T={ar:['تكرم عينك، عم حطّها ع الرسمة.','صارت ع الرسمة. شوفها ع اللوح.','ما زبطت معي ع الرسمة هلّق. عيد الطلب بجملة قصيرة، متل: حط c على كل ضلع.'],fr:['D’accord, je le mets sur la figure.','C’est fait, regarde la figure au tableau.','Je n’ai pas réussi. Redis-le en une phrase courte.'],en:['Sure, I am putting it on the figure.','Done. Look at the figure on the board.','It did not work. Say it again in one short sentence.']}[l]||null;if(!T)return false;
+ addMessage(message,'user');const m=addMessage(T[0],'assistant');busy=true;setStatus(T[0]);const epoch=turnEpoch;
+ const timer=setTimeout(()=>{if(figureWait){const w=figureWait;figureWait=null;w(false)}},60000);
+ figureWait=ok=>{clearTimeout(timer);const t=ok?T[1]:T[2];m.textContent=t;busy=false;setStatus(t);history.push({role:'user',text:message},{role:'assistant',text:t});history=history.slice(-8);if(isEpochValid(epoch)){streamFinished=true;Promise.resolve(speakChunkWithNabil(t,l,epoch)).catch(()=>{}).then(()=>{if(isEpochValid(epoch)){const b=$('#start');if(b){b.disabled=false;b.textContent='🎙 اسأل'}conversationActive=false}})}};
+ try{parent.postMessage({nabil:'figure',text:message},'*')}catch(_){figureWait(false)}
+ return true;
+}
 function wantsBoard(t){const s=String(t).replace(/[\u064B-\u0652]/g,'').trim();
  return /(^|\s)(و|ف)?(اشرح|إشرح|شرح|فسر|فسّر|علمني|فهمني|حل|حللي|حلل|ارسم|رسملي)(لي|لنا|ني|لي ياه)?(\s|$)/.test(s)&&s.split(/\s+/).length>=2||/\b(explain|teach me|solve|explique|résou?s|enseigne)\b/i.test(s)}
 function toBoard(message){
@@ -960,6 +973,7 @@ function beginTurn(message,options={}){
  if(controller){try{controller.abort()}catch(_){}}
  controller=null;stopRecognitionSafely();stopActivePlayback();
  pendingSpeech=0;streamFinished=false;sentenceBuffer='';spokenPieces=0;
+ if(toFigure(message))return true;
  if(toBoard(message))return true;
  let boardHint=EMBED&&PAGE.board&&wantsBoard(message);
  busy=true;setStatus('الأستاذ نبيل يفكر في سؤالك…');
@@ -971,6 +985,7 @@ function beginTurn(message,options={}){
   if(historyRecorded)return;historyRecorded=true;
   history.push({role:'user',text:message},{role:'assistant',text:activeAssistant.textContent});
   history=history.slice(-8);
+  if(EMBED)try{parent.postMessage({nabil:'turn',q:message,a:activeAssistant.textContent.slice(0,900)},'*')}catch(_){}
  };
  const tail=()=>{if(!boardHint||!activeAssistant.textContent)return;boardHint=false;const h=lang==='fr'?'Si tu veux le voir écrit au tableau, écris ta demande en bas et appuie sur Envoyer.':lang==='en'?'If you want to see it written on the board, type it below and press Send.':'وإذا بدك تشوف الشرح مكتوب ع اللوح، اكتب طلبك تحت واكبس زر الإرسال.';activeAssistant.textContent+='\n'+h;sentenceBuffer+='\n'+h;try{parent.postMessage({nabil:'show-send'},'*')}catch(_){}};
  const consumeEvent=event=>{
