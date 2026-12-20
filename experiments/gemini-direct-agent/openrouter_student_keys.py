@@ -201,7 +201,7 @@ async def create_ali_key(request: Request):
 
 # ---------------- admin: create a key + code, list, revoke, unbind ----------------
 class CreateRequest(BaseModel):
-    package: str = Field(pattern="^(PLUS|PRO|PREMIUM|TEACHER)$")
+    package: str = Field(default="ALL", pattern="^(ALL|PLUS|PRO|PREMIUM|TEACHER)$")
     amount: float = Field(gt=0, le=500)                                # the student's spending limit, typed by the admin
     request_id: str = Field(min_length=8, max_length=64)
     student_name: str = Field(default="", max_length=120)

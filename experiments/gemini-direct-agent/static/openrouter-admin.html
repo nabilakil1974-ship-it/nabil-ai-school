@@ -6,7 +6,7 @@ body{font-family:system-ui,sans-serif;max-width:760px;margin:24px auto;padding:1
 main{background:#fff;padding:20px;border-radius:14px;border:1px solid #ddd;margin-bottom:14px}
 button,input,select{font:inherit;padding:10px;border-radius:8px;border:1px solid #aaa;box-sizing:border-box}
 input,select{width:100%}button{background:#171717;color:#fff;cursor:pointer}button:disabled{opacity:.5}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 #out{margin-top:12px;white-space:pre-wrap}.code{direction:ltr;font-family:monospace;font-size:1.3em;letter-spacing:1px}
 table{width:100%;border-collapse:collapse;font-size:.92em}td,th{border-bottom:1px solid #eee;padding:6px;text-align:right}
 .s-new{color:#1f6feb}.s-active{color:#1a7f37}.s-exhausted{color:#9a6700}.s-revoked{color:#cf222e}
@@ -18,12 +18,12 @@ section table,#prices table{display:block;overflow-x:auto;max-width:100%}body{ov
 <body>
 <main>
 <h2>🔑 كود جديد لطالب</h2>
-<label for="admin">رمز الإدارة (بتكتبو مرّة وحدة، بينحفظ على هالجهاز)</label><input id="admin" type="password" autocomplete="off">
+<label for="admin">رمز الإدارة (بتكتبو مرّة وحدة، بينحفظ على هالجهاز) — <a href="https://dashboard.render.com/web/srv-dcgoioegekts73fm3b0g/env" target="_blank" rel="noopener">وين بلاقيه؟</a> اسمه هونيك NABIL_ADMIN_TOKEN</label><input id="admin" type="password" autocomplete="off">
 <label for="sname">اسم الطالب (لتلاقي كودو إذا نسيه)</label><input id="sname" autocomplete="off" maxlength="120">
 <label for="sphone">رقم هاتف الطالب (واتساب)</label><input id="sphone" type="tel" inputmode="tel" dir="ltr" autocomplete="off" maxlength="30" placeholder="70 123 456"><div id="has" role="status"></div>
 <div class="row">
- <div><label for="pkg">الباقة (شو بيفتح عند الطالب)</label><select id="pkg"><option value="PLUS">NABIL PLUS — 10$: الدروس</option><option value="PRO" selected>NABIL PRO — 20$: الدروس + أسئلة نبيل + الصوت</option><option value="PREMIUM">NABIL PREMIUM — 30$: كل شي</option><option value="TEACHER">NABIL TEACHER — للأستاذ: تحضير، مسابقات، تصحيح، جدول</option></select></div>
- <div><label for="amount">رصيد الطالب بالدولار (سقف المفتاح)</label><input id="amount" type="number" min="0.5" step="0.5" value="10" inputmode="decimal"></div>
+ <input id="pkg" type="hidden" value="ALL">
+ <div><label for="amount">الرصيد بالدولار (كل شي بالمنصة مفتوح، وبينصرف من هالرصيد)</label><input id="amount" type="number" min="0.5" step="0.5" value="5" inputmode="decimal"></div>
 </div>
 <p class="note">بيعمل مفتاح OpenRouter جديد بهالسقف (بلا تجديد) وكود جديد مربوط فيه. اشحن OpenRouter عحسابك متل العادة.</p>
 <button id="create">إنشاء مفتاح وكود جديد</button>
@@ -53,7 +53,7 @@ $('create').onclick=async()=>{
  const amount=+$('amount').value,pkg=$('pkg').value;if(!tok()){$('out').textContent='أدخل رمز الإدارة.';return}
  if(!(amount>0)){$('out').textContent='اكتب رصيد الطالب.';return}
  const alive=known().find(c=>c.status==='active'||c.status==='new');
- if(!confirm((alive?`انتبه: هالرقم معو كود بعدو شغّال (${alive.code}، الباقي ${alive.percent_left??100}%).\n`:'')+`إنشاء كود ${pkg} برصيد ${amount}$؟`))return;
+ if(!confirm((alive?`انتبه: هالرقم معو كود بعدو شغّال (${alive.code}، الباقي ${alive.percent_left??100}%).\n`:'')+`إنشاء كود برصيد ${amount}$؟`))return;
  $('create').disabled=true;$('out').textContent='عم يعمل المفتاح والكود…';
  try{const d=await api('/api/admin/openrouter/codes',{method:'POST',body:JSON.stringify({package:pkg,amount,request_id:crypto.randomUUID(),student_name:$('sname').value,phone:$('sphone').value})});
   $('out').innerHTML=`✅ الكود جاهز — ابعتو للطالب:<div class="code">${d.code}</div><button class="small" data-copy="${d.code}">نسخ الكود</button>`;load()}
