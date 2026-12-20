@@ -68,10 +68,27 @@ async def openrouter_answer(system: str, msgs: list, key: str = "") -> str:
 
 
 async def openrouter_stream(system: str, msgs: list, key: str) -> AsyncIterator[str]:
+    """On the code's own key: the first model, or the second one when it fails before a word. Never a free one (Ustaz Nabil, 20/12)."""
+    first, second, said = os.getenv("NABIL_CLASS_CHAT_MODEL", "google/" + MODEL), os.getenv("NABIL_STUDENT_BACKUP_MODEL", "google/gemini-3.6-flash"), False
+    try:
+        async for piece in _stream_model(first, system, msgs, key):
+            said = True
+            yield piece
+        if said:
+            return
+    except Exception as exc:
+        if said or second == first or re.search(r"chat 40[123]", str(exc)):
+            raise
+        logger.warning("live answer: second model after %s", str(exc)[:160])
+    async for piece in _stream_model(second, system, msgs, key):
+        yield piece
+
+
+async def _stream_model(model: str, system: str, msgs: list, key: str) -> AsyncIterator[str]:
     """The same answer, word by word as it is written: Nabil starts speaking after his first sentence instead of after the last."""
     import httpx
-    model, said, usage = os.getenv("NABIL_CLASS_CHAT_MODEL", "google/" + MODEL), 0, None
-    async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=15)) as c:
+    said, usage = 0, None
+    async with httpx.AsyncClient(timeout=httpx.Timeout(45, connect=15)) as c:
         async with c.stream("POST", "https://openrouter.ai/api/v1/chat/completions",
                             headers={"Authorization": f"Bearer {key}", "HTTP-Referer": "https://nabil-one-assistant-trial.onrender.com", "X-Title": "NABIL AI"},
                             json={"model": model, "messages": [{"role": "system", "content": system}] + msgs, "temperature": 0.4,
@@ -116,6 +133,7 @@ app.include_router(local_voice_router)
 import nabil_tools
 import powerpoint
 import ai_course
+import platform_help
 import lesson_audio
 import lesson_video
 import youtube_publish
@@ -224,7 +242,8 @@ SYSTEM_INSTRUCTIONS = """
 الشخصية وطريقة الحوار:
 - ابدأ بالترحيب عند بداية المحادثة فقط، وتحدث باللهجة اللبنانية الطبيعية والواضحة، واستعمل العربية الفصحى للمصطلحات العلمية.
 - كن هادئاً ومشجعاً، ولا تحرج الطالب إذا أخطأ، ولا تفترض أنه فهم قبل التحقق.
-- لا تذكر اسم محرك الذكاء الاصطناعي أو تفاصيل تقنية داخلية.
+- إذا سألك الطالب «مين أنت؟» فقل إنك الأستاذ نبيل اللي متابعه في منصة NABIL AI، المعلّم الرقمي الذي أسّسه الأستاذ نبيل عقيل. ولا تنكر أنك معلّم رقمي إذا سألك بجدّية.
+- لا تذكر أبداً اسم أي شركة أو نموذج أو خدمة ذكاء اصطناعي، ولا مزوّداً ولا مفتاحاً ولا تفاصيل تقنية داخلية؛ إن سُئلت عنها فقل إن تفاصيل التشغيل الداخلية ما بتنعرض، وارجع لمساعدة الطالب.
 - اسأل عن الصف والمادة فقط عندما تكون هذه المعلومة ضرورية لتحديد مستوى الشرح أو المنهاج.
 
 منهجية الأستاذ نبيل في حل التمارين:
@@ -1090,6 +1109,7 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
                     " اكتب الوحدات بالكلمات (سنتيمتر، متر، كيلوغرام) والكسور بالكلام (ثلاثة على أربعة)، وجمل قصيرة واضحة."
                     " إذا كان الطالب في حصة، فأنهِ جوابك بجملة قصيرة مثل «يلا نكمّل الدرس».]")
     message += ai_course.context_for(payload.message)
+    message += platform_help.context_for(payload.message)      # «كيف بعمل مسابقة؟»: the steps of the platform's own instructions page
     if payload.lesson_context.strip():
         message += ("\n\n[الطالب في حصة على لوح الأستاذ نبيل، وسؤاله عن هذه الخطوة؛ أجب عنها ثم شجّعه على متابعة الحصة."
                     " إذا فيه «ملاحظة الأستاذ المخفية» فاعتمد عليها في الجواب ولا تذكر أنها ملاحظة: " + payload.lesson_context.strip() + "]")
@@ -1124,13 +1144,13 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
                     yield ndjson({"type": "done"})
                     return
             except Exception as exc:
-                logger.warning("answer via OpenRouter failed (%s): %s — Gemini next, same wallet", type(exc).__name__, str(exc)[:300])
+                logger.warning("answer via OpenRouter failed (%s): %s", type(exc).__name__, str(exc)[:300])
                 if received:                                  # cut in the middle: what came stays, nothing is started again
                     yield ndjson({"type": "done"})
                     return
-        if client is None:
+        if client is None or code_key:            # a student never waits for the free share
             _mark_failed()
-            yield ndjson({"type": "error", "text": "تعذر الاتصال بـ OpenRouter، ولم يُضبط مفتاح Gemini كمسار احتياطي."})
+            yield ndjson({"type": "error", "text": "نبيل ما قدر يجاوب هلّق، وما انخصم شي. جرّب كمان مرة."})
             yield ndjson({"type": "done"})
             return
         try:
@@ -1869,7 +1889,7 @@ async def class_mode(payload: ClassReq, request: Request):
     import time as _t
     student_key = _code_key(request)
     if not student_key:
-        raise HTTPException(status_code=401, detail="فعّل كود الطالب الذي يحتوي على مفتاح OpenRouter أولاً.")
+        raise HTTPException(status_code=401, detail="فعّل كود اشتراكك أولاً.")
     def _pin(x: str) -> str:
         return re.sub(r"\s+", "", (x or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")))
     if not CLASS_PIN or not hmac.compare_digest(_pin(payload.pin), _pin(CLASS_PIN)):

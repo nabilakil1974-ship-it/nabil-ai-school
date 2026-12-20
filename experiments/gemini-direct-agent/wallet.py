@@ -22,10 +22,12 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import hashlib
 import hmac
 import json
 import math
 import os
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
@@ -421,12 +423,49 @@ async def begin(request: Request, service: str, units: float = 1) -> Optional[Ho
 
 
 # ---------------- HTTP: public, students, the platform server, admin ----------------
+_files_meta = MetaData()
+
+
 def _server(request: Request) -> None:
     """hold/settle are called by the platform's own server only (shared secret), never by a browser."""
     want = os.getenv("NABIL_WALLET_SECRET", "")
     got = request.headers.get("x-nabil-wallet-secret", "")
     if not want or not hmac.compare_digest(got, want):
         raise HTTPException(status_code=403, detail="غير مخوّل.")
+
+
+# What Nabil prepared once (explanations of official sessions, lessons): small text files the platform server keeps here, because its own
+# disk is wiped at every restart. Server to server only; nothing about any student is in them.
+_files = Table("nabil_platform_files", _files_meta, Column("path", String(200), primary_key=True), Column("sha", String(64), nullable=False),
+               Column("content", Text, nullable=False), Column("updated_at", DateTime(timezone=True), nullable=False))
+
+
+@router.post("/api/internal/files")
+async def platform_files(request: Request):
+    _server(request)
+    d = await request.json()
+    path, op = str(d.get("path") or ""), d.get("op")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9/_.-]{1,190}", path) or ".." in path:
+        raise HTTPException(status_code=400, detail="path")
+    e = _engine()
+    _files_meta.create_all(e)
+    with e.begin() as c:
+        if op == "list":
+            return {"paths": [r.path for r in c.execute(select(_files.c.path).where(_files.c.path.like(path.replace("_", r"\_") + "%", escape="\\")).order_by(_files.c.path).limit(20000))]}
+        if op == "get":
+            r = c.execute(select(_files).where(_files.c.path == path)).first()
+            if r is None:
+                raise HTTPException(status_code=404, detail="Not Found")
+            return {"content": r.content, "sha": r.sha}
+        if op == "put":
+            text = str(d.get("content") or "")
+            if not text or len(text) > 6_000_000:
+                raise HTTPException(status_code=413, detail="size")
+            v = {"sha": hashlib.sha256(text.encode()).hexdigest(), "content": text, "updated_at": _now()}
+            if not c.execute(update(_files).where(_files.c.path == path).values(**v)).rowcount:
+                c.execute(insert(_files).values(path=path, **v))
+            return {"sha": v["sha"]}
+    raise HTTPException(status_code=400, detail="op")
 
 
 @router.get("/api/wallet/prices")

@@ -369,35 +369,29 @@ def test_internal_key_needs_the_server_secret(w):
     assert c.post("/api/internal/student/openrouter-key", headers={"x-nabil-code-session": "x" * 30, "x-nabil-wallet-secret": "srv"}).status_code == 401
 
 
-def test_live_nabil_falls_back_to_gemini_on_the_same_wallet(w, monkeypatch):
-    """OpenRouter down: Nabil still answers (Gemini), the student's wallet pays 3 × the market cost; both down: nothing is taken."""
+def test_live_nabil_second_model_on_the_same_key_never_the_free_one(w, monkeypatch):
+    """The first model down: the second answers on the student's key. Both down: an error in Nabil's words, nothing taken, nothing free asked."""
     c, _, _ = w
     _, s = phone(c, "PREMIUM", 5.0)
-    from types import SimpleNamespace as NS
+    asked, up = [], {"google/gemini-3.6-flash"}
 
-    async def down(*a, **k):
-        raise RuntimeError("openrouter chat 503")
-    monkeypatch.setattr(main, "openrouter_answer", down)
+    async def one(model, system, msgs, key):
+        asked.append((model, key))
+        if model not in up:
+            raise RuntimeError("openrouter chat 503")
+        main.ai_meter.record(model, {"cost": 0.001}, on_key=True)
+        yield "جواب نبيل"
+    monkeypatch.setattr(main, "_stream_model", one)
     monkeypatch.setattr(main, "API_KEY", "free")
-    state = {"ok": True}
-
-    async def stream(**k):
-        if not state["ok"]:
-            raise RuntimeError("429 RESOURCE_EXHAUSTED")
-
-        async def g():
-            yield NS(candidates=[NS(content=NS(parts=[NS(text="جواب نبيل", function_call=None, thought=False)]))],
-                     usage_metadata=NS(prompt_token_count=1000, candidates_token_count=400, thoughts_token_count=0, tool_use_prompt_token_count=0))
-        return g()
-    monkeypatch.setattr(main.genai, "Client", lambda **k: NS(aio=NS(models=NS(generate_content_stream=stream))))
-    monkeypatch.setattr(main.deepseek, "enabled", lambda: False)
+    monkeypatch.setattr(main.genai, "Client", lambda **k: object())             # any use of it would break the answer
     r = c.post("/api/chat/stream", json={"message": "شو هو الكسر؟"}, headers=H(s))
-    assert r.status_code == 200 and "جواب نبيل" in r.text
+    assert r.status_code == 200 and "جواب نبيل" in r.text and len(asked) == 2 and len({k for _, k in asked}) == 1
     b = bal(c, s)
-    assert b["openrouter_usd"] == 0 and b["platform_usd"] == pytest.approx(2 * (1000 * 0.30 + 400 * 2.50) / 1e6, rel=1e-3)
-    state["ok"] = False
+    assert b["spent_usd"] == pytest.approx(0.002)
+    up.clear()
     r = c.post("/api/chat/stream", json={"message": "وشو هو الجذر؟"}, headers=H(s))
-    assert '"error"' in r.text and bal(c, s)["platform_usd"] == b["platform_usd"] and bal(c, s)["held_usd"] == 0
+    assert '"error"' in r.text and "OpenRouter" not in r.text and "Gemini" not in r.text
+    assert bal(c, s)["spent_usd"] == b["spent_usd"] and bal(c, s)["held_usd"] == 0
 
 
 def test_numbering_continues_after_old_names(w):

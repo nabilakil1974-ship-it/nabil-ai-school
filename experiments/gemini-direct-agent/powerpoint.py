@@ -573,7 +573,7 @@ async def _run(jid: str, row, key: str, o: Order, hold: Optional[wallet.Hold]) -
                 _log(jid, 9, f"الصور ما تجهّزت ({str(exc)[:300]})؛ منكمّل برسوم داخل العرض", ok=False)
                 if isinstance(exc, Refused) and exc.status in (401, 402, 403):
                     raise
-        _set(jid, status="running", message="OpenRouter عم يكتب الشرائح ويبني العرض")
+        _set(jid, status="running", message="نبيل عم يكتب الشرائح ويبني العرض")
         user, container, worked, empty = _order(o, pics), "", 0, 0
         for turn in range(1, TRIES + 1):
             left, money = t_end - time.monotonic(), budget - meter.key_usd
@@ -604,13 +604,13 @@ async def _run(jid: str, row, key: str, o: Order, hold: Optional[wallet.Hold]) -
                         raise RuntimeError(a.error)
                     container, user = "", _order(o, pics)              # the old container is gone: a new one, from the start
                 else:
-                    _set(jid, message="OpenRouter مشغول، وعم نرجع نطلب منه")
+                    _set(jid, message="نبيل مشغول شوي، وعم يرجع يحاول")
                     await asyncio.sleep(max(0, min(15 * turn, left - 90)))
                 continue
             worked += 1
             known = a.containers or ([container] if container else [])
             try:
-                _set(jid, message="عم نستلم الملف من OpenRouter ونفحصه")
+                _set(jid, message="نبيل عم يفحص العرض شريحة شريحة")
                 got, container = await _fetch_file(jid, key, known)
                 now = await run_in_threadpool(check, got)
                 score = lambda x: (_fatal(x), len(x["faults"]))
