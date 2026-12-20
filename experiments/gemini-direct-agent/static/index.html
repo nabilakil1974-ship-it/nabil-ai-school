@@ -814,7 +814,7 @@ function stopRecognitionSafely(){
 }
 function stopAll(){turnEpoch++;invalidateEpochsBefore(turnEpoch);if(controller){try{controller.abort()}catch(_){}}controller=null;stopRecognitionSafely();stopActivePlayback();pendingSpeech=0;streamFinished=false;busy=false;sentenceBuffer='';}
 function addMessage(text,kind){
- const el=document.createElement('div');el.className='msg '+kind;el.textContent=text;
+ const el=document.createElement('div');el.className='msg '+kind;el.dir='auto';el.textContent=text;
  chat.append(el);chat.scrollTop=chat.scrollHeight;return el;
 }
 function langFor(text){
