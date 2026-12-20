@@ -67,6 +67,38 @@ async def openrouter_answer(system: str, msgs: list, key: str = "") -> str:
     return (j["choices"][0]["message"].get("content") or "").strip()
 
 
+async def openrouter_stream(system: str, msgs: list, key: str) -> AsyncIterator[str]:
+    """The same answer, word by word as it is written: Nabil starts speaking after his first sentence instead of after the last."""
+    import httpx
+    model, said, usage = os.getenv("NABIL_CLASS_CHAT_MODEL", "google/" + MODEL), 0, None
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=15)) as c:
+        async with c.stream("POST", "https://openrouter.ai/api/v1/chat/completions",
+                            headers={"Authorization": f"Bearer {key}", "HTTP-Referer": "https://nabil-one-assistant-trial.onrender.com", "X-Title": "NABIL AI"},
+                            json={"model": model, "messages": [{"role": "system", "content": system}] + msgs, "temperature": 0.4,
+                                  "max_tokens": 1800, "stream": True, "usage": {"include": True}}) as r:
+            if r.status_code != 200:
+                raise RuntimeError(f"openrouter chat {r.status_code}: {(await r.aread())[:200]!r}")
+            try:
+                async for line in r.aiter_lines():
+                    if not line.startswith("data:") or line[5:].strip() == "[DONE]":
+                        continue
+                    ev = json.loads(line[5:])
+                    if ev.get("error"):
+                        raise RuntimeError("openrouter chat: " + str(ev["error"].get("message"))[:200])
+                    usage = ev.get("usage") or usage
+                    piece = ((ev.get("choices") or [{}])[0].get("delta") or {}).get("content") or ""
+                    if piece:
+                        said += len(piece)
+                        yield piece
+            finally:                                  # also when the pupil interrupts: what was written has been paid for
+                if said or usage:
+                    ai_meter.record(model, usage, on_key=True, tin=(len(system) + sum(len(m["content"]) for m in msgs)) / 3, tout=said / 3)
+
+
+ORDERED = ("\nرتّب جوابك: جملة أولى تعطي الفكرة مباشرة وبثقة، ثم كل خطوة بسطر وحدها تبدأ بـ«أولاً» و«ثانياً» و«ثالثاً»، مع سبب كل خطوة بكلمات قليلة،"
+           " ثم سطر أخير فيه الجواب النهائي. لا مقدّمات ولا تكرار، وتأكّد من الحساب قبل أن تكتبه.")
+
+
 def gkey() -> str:
     """Written answers always use the free key; only the teacher's own device gets the paid class voice (see _gemini_voice)."""
     return API_KEY
@@ -251,8 +283,8 @@ SAMPLE_AR = ("يا أبطال، اليوم رح نتعرّف على المجمو
 @app.get("/api/tts")
 async def tts_route(t: str, v: str = "rami", request: Request = None):
     await _student_or_admin(request)
-    if v == "gemini":
-        ck = _code_key(request)                            # a paying code: Nabil's good voice on the code's own OpenRouter key
+    ck = _code_key(request)                                # a paying code: only Nabil's good voice, on the code's own OpenRouter key
+    if v == "gemini" or ck:
         return await _gemini_voice(t, paid=class_device(request) or bool(ck), or_key=ck, class_session=class_device(request))
     try:
         audio = await tts.synth(t, v)
@@ -292,15 +324,16 @@ async def _gemini_voice(t: str, paid: bool = False, or_key: str = "", class_sess
             if or_key:
                 if class_session:
                     _CLASS["used"] += 1
-                try:
-                    pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(or_key, text), timeout=35)
-                    ai_meter.record("tts", on_key=True, usd=_voice_usd(text))    # OpenRouter's audio answer carries no cost
-                except Exception as exc:
-                    if class_session or not API_KEY or _GEM_OFF["day"] == today:
-                        raise
-                    logger.warning("voice on the code's key failed (%s); Nabil's free voice, same wallet", type(exc).__name__)
-                    pcm = await asyncio.wait_for(lesson_audio.gemini_pcm(API_KEY, text), timeout=25)
-                    ai_meter.record("tts", on_key=False, usd=_voice_usd(text))
+                # Ustaz Nabil's rule: on a code, this voice only. A second try on the same key, never a free voice or another speaker.
+                for attempt in (1, 2):
+                    try:
+                        pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(or_key, text), timeout=25)
+                        break
+                    except Exception as exc:
+                        logger.warning("voice on the code's key failed, try %s (%s): %s", attempt, type(exc).__name__, str(exc)[:200])
+                        if attempt == 2:
+                            raise
+                ai_meter.record("tts", on_key=True, usd=_voice_usd(text))        # OpenRouter's audio answer carries no cost
             elif paid and CLASS_OR_KEY:
                 _CLASS["used"] += 1
                 pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(CLASS_OR_KEY, text), timeout=35)
@@ -1060,13 +1093,23 @@ async def chat_stream(payload: MessageRequest, request: Request = None):
             try:
                 msgs = [{"role": "user" if t.role == "user" else "assistant", "content": t.text} for t in payload.history[-8:]]
                 msgs.append({"role": "user", "content": message})
-                text = await openrouter_answer(SYSTEM_INSTRUCTIONS, msgs, **({"key": code_key} if code_key else {}))
+                if code_key:
+                    async for piece in openrouter_stream(SYSTEM_INSTRUCTIONS + ORDERED, msgs, code_key):
+                        received = True
+                        yield ndjson({"type": "delta", "text": piece})
+                    if received:
+                        yield ndjson({"type": "done"})
+                        return
+                text = "" if code_key else await openrouter_answer(SYSTEM_INSTRUCTIONS, msgs)
                 if text:
                     yield ndjson({"type": "delta", "text": text})
                     yield ndjson({"type": "done"})
                     return
             except Exception as exc:
                 logger.warning("answer via OpenRouter failed (%s): %s — Gemini next, same wallet", type(exc).__name__, str(exc)[:300])
+                if received:                                  # cut in the middle: what came stays, nothing is started again
+                    yield ndjson({"type": "done"})
+                    return
         if client is None:
             _mark_failed()
             yield ndjson({"type": "error", "text": "تعذر الاتصال بـ OpenRouter، ولم يُضبط مفتاح Gemini كمسار احتياطي."})

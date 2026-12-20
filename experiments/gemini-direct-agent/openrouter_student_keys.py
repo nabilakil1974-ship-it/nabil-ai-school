@@ -414,7 +414,7 @@ async def _refresh(r) -> Dict[str, Any]:
             status = "active"
             conn.execute(update(_codes).where(_codes.c.id == r.id).values(status=status))
     left = t["percent_left"]
-    return {"percent_left": left, "left_usd": t["left_usd"], "limit_usd": t["limit_usd"], "status": status, "stations": STATIONS, "package": r.package,
+    return {"percent_left": left, "status": status, "stations": STATIONS, "package": r.package,
             "label": PACKAGES[r.package]["label"], "services": PACKAGES[r.package]["services"]}
 
 

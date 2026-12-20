@@ -1,8 +1,9 @@
 /* NABIL wallet (browser side) — the SAME file, byte for byte, on the platform and on the teacher/board pages.
    Every request to the platform carries the activation code's session. The server answers:
-     409 need_approval → the price is shown; nothing runs until «موافق» (then the SAME operation is sent again)
+     409 need_approval → only for a service that takes a big share of the balance: the share in %, nothing runs until «موافق»
      402 wallet empty / none / revoked → «اطلب كود جديد — 70114995», with a box to type the new code.
-   The balance is a small bar in dollars, always inside the page's own flow: it never floats over a button, a lesson or a board.
+   The student sees one thing: «الباقي من رصيدك», a bar that goes down from 100 %. No money, tokens, model or cost, ever. It is refreshed
+   after every service and once a minute, always inside the page's own flow: it never floats over a button, a lesson or a board.
    Config (optional, before this script): window.NABIL_WALLET = {api: 'https://nabil-openrouter-ali.onrender.com'} */
 (function () {
   if (window.__nabilWallet) return; window.__nabilWallet = 1;
@@ -34,9 +35,8 @@
       u.hash = (u.hash && u.hash !== '#' ? u.hash + '&' : '#') + 'nabil_cs=' + s; a.href = u.toString(); } catch (x) {}
   }, true);
   function ls(k, v) { try { if (v === undefined) return localStorage[k]; if (v === null) delete localStorage[k]; else localStorage[k] = v; } catch (e) { return undefined; } }
-  function money(x) { x = Number(x) || 0; return (x > 0 && x < 0.01 ? '0.01' : x.toFixed(2)) + '$'; }
+  function share(x) { x = Number(x) || 0; return (x >= 10 || x === Math.round(x) ? Math.ceil(x) : x.toFixed(1)) + '%'; }
   function opId() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); }
-  function today() { return new Date().toISOString().slice(0, 10); }
   function ours(url) { try { var u = new URL(url, location.href); return u.origin === location.origin || u.origin === new URL(API).origin; } catch (e) { return false; } }
   function zoomed() { return screen.width < 700 && innerWidth > 900 ? (innerWidth / screen.width * 0.92).toFixed(2) : 1; }   // a phone showing the page at desktop width: the card keeps its real size
   function box(html) {
@@ -53,16 +53,14 @@
   }
   function approve(d) {
     var q = d.quote || {};
-    var auto = q.kind === 'metered' && ls('nabilOk_' + q.service) === today();
-    if (auto) { note(q.text || ''); return Promise.resolve(true); }
     return new Promise(function (res) {
       var g = box('<h3 style="margin:0 0 8px">قبل ما نبلّش</h3><p style="font-size:1.1em;line-height:1.7;margin:0 0 6px">' + esc(q.text) + '</p>' +
-        '<p style="color:#555;margin:0 0 14px">' + (typeof d.left_usd === 'number' ? 'رصيدك: <b dir="ltr">' + money(d.left_usd) + '</b>. ' : '') + 'بينخصم بس إذا نجحت الخدمة.</p>' +
+        '<p style="color:#555;margin:0 0 14px">' + 'بينخصم بس إذا نجحت الخدمة.</p>' +
         '<button data-a="1" style="width:100%;font:inherit;padding:12px;border:0;border-radius:10px;background:#1a7f37;color:#fff;cursor:pointer">موافق</button>' +
         '<button data-a="0" style="margin-top:8px;width:100%;font:inherit;padding:10px;border:1px solid #aaa;border-radius:10px;background:#fff;color:#171717;cursor:pointer">إلغاء</button>');
       g.addEventListener('click', function (e) {
         var a = e.target.getAttribute && e.target.getAttribute('data-a'); if (a == null) return;
-        g.remove(); if (a === '1' && q.kind === 'metered') ls('nabilOk_' + q.service, today()); res(a === '1');
+        g.remove(); res(a === '1');
       });
     });
   }
@@ -92,16 +90,16 @@
         .then(function () { b.disabled = false; });
     };
   }
-  // What is left, in dollars, with a thin bar. Where the page has a header it sits inside it; a page that scrolls gets a slim strip
+  // «الباقي من رصيدك»: a bar with its percentage. Where the page has a header it sits inside it; a page that scrolls gets a slim strip
   // on top; a full-screen lesson board (nothing scrolls) only gets a 4 px line on its upper edge that lets every tap through.
   var badge = null;
   var inFrame = (function () { try { return window.top !== window; } catch (e) { return true; } })();
-  var CSS = '#nabil-balance{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;box-sizing:border-box;margin:0;padding:5px 10px;border:1px solid #398c78;border-radius:999px;background:#102f39;color:#f4fff9;font:600 12px/1.3 system-ui,Tahoma,sans-serif;direction:rtl;white-space:nowrap}' +
-    '#nabil-balance b{font-size:14px;color:#8df0bd;direction:ltr;unicode-bidi:isolate}#nabil-balance .nbt{display:block;width:54px;height:6px;border-radius:9px;overflow:hidden;background:#284653}' +
-    '#nabil-balance .nbf{display:block;height:100%;border-radius:9px;background:#3fd18f;transition:width .25s}#nabil-balance.mid{border-color:#bf8700}#nabil-balance.mid .nbf{background:#e8b84b}#nabil-balance.low{border-color:#ef6262}#nabil-balance.low .nbf{background:#ef6262}' +
-    '#nabil-balance.strip{display:flex;width:max-content;max-width:100%;margin:6px auto}' +
-    '#nabil-balance.line{position:fixed;top:0;left:0;right:0;width:100%;height:4px;padding:0;border:0;border-radius:0;background:transparent;pointer-events:none;z-index:2147483000}#nabil-balance.line>span:not(.nbt),#nabil-balance.line>b{display:none}#nabil-balance.line .nbt{width:100%;height:4px;border-radius:0;background:transparent}' +
-    '#nabil-balance.big{font-size:19px;padding:8px 16px;gap:12px}#nabil-balance.big b{font-size:25px}#nabil-balance.big .nbt{width:80px;height:9px}@media(max-width:700px){#nabil-balance{padding:4px 8px;gap:6px;font-size:11px}#nabil-balance b{font-size:13px}#nabil-balance .nbt{width:34px}#nabil-balance.inhead .nbl{display:none}}@media print{#nabil-balance{display:none!important}}';
+  var CSS = '#nabil-balance{display:inline-grid;grid-template-columns:auto auto;align-items:center;gap:1px 8px;flex:0 0 auto;box-sizing:border-box;margin:0;padding:4px 10px;border:1px solid #398c78;border-radius:12px;background:#102f39;color:#f4fff9;font:600 11px/1.25 system-ui,Tahoma,sans-serif;direction:rtl;white-space:nowrap}' +
+    '#nabil-balance .nbl{grid-column:1}#nabil-balance b{grid-column:2;grid-row:1/3;font-size:15px;color:#8df0bd;direction:ltr;unicode-bidi:isolate}#nabil-balance .nbt{grid-column:1;display:block;width:100%;height:6px;border-radius:9px;overflow:hidden;background:#284653}' +
+    '#nabil-balance .nbf{display:block;height:100%;border-radius:9px;background:#3fd18f;transition:width .4s}#nabil-balance.mid{border-color:#bf8700}#nabil-balance.mid .nbf{background:#e8b84b}#nabil-balance.low{border-color:#ef6262}#nabil-balance.low .nbf{background:#ef6262}' +
+    '#nabil-balance.strip{display:grid;width:max-content;max-width:100%;margin:6px auto}' +
+    '#nabil-balance.line{position:fixed;display:block;top:0;left:0;right:0;width:100%;height:4px;padding:0;border:0;border-radius:0;background:transparent;pointer-events:none;z-index:2147483000}#nabil-balance.line>span:not(.nbt),#nabil-balance.line>b{display:none}#nabil-balance.line .nbt{width:100%;height:4px;border-radius:0;background:transparent}' +
+    '#nabil-balance.big{font-size:17px;padding:8px 16px;gap:3px 12px}#nabil-balance.big b{font-size:25px}#nabil-balance.big .nbt{height:9px}@media(max-width:700px){#nabil-balance{padding:3px 8px;gap:1px 6px;font-size:10px}#nabil-balance b{font-size:13px}#nabil-balance .nbt{height:5px}}@media print{#nabil-balance{display:none!important}}';
   function place() {                              // the element to sit in, and how
     var slot = document.querySelector('[data-balance]'); if (slot) return {at: slot, cls: 'inhead'};
     var head = document.querySelector('#app > header') || document.querySelector('body > header, main > header, header');
@@ -110,24 +108,24 @@
     var fixed = /hidden|clip/.test(getComputedStyle(document.body).overflowY) || /hidden/.test(getComputedStyle(document.documentElement).overflowY);
     return {at: document.body, cls: fixed ? 'line' : 'strip', first: !fixed};
   }
-  function showBadge(d, session) {                // d: {left_usd, percent_left}
+  function showBadge(d, session) {                // d: {percent_left}
     if (session && ls(KEY) !== session) return;
-    if (!document.body || inFrame || !d || typeof d.left_usd !== 'number') return;   // inside the live-Nabil panel: the page around it shows the balance
+    if (!document.body || inFrame || !d || typeof d.percent_left !== 'number') return;   // inside the live-Nabil panel: the page around it shows the balance
     if (!badge) {
       var css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);
       badge = document.createElement('div'); badge.id = 'nabil-balance'; badge.setAttribute('role', 'status');
-      badge.innerHTML = '<span class="nbl">رصيدك</span><b></b><span class="nbt"><i class="nbf"></i></span>';
+      badge.innerHTML = '<span class="nbl">الباقي من رصيدك</span><b></b><span class="nbt"><i class="nbf"></i></span>';
     }
     var p = place(), pct = Math.max(0, Math.min(100, Number(d.percent_left) || 0));
     if (badge.parentNode !== p.at) p.first ? p.at.insertBefore(badge, p.at.firstChild) : p.at.appendChild(badge);
     var big = p.cls !== 'line' && screen.width < 700 && innerWidth > 900 ? ' big' : '';      // a phone showing the page at desktop width: everything is shrunk, the balance must stay readable
     badge.className = p.cls + big + (pct <= 10 ? ' low' : pct <= 30 ? ' mid' : '');
-    badge.querySelector('b').textContent = money(d.left_usd);
+    badge.querySelector('b').textContent = share(pct);
     badge.querySelector('.nbf').style.width = pct + '%';
-    badge.setAttribute('aria-label', 'رصيدك الباقي ' + money(d.left_usd)); badge.title = 'رصيدك الباقي';
+    badge.setAttribute('aria-label', 'الباقي من رصيدك ' + share(pct)); badge.title = 'الباقي من رصيدك';
     var last = +(ls('nabilLastAlert') || 101), st = [30, 10];
-    for (var i = st.length - 1; i >= 0; i--) if (last > st[i] && pct <= st[i] && pct > 0) { note('باقي برصيدك ' + money(d.left_usd)); break; }
-    ls('nabilLastBal', JSON.stringify({left_usd: d.left_usd, percent_left: pct})); ls('nabilLastPctSession', session || ls(KEY) || ''); ls('nabilLastAlert', String(pct));
+    for (var i = st.length - 1; i >= 0; i--) if (last > st[i] && pct <= st[i] && pct > 0) { note('الباقي من رصيدك ' + share(pct)); break; }
+    ls('nabilLastBal', JSON.stringify({percent_left: pct})); ls('nabilLastPctSession', session || ls(KEY) || ''); ls('nabilLastAlert', String(pct));
   }
   function lastKnown() { try { return ls('nabilLastPctSession') === ls(KEY) ? JSON.parse(ls('nabilLastBal')) : null; } catch (e) { return null; } }
   // The balance reached 0: the platform stops here, at once, with the same «اكتب كودك / اطلب كود جديد» card, on any page.
@@ -135,7 +133,7 @@
     if (document.getElementById('nabil-wallet-empty')) return;
     ls('nabilGateOk', null);
     try { window.speechSynthesis.cancel(); document.querySelectorAll('audio,video').forEach(function (m) { m.pause(); }); } catch (e) {}
-    showBadge({left_usd: 0, percent_left: 0});
+    showBadge({percent_left: 0});
     empty({wallet: 'empty', message: msg || 'خلص رصيدك. اكتب كود جديد أو تواصل مع الأستاذ نبيل على واتساب.'});
     tell('wallet-empty');
   }

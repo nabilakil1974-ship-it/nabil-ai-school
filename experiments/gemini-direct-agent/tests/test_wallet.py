@@ -40,17 +40,37 @@ def test_voice_runs_without_window_charged_once_after_success(w, monkeypatch):
     _, s = phone(c)
     calls = []
 
-    async def fake_synth(t, v):
-        calls.append(t)
-        return b"MP3"
-    monkeypatch.setattr(tts, "synth", fake_synth)
-    op = uuid.uuid4().hex
-    r = c.get("/api/tts", params={"t": "مرحبا " * 200, "v": "rami"}, headers={**TEACHER, **H(s, op)})
-    assert r.status_code == 200 and r.content == b"MP3" and len(calls) == 1     # conversation/voice: no price window, it just runs
+    async def pcm(key, t):
+        calls.append(key)
+        return b"\0\0" * 2400
+
+    async def never(*a):
+        raise AssertionError("a code never hears Rami or the free voice")
+    monkeypatch.setattr(main.lesson_audio, "openrouter_pcm", pcm); monkeypatch.setattr(main.lesson_audio, "mp3_of", lambda p: b"MP3")
+    monkeypatch.setattr(tts, "synth", never); monkeypatch.setattr(main.lesson_audio, "gemini_pcm", never)
+    op, text = uuid.uuid4().hex, "مرحبا " * 200
+    r = c.get("/api/tts", params={"t": text, "v": "rami"}, headers={**TEACHER, **H(s, op)})
+    assert r.status_code == 200 and r.content == b"MP3" and len(calls) == 1 and calls[0].startswith("sk-")     # no window, on the code's own key
     b1 = bal(c, s)
-    assert b1["platform_usd"] > 0 and b1["openrouter_usd"] == 0          # served free, still charged at the paid market price
-    r = c.get("/api/tts", params={"t": "مرحبا " * 200, "v": "rami"}, headers={**TEACHER, **H(s, op, ok=True)})
-    assert r.status_code == 200 and bal(c, s)["platform_usd"] == b1["platform_usd"]   # same operation again: no second charge
+    assert b1["spent_usd"] > 0 and b1["platform_usd"] == pytest.approx(b1["openrouter_usd"], rel=0.02)      # 2 × the cost
+    r = c.get("/api/tts", params={"t": text, "v": "rami"}, headers={**TEACHER, **H(s, op, ok=True)})
+    assert r.status_code == 200 and bal(c, s)["spent_usd"] == b1["spent_usd"]   # same operation again: no second charge
+
+
+def test_code_voice_tries_twice_then_says_no_and_takes_nothing(w, monkeypatch):
+    c, _, _ = w
+    _, s = phone(c)
+    n = []
+
+    async def down(key, t):
+        n.append(1)
+        raise RuntimeError("503")
+
+    async def never(*a):
+        raise AssertionError("no other voice")
+    monkeypatch.setattr(main.lesson_audio, "openrouter_pcm", down); monkeypatch.setattr(main.lesson_audio, "gemini_pcm", never); monkeypatch.setattr(tts, "synth", never)
+    r = c.get("/api/tts", params={"t": "جملة ما بتوصل", "v": "gemini"}, headers={**TEACHER, **H(s)})
+    assert r.status_code == 503 and len(n) == 2 and bal(c, s)["spent_usd"] == 0 and bal(c, s)["held_usd"] == 0
 
 
 def test_failure_is_not_charged(w, monkeypatch):
@@ -79,7 +99,7 @@ def test_fixed_exam_price_and_empty_wallet(w, monkeypatch):
     by_hand(c, exam_make=0.5)
     body = {"grade": 9, "subject": "math", "custom_lessons": "الكسور"}
     r = c.post("/api/exams", json=body, headers={**TEACHER, **H(s)})
-    assert r.status_code == 409 and "0.50$" in r.json()["detail"]["quote"]["text"]
+    assert r.status_code == 409 and "50٪ من رصيدك" in r.json()["detail"]["quote"]["text"] and "$" not in r.json()["detail"]["quote"]["text"]
     assert c.post("/api/exams", json=body, headers={**TEACHER, **H(s, ok=True)}).status_code == 200
     assert c.post("/api/exams", json=body, headers={**TEACHER, **H(s, ok=True)}).status_code == 200
     b = bal(c, s)
@@ -133,7 +153,7 @@ def test_grading_by_hand_price_charged_for_read_sheets(w, monkeypatch):
             return {"status": "done", "results": [{}] * 5}                             # 2 sheets were unreadable
     monkeypatch.setattr(main, "exam_store", lambda: FakeExams())
     r = c.post("/api/exams/3/grade", content=b"%PDF", headers={**TEACHER, **H(s)})
-    assert r.status_code == 409 and "2.25$" in r.json()["detail"]["quote"]["text"]                 # 3 packs = 2.25 of 5 $
+    assert r.status_code == 409 and "45٪" in r.json()["detail"]["quote"]["text"]                 # 3 packs = 2.25 of 5 $
     r = c.post("/api/exams/3/grade", content=b"%PDF", headers={**TEACHER, **H(s, ok=True)})
     assert r.status_code == 200
     import time
@@ -167,9 +187,9 @@ def test_server_hold_settle_needs_secret_and_counts_openrouter(w, monkeypatch):
     _, s = phone(c, "PREMIUM", 2.0)
     assert c.post("/api/wallet/hold", json={"session": s, "service": "ask"}).status_code == 403
     sec = {"x-nabil-wallet-secret": "srv"}
-    r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_make", "op": "o0"})
+    r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_make", "units": 10, "op": "o0"})
     d = r.json()["detail"]
-    assert r.status_code == 409 and "$" in d["quote"]["text"] and d["left_usd"] == 2.0
+    assert r.status_code == 409 and "٪" in d["quote"]["text"] and "$" not in d["quote"]["text"] and "left_usd" not in d
     assert c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "ask", "op": "o1", "approved": True}).status_code == 200
     r = c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "o1", "service": "ask", "ok": True, "in_chars": 3000, "out_chars": 6000, "provider": "gemini-free"}).json()
     assert r["charged"] > 0
@@ -195,7 +215,7 @@ def test_admin_edits_prices_and_table(w):
     _, s = phone(c, "TEACHER", 6.0)
     assert c.get("/api/wallet/my-prices", headers={"x-nabil-code-session": s}).status_code == 404            # no price list any more
     b = c.get("/api/wallet/balance", headers={"x-nabil-code-session": s}).json()
-    assert b["percent_left"] == 100 and b["left_usd"] == b["limit_usd"] > 0
+    assert b["percent_left"] == 100 and not any("usd" in k for k in b) and not any("price" in x for x in b["recent"])      # the student sees a percentage, nothing else
 
 
 def test_admin_sees_student_name_and_key_name(w):
@@ -268,9 +288,12 @@ def test_grading_price_follows_measured_cost_under_an_approved_ceiling(w):
     c, _, _ = w
     _, s = phone(c, "TEACHER", 20.0)
     sec = {"x-nabil-wallet-secret": "srv"}
-    r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_grade", "units": 2, "op": "x"})
+    r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_grade", "units": 25, "op": "x"})
     text = r.json()["detail"]["quote"]["text"]
-    assert r.status_code == 409 and "حوالي 0.18$" in text and "يتخطّى 0.20$" in text      # 2 students × 2 × 0.045, never above 0.10 a student
+    assert r.status_code == 409 and "حوالي 12٪" in text and "يتخطّى 13٪" in text and "$" not in text      # 25 students × 2 × 0.045 of 20 $, never above 0.10 a student
+    r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_grade", "units": 2, "op": "y"})
+    assert r.status_code == 200 and r.json()["held"] == pytest.approx(0.20)                              # a small one: silent
+    c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "y", "service": "exam_grade", "ok": False})
 
     def grade(op, usd, units=1):
         assert c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_grade", "units": units, "op": op, "approved": True}).status_code == 200
@@ -290,11 +313,11 @@ def test_balance_checked_with_openrouter_before_every_request_and_stops_at_zero(
     hold = lambda op, service="ask": c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": service, "op": op})
     assert hold("h1").status_code == 200 and sum(1 for x in fake.calls if x[1] == "/key") == n + 1
     c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "h1", "service": "ask", "ok": False})
-    fake.usage[key] = 0.999                                                                           # almost nothing left
+    fake.usage[key] = 0.988                                                                           # almost nothing left
     r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "ask", "op": "h2"})
-    assert r.status_code == 200 and r.json()["held"] == pytest.approx(0.001)                          # the last question runs on what is left
-    t = c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "h2", "service": "ask", "ok": True, "real_cost": 0.004, "key_cost": 0.001}).json()
-    assert t["percent_left"] == 0 and t["charged"] == pytest.approx(0.001)
+    assert r.status_code == 200 and r.json()["held"] == pytest.approx(0.012)                          # the last question runs on what is left
+    t = c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "h2", "service": "ask", "ok": True, "real_cost": 0.040, "key_cost": 0.010}).json()
+    assert t["percent_left"] == 0 and t["charged"] == pytest.approx(0.012)
     fake.usage[key] = 1.0                                                                             # OpenRouter's own counter caught up
     r = hold("h3")
     assert r.status_code == 402 and r.json()["detail"]["wallet"] == "empty"
@@ -393,3 +416,20 @@ def test_paying_code_speaks_on_its_own_key_and_wallet_adds_only_the_margin(w, mo
         op = cx.execute(W.select(W.ops).where(W.ops.c.status == "charged")).first()
     assert op.provider == "m:openrouter" and op.key_cost_usd > 0
     assert op.platform_usd == pytest.approx(op.price_usd - op.key_cost_usd) and op.price_usd == pytest.approx(2 * op.key_cost_usd, rel=1e-3)
+
+
+def test_live_answer_streams_word_by_word_and_costs_twice(w, monkeypatch):
+    c, _, _ = w
+    _, s = phone(c)
+    got = {}
+
+    async def stream(system, msgs, key):
+        got.update(system=system, key=key)
+        for t in ("أولاً نجمع. ", "ثانياً نقسم. ", "الجواب 4."):
+            yield t
+        main.ai_meter.record("google/x", {"cost": 0.01}, on_key=True)
+    monkeypatch.setattr(main, "openrouter_stream", stream)
+    r = c.post("/api/chat/stream", json={"message": "كيف منحسب المعدل؟"}, headers=H(s))
+    ev = [json.loads(x) for x in r.text.splitlines() if x.strip()]
+    assert [e["type"] for e in ev] == ["delta", "delta", "delta", "done"] and got["key"].startswith("sk-") and "أولاً" in got["system"]
+    assert bal(c, s)["spent_usd"] == pytest.approx(0.02)

@@ -6,11 +6,12 @@
 * One ledger per code: what OpenRouter itself spent on the code's own key + what the platform charged. What is left =
   the code's allowance − both − what is reserved right now.
 * Before a request: the balance is checked here on the server; if it is not enough → 402 «اطلب كود جديد — 70114995».
-* The price is shown first (409 need_approval); nothing runs until the student/teacher approves.
+* The charge is silent: the student only sees «الباقي من رصيدك» go down from 100 %. A service that may take a tenth or more of what is
+  left is confirmed first (409 need_approval), as a share of the balance. Money, tokens and models are shown to Ustaz Nabil only.
 * The money moves only after success: hold → settle(ok) charges once; a failure releases it (and what a failed call already
   spent on the code's own key is given back on the platform's side); the same operation id can never be charged twice.
-* Ustaz Nabil's rule (20/12, it was ×3): every price = 2 × what OpenRouter really took. `multiplier` is that 2. Before a fixed-price
-  service the student approves a ceiling in dollars («حوالي … وما بيتخطّى …»); what is taken is 2 × the measured cost, never above it.
+* Ustaz Nabil's rule (20/12, it was ×3): every price = 2 × what OpenRouter really took. `multiplier` is that 2. A fixed-price
+  service has a ceiling that is held before it starts; what is taken is 2 × the measured cost, never above it.
 * `cap` is a hard price per unit whatever the cost was: grading never passes 0.10 $ a student (30 students = 3 $ at most).
   Things that cost nothing to serve (saved lessons, ready exams) keep the small price he set.
 * Prices and market rates are edited from the admin page (stored in the database, defaults below).
@@ -38,11 +39,6 @@ import openrouter_student_keys as osk
 router = APIRouter()
 _meta = MetaData()
 _lock = asyncio.Lock()
-
-def usd(x: float) -> str:
-    """Money as the student reads it: 3.00$, 0.17$, 0.004$, «أقل من 0.001$»."""
-    return "أقل من 0.001$" if x < 0.001 else (f"{x:.2f}$" if x >= 0.01 else f"{x:.3f}$")
-
 
 NEW_CODE = "خلص رصيدك. اطلب كود جديد — 70114995 (الأستاذ نبيل، واتساب)"
 
@@ -78,8 +74,8 @@ settings = Table(
 DEFAULT_PRICES: Dict[str, Dict[str, Any]] = {
     "lesson_prep":    {"label": "تحضير درس", "kind": "fixed", "price": None, "per": 1, "unit": "تحضير", "need": "prep", "real": 0.016},
     "ready_prep":     {"label": "تحضير جاهز", "kind": "fixed", "price": 0.05, "per": 1, "unit": "تحضير", "need": "lessons", "real": 0.0},
-    "powerpoint":     {"label": "عرض PowerPoint", "kind": "fixed", "price": None, "per": 1, "unit": "عرض", "need": "prep", "real": 0.09},
-    "powerpoint_pics": {"label": "عرض PowerPoint مع صور", "kind": "fixed", "price": None, "per": 1, "unit": "عرض", "need": "prep", "real": 0.19},
+    "powerpoint":     {"label": "عرض PowerPoint", "kind": "fixed", "price": None, "per": 1, "unit": "عرض", "need": "prep", "real": 0.70},
+    "powerpoint_pics": {"label": "عرض PowerPoint مع صور", "kind": "fixed", "price": None, "per": 1, "unit": "عرض", "need": "prep", "real": 0.86},
     "exam_make":      {"label": "مسابقة (أسئلة + أسس التصحيح)", "kind": "fixed", "price": None, "per": 1, "unit": "مسابقة", "need": "exams", "real": 0.025},
     # one student's copy (about 6 pages): two light readings, the open exercises once more on a stronger model, inside a hard
     # budget (exams.py). Token estimate, not yet measured live. `cap`: a class of 30 never pays more than 3 $.
@@ -101,7 +97,8 @@ DEFAULT_RATES: Dict[str, float] = {"text_in": 0.30, "text_out": 2.50, "chars_per
                                    "voice_chars_per_sec": 13.0, "image": 0.0504, "typical_in_chars": 3000, "typical_out_chars": 2400,
                                    "multiplier": 2.0}
 CEILING = 1.5                 # the approved ceiling of a cost-based service = 1.5 × its usual price
-DUST = 1e-4                   # less than this is an empty balance: the card shows, nothing can be bought with it
+DUST = 0.01                   # the safety floor: at or under one cent the balance is finished, the card shows, nothing runs
+BIG = 0.10                    # a service that may take this share of what is left is confirmed first (in %, never in money)
 MEASURED = "m:"               # provider prefix of operations whose real cost was measured, not assumed
 PRICES_KEY = "prices_x2"      # prices saved under the ×2 rule (the older «prices» row stays in the database, unused)
 HOLD_MINUTES = {"exam_grade": 180, "timetable": 60, "powerpoint": 40, "powerpoint_pics": 40}
@@ -229,7 +226,7 @@ def totals(row, conn=None) -> Dict[str, Any]:
     left = max(0.0, limit - spent)
     return {"limit_usd": limit, "openrouter_usd": round(key_usage, 6), "platform_usd": round(platform, 6), "spent_usd": round(spent, 6),
             "held_usd": round(held, 6), "left_usd": round(left, 6), "available_usd": round(max(0.0, left - held), 6),
-            "percent_left": 0 if not limit or left <= DUST else max(1, min(100, round(100 * left / limit)))}
+            "percent_left": 0 if not limit or left <= DUST else max(0.1, min(100.0, math.ceil(1000 * left / limit) / 10))}
 
 
 def _session_row(request: Request, session: str = ""):
@@ -274,11 +271,14 @@ async def hold(row, service: str, units: float, op_id: str, approved: bool) -> H
                 q["hold"] = t["available_usd"]                  # the last question: answered with what is left, then the balance is 0
             if exhausted or t["available_usd"] + 1e-9 < q["hold"]:
                 msg = NEW_CODE if exhausted else "رصيدك المتبقي لا يكفي لتنفيذ هذه الخدمة. اختر خدمة أقل كلفة أو جدّد اشتراكك."
-                raise HTTPException(status_code=402, detail={"wallet": "empty" if exhausted else "insufficient", "message": msg, "phone": "70114995", "percent_left": t["percent_left"], "left_usd": t["left_usd"]})
-            if not approved and q["kind"] == "fixed":           # the price first, in dollars; nothing runs before «موافق»
-                text = f"{q['label']}: السعر {usd(q['price'])}" if q["hold"] <= q["price"] * 1.001 else \
-                    f"{q['label']}: السعر حوالي {usd(q['price'])}، وما بيتخطّى {usd(q['hold'])}"
-                raise HTTPException(status_code=409, detail={"need_approval": True, "op": op_id, "percent_left": t["percent_left"], "left_usd": t["left_usd"],
+                raise HTTPException(status_code=402, detail={"wallet": "empty" if exhausted else "insufficient", "message": msg, "phone": "70114995", "percent_left": t["percent_left"]})
+            # Ustaz Nabil's rule (20/12): the student sees one thing, «الباقي من رصيدك» going down from 100 %. The charge is silent;
+            # only a service that may take a tenth or more of what is left says so first, as a share of the balance.
+            if not approved and q["kind"] == "fixed" and q["hold"] >= BIG * t["available_usd"]:
+                share = lambda x: max(1, math.ceil(100 * x / max(t["limit_usd"], 1e-9)))
+                lo, hi = share(q["price"]), share(q["hold"])
+                text = f"{q['label']}: بياخد حوالي {lo}٪ من رصيدك" + (f"، وما بيتخطّى {hi}٪" if hi > lo else "") + f". الباقي معك هلّق {t['percent_left']:g}٪."
+                raise HTTPException(status_code=409, detail={"need_approval": True, "op": op_id, "percent_left": t["percent_left"],
                                                              "quote": {"service": service, "label": q["label"], "kind": "fixed",
                                                                        "text": text}})
             exp = _now() + timedelta(minutes=HOLD_MINUTES.get(service, 20))
@@ -383,13 +383,12 @@ async def balance(request: Request):
     await osk._refresh(row)                                     # OpenRouter's own usage on the key, fresh
     with _engine().connect() as c:
         row = c.execute(select(osk._codes).where(osk._codes.c.id == row.id)).first()
-        recent = c.execute(select(ops.c.service, ops.c.price_usd, ops.c.settled_at).where(ops.c.code_id == row.id, ops.c.status == "charged")
+        recent = c.execute(select(ops.c.service, ops.c.settled_at).where(ops.c.code_id == row.id, ops.c.status == "charged")
                            .order_by(ops.c.id.desc()).limit(20)).fetchall()
     labels = config()["prices"]
     t = totals(row)
-    return {"left_usd": t["left_usd"], "limit_usd": t["limit_usd"], "percent_left": t["percent_left"], "status": row.status, "package": row.package, "stations": osk.STATIONS,
-            "recent": [{"service": labels.get(r.service, {}).get("label", r.service), "price": usd(r.price_usd or 0),
-                        "at": r.settled_at.isoformat() if r.settled_at else None} for r in recent]}
+    return {"percent_left": t["percent_left"], "status": row.status, "package": row.package, "stations": osk.STATIONS,
+            "recent": [{"service": labels.get(r.service, {}).get("label", r.service), "at": r.settled_at.isoformat() if r.settled_at else None} for r in recent]}
 
 
 class HoldRequest(BaseModel):

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<script src="/static/nabil-wallet.js?v=6"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>الأستاذ نبيل — اشتراكي</title>
+<script src="/static/nabil-wallet.js?v=7"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>الأستاذ نبيل — اشتراكي</title>
 <style>
 body{font-family:system-ui,sans-serif;max-width:620px;margin:0 auto;padding:16px;line-height:1.8;background:#0f3d2e;color:#fff}
 .card{background:#fff;color:#171717;border-radius:14px;padding:18px;margin:12px 0}
@@ -23,7 +23,7 @@ button{background:#1a7f37;color:#fff;border:0;margin-top:8px;cursor:pointer}butt
 const $=id=>document.getElementById(id);let S=localStorage.nabilCodeSession||'';
 const MSG={80:'صرفت خُمس رصيدك',50:'صرفت نص رصيدك',30:'رصيدك عم يخلص',10:'انتبه، رصيدك قرّب يخلص',0:'خلص رصيد اشتراكك. اطلب كود جديد من الأستاذ نبيل: 70114995'};
 async function call(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json','x-nabil-code-session':S},body:b?JSON.stringify(b):undefined});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(typeof d.detail==='string'?d.detail:'صار خطأ');e.status=r.status;throw e}return d}
-function show(d){$('act').hidden=true;$('me').hidden=false;$('pk').textContent=d.label;$('pct').textContent=d.left_usd.toFixed(2)+'$';$('fill').style.width=d.percent_left+'%';
+function show(d){$('act').hidden=true;$('me').hidden=false;$('pk').textContent=d.label;$('pct').textContent=Math.ceil(d.percent_left)+'%';$('fill').style.width=d.percent_left+'%';
  $('askbox').hidden=!d.services.includes('ask');
  const seen=+(localStorage.nabilStation||101);const hit=d.stations.filter(s=>d.percent_left<=s).sort((a,b)=>a-b)[0];
  if(hit!==undefined&&hit<seen){localStorage.nabilStation=hit;$('warn').innerHTML=`<div class="alert">🔔 ${MSG[hit]}</div>`}
@@ -31,6 +31,6 @@ function show(d){$('act').hidden=true;$('me').hidden=false;$('pk').textContent=d
  if(d.status==='exhausted'){$('ask').disabled=true}}
 async function start(){if(!S){$('act').hidden=false;return}try{show(await call('/api/student/code/balance'))}catch(e){if(e.status===401){S='';localStorage.removeItem('nabilCodeSession');$('act').hidden=false}else $('warn').textContent=e.message}}
 $('go').onclick=async()=>{$('go').disabled=true;try{const d=await call('/api/student/code/activate',{code:$('code').value});S=d.session;localStorage.nabilCodeSession=S;localStorage.nabilStation=101;start()}catch(e){$('am').textContent=e.message}finally{$('go').disabled=false}};
-$('ask').onclick=async()=>{const q=$('q').value.trim();if(!q)return;$('ask').disabled=true;$('answer').textContent='عم فكّر…';try{const d=await call('/api/student/code/ask',{question:q});$('answer').textContent=d.answer;show(d)}catch(e){$('answer').textContent=e.message}finally{if($('pct').textContent!=='0.00$')$('ask').disabled=false}};
+$('ask').onclick=async()=>{const q=$('q').value.trim();if(!q)return;$('ask').disabled=true;$('answer').textContent='عم فكّر…';try{const d=await call('/api/student/code/ask',{question:q});$('answer').textContent=d.answer;show(d)}catch(e){$('answer').textContent=e.message}finally{if($('pct').textContent!=='0%')$('ask').disabled=false}};
 start();
 </script></body></html>
