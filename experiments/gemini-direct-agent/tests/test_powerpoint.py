@@ -20,7 +20,9 @@ def pptx(slides=14, picture=False, empty=None, outside=None, text="شرح الف
             s.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1)).text_frame.text = f"NABIL AI {text} {i}"
         if i == outside:
             s.shapes.add_textbox(Inches(9), Inches(1), Inches(6), Inches(1)).text_frame.text = "برّا"
-        if picture and i == 2:
+        for k in range(3):                                             # drawn cards, as a designed slide has
+            s.shapes.add_shape(1, Inches(1 + k * 2), Inches(5.5), Inches(1.5), Inches(1))
+        if picture and i in (2, 3, 4, 5):
             from PIL import Image
             b = io.BytesIO(); Image.new("RGB", (320, 180), (9, 99, 200)).save(b, "PNG"); b.seek(0)
             s.shapes.add_picture(b, Inches(1), Inches(3), Inches(3.2), Inches(1.8))
@@ -73,7 +75,7 @@ def p(w, monkeypatch):
             import base64
             b = io.BytesIO(); Image.new("RGB", (320, 180), (9, 99, 200)).save(b, "PNG")
             return {"choices": [{"message": {"images": [{"image_url": {"url": "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()}}]}}], "usage": {"cost": 0.04}}
-        return {"choices": [{"message": {"content": json.dumps({"images": [{"prompt": "eggs sorted in boxes on a table " + str(i), "use": "صورة"} for i in range(3)]})}}], "usage": {"cost": 0.001}}
+        return {"choices": [{"message": {"content": json.dumps({"images": [{"prompt": "eggs sorted in boxes on a table " + str(i), "use": "صورة"} for i in range(4)]})}}], "usage": {"cost": 0.001}}
 
     async def quick(_):
         return None
@@ -119,7 +121,7 @@ def test_file_from_the_container_then_twice_the_cost(p):
     assert b["spent_usd"] == pytest.approx(1.2) and b["held_usd"] == 0
     body = say["bodies"][0]
     tool = body["tools"][0]
-    assert body["model"] == "anthropic/claude-sonnet-4.5" and tool["type"] == "openrouter:shell" and tool["parameters"]["environment"]["type"] == "container_auto"
+    assert body["model"] == "google/gemini-3.6-flash" and tool["type"] == "openrouter:shell" and tool["parameters"]["environment"]["type"] == "container_auto"
     assert body["tool_choice"] == "auto" and "registry.npmjs.org" in tool["parameters"]["environment"]["network_policy"]["allowed_domains"]
     assert "CRDP" in body["instructions"] and "PptxGenJS" in body["instructions"] and "الأعداد الأولية" in json.dumps(body["input"], ensure_ascii=False)
     done_stages = {x["stage"] for x in steps(c, j) if x["ok"]}
@@ -188,7 +190,7 @@ def test_pictures_are_made_and_handed_over(p, monkeypatch):
     _, s = phone(c, "PREMIUM", 5.0)
     say["files"] = [pptx(picture=True)]
     j = make(c, s, pictures=True)
-    assert j["status"] == "completed" and bal(c, s)["spent_usd"] == pytest.approx(2 * (0.6 + 3 * 0.04 + 0.001), abs=1e-4)
+    assert j["status"] == "completed" and bal(c, s)["spent_usd"] == pytest.approx(2 * (0.6 + 4 * 0.04 + 0.001), abs=1e-4)
     body = say["bodies"][0]
     assert "https://codes.example.com/api/powerpoint/assets/" in json.dumps(body["input"]) and "codes.example.com" in body["tools"][0]["parameters"]["environment"]["network_policy"]["allowed_domains"]
     assert not powerpoint._ASSETS                                          # the private links die with the job
@@ -222,3 +224,87 @@ def test_job_stopped_by_sleep_gives_the_money_back_at_once(p, monkeypatch):
     assert j["status"] == "failed"
     b = bal(c, s)
     assert b["held_usd"] == 0 and b["left_usd"] == 5.0
+
+
+def files_in_turn(*files):
+    files, real = list(files), powerpoint._fetch_file
+
+    async def one(jid, key, cs):
+        f = files.pop(0)
+        if not f:
+            raise RuntimeError("ما فيها PPTX")
+        return f, cs[-1]
+    return one, real
+
+
+def test_keeps_asking_until_the_file_is_right(p, monkeypatch):
+    """Busy line → no file → broken file → short file → the right one; Gemini twice, then Claude repairs."""
+    c, say = p
+    _, s = phone(c, "PREMIUM", 5.0)
+    say["turns"] = [[powerpoint.Refused(503, "busy")], [shell(1, code=1), done("تم", 0.2)], [shell(2), done(cost=0.1)], [shell(3), done(cost=0.1)], [shell(4), done(cost=0.1)]]
+    monkeypatch.setattr(powerpoint, "_fetch_file", files_in_turn(b"", b"PK broken", pptx(slides=4), pptx())[0])
+    j = make(c, s)
+    assert j["status"] == "completed" and j["slides"] == 14
+    assert [b["model"].split("/")[0] for b in say["bodies"]] == ["google", "google", "google", "anthropic", "anthropic"]
+    assert "cache_control" not in say["bodies"][1] and "cache_control" in say["bodies"][3]
+    assert bal(c, s)["spent_usd"] == pytest.approx(1.0)
+    assert "عدد الشرائح 4" in json.dumps(say["bodies"][4]["input"], ensure_ascii=False)
+
+
+def test_a_dead_container_is_replaced(p):
+    c, say = p
+    _, s = phone(c, "PREMIUM", 5.0)
+    say["turns"] = [[shell(1), done(cost=0.2)], [powerpoint.Refused(404, "container expired")], [shell(2), done(cost=0.2)]]
+    say["files"] = [pptx(slides=3), pptx()]
+    j = make(c, s)
+    assert j["status"] == "completed"
+    assert [b["tools"][0]["parameters"]["environment"]["type"] for b in say["bodies"]] == ["container_auto", "container_reference", "container_auto"]
+
+
+def test_a_refused_key_is_asked_once_and_pays_nothing(p):
+    c, say = p
+    _, s = phone(c, "PREMIUM", 5.0)
+    say["turns"] = [[powerpoint.Refused(402, "more credits")]]
+    assert make(c, s)["status"] == "failed" and len(say["bodies"]) == 1 and bal(c, s)["spent_usd"] == 0
+
+
+def test_never_above_two_dollars(p):
+    c, say = p
+    _, s = phone(c, "PREMIUM", 5.0)
+    say["turns"], say["files"] = [[shell(1), done(cost=0.5)], [shell(2), done(cost=0.44)], [shell(3), done(cost=9)]], [pptx(slides=3)]
+    assert make(c, s)["status"] == "failed" and len(say["bodies"]) == 2     # 1 cent left of 0.95: no third request
+    assert bal(c, s)["spent_usd"] == pytest.approx(0.94)
+    asked = [b["stop_server_tools_when"][1]["max_cost_in_dollars"] for b in say["bodies"]]
+    assert asked == [pytest.approx(0.57), pytest.approx(0.45)]
+    _, s = phone(c, "PREMIUM", 5.0)
+    say["turns"], say["files"] = [[shell(1), done(cost=1.08)]], [pptx()]     # OpenRouter went a little over its limit
+    assert make(c, s)["status"] == "completed" and bal(c, s)["spent_usd"] == pytest.approx(2.0)
+
+
+def test_looks_are_repaired_once_and_the_best_file_is_kept(p, monkeypatch):
+    c, say = p
+    _, s = phone(c, "PREMIUM", 5.0)
+    good = pptx(outside=2)
+    say["turns"] = [[shell(1), done(cost=0.1)], [shell(2), done(cost=0.1)]]
+    monkeypatch.setattr(powerpoint, "_fetch_file", files_in_turn(good, pptx(slides=3))[0])
+    j = make(c, s)
+    assert j["status"] == "completed" and j["slides"] == 14 and len(say["bodies"]) == 2
+
+
+def test_looks_are_checked():
+    def deck(draw):
+        p = Presentation()
+        for i in range(12):
+            s = p.slides.add_slide(p.slide_layouts[6]); draw(s)
+            s.notes_slide.notes_text_frame.text = "ملاحظة للأستاذ: اسأل التلاميذ ثم أعطهم الوقت"
+        b = io.BytesIO(); p.save(b)
+        return powerpoint.check(b.getvalue())
+
+    def text(s, t, x=1, y=1, pt=20):
+        f = s.shapes.add_textbox(Inches(x), Inches(y), Inches(5), Inches(1)).text_frame
+        r = f.paragraphs[0].add_run(); r.text = t; r.font.size = int(pt * 12700)
+    plain = deck(lambda s: text(s, "NABIL AI فكرة الدرس بوضوح"))
+    assert any("بلا صورة" in f for f in plain["faults"]) and not powerpoint._fatal(plain)
+    assert any("الخط صغير" in f for f in deck(lambda s: text(s, "NABIL AI فكرة الدرس بوضوح", pt=9))["faults"])
+    assert any("فوق بعضها" in f for f in deck(lambda s: (text(s, "NABIL AI فكرة الدرس"), text(s, "فكرة تانية هون", y=1.3)))["faults"])
+    assert any("مزدحمة" in f for f in deck(lambda s: text(s, "كلمة " * 150))["faults"])

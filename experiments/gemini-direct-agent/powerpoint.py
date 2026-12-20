@@ -7,8 +7,9 @@ price taken. Anything else → no price; only what the attempt really spent on t
 
 Why the older shell version never delivered (Render logs, 17–19 Dec): one answer had to hold the whole program (12 000 tokens for 16–24
 slides), the request was cut after 4 minutes, the file was looked for only in the last 10 files of the last command, and
-tool_choice="required" leaves the model no way to finish. Here: many small commands, a step and a cost limit, 20 minutes, the container
-itself is listed, and one repair request on the same container when the file is missing or faulty.
+tool_choice="required" leaves the model no way to finish. Here: many small commands, a step and a cost limit, 30 minutes, the container
+itself is listed, and OpenRouter is asked again (TRIES), told exactly what was wrong, until a right file arrives: in the same container
+while it lives, in a new one when it died; a busy line is tried again; a refused key stops at once. Everything together stays under MAX_REAL_USD.
 
 Every step is written with its time in nabil_powerpoint_trace, for Ustaz Nabil only (admin page). Students see the real stage and the
 time that has passed, never an invented percentage.
@@ -44,12 +45,14 @@ from jsonfix import loads as _loads
 
 router = APIRouter()
 logger = logging.getLogger("nabil.powerpoint")
-MODEL = os.getenv("NABIL_PPTX_MODEL", "anthropic/claude-sonnet-4.5").strip()
+MODEL = os.getenv("NABIL_PPTX_MODEL", "google/gemini-3.6-flash").strip()             # writes and builds the lesson
+FIXER = os.getenv("NABIL_PPTX_FIX_MODEL", "anthropic/claude-sonnet-4.5").strip()       # only when the first one failed twice
 PLAN_MODEL = os.getenv("NABIL_PPTX_PLAN_MODEL", "google/gemini-3.5-flash").strip()      # only describes the pictures
 IMAGE_MODEL = os.getenv("NABIL_PPTX_IMAGE_MODEL", "google/gemini-nano-banana-3").strip()
-PICTURES = 3
-TOTAL_SECONDS = int(os.getenv("NABIL_PPTX_SECONDS", "1200"))           # the whole work, repair included
-MAX_REAL_USD = float(os.getenv("NABIL_PPTX_MAX_USD", "1.4"))           # OpenRouter itself stops the work at this real cost
+PICTURES = 4
+TOTAL_SECONDS = int(os.getenv("NABIL_PPTX_SECONDS", "1800"))           # the whole work, all attempts included
+TRIES = 5                                                              # asked again until a right file arrives, inside the time and the cost
+MAX_REAL_USD = float(os.getenv("NABIL_PPTX_MAX_USD", "0.95"))          # real cost of everything together: ×2 stays under the 2 $ of the student
 MIN_SLIDES = 10
 FILE_NAME = "NABIL_AI_Lesson.pptx"
 MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
@@ -101,13 +104,14 @@ SYSTEM = """أنت المخرج الإبداعي والمصمم البصري ا�
 
 2) الجودة البصرية:
 كل شريحة تصميم مستقل حول فكرة بصرية واحدة، لا قالب مكرر ولا صفحة Word. شبكة ومحاذاة دقيقة، هوامش ومساحات بيضاء، تباين قوي، لوحة ألوان محدودة متناسقة. العنوان 28 نقطة أو أكثر، النص 18 نقطة أو أكثر. لا يزيد نص الشريحة عن نحو 60 كلمة؛ الباقي في الملاحظات. نوّع التخطيط: غلاف، مقارنة، خطوات، مخطط تدفقي، جدول، رسم بياني، خط زمني، مسألة محلولة، بطاقات، خلاصة مرئية. لا تداخل ولا قصّ ولا عنصر خارج حدود الشريحة. قدّر ارتفاع كل نص قبل وضعه واترك له مساحة كافية.
+اجعل الفارق واضحاً عن أي عرض مجاني جاهز: هوية بصرية خاصة بموضوع هذا الدرس (ألوان وأشكال مستوحاة منه)، غلاف بصورة كبيرة وعنوان بارز، أيقونات وأشكال مرسومة بعناصر PowerPoint، أرقام كبيرة للخطوات، وبطاقات ملوّنة لـ«أتعلّم» و«أطبّق» و«أنتبه» و«أتحقّق». الكلمات المفتاحية بلون مميّز وخط عريض. لا شريحة نص فقط: كل شريحة فيها صورة أو رسم أو مخطط أو جدول أو بطاقات. الكلمات واضحة لآخر الصف: كلمات مألوفة لعمر التلميذ، جمل قصيرة، ولون نص داكن على فاتح أو فاتح على داكن حصراً.
 شريط علوي أنيق فيه «NABIL AI» على كل شريحة، ورقم الشريحة. لا تذكر أي نموذج أو شركة ذكاء اصطناعي.
 
 3) العربية والاتجاه (مهم جداً، العرض يُفتح على الهواتف أيضاً):
 للعربية: lang:'ar-SA' و rtlMode:true و align:'right' لكل نص، والخط Arial فقط. اكتب الجملة العربية كاملة في مقطع نصي واحد ولا تقسمها إلى runs داخل الكلمة، ولا تعكس الحروف يدوياً ولا تستعمل أشكال العرض (Presentation Forms) ولا مكتبات reshaping. رتّب الأعمدة والخطوات من اليمين إلى اليسار. للفرنسية والإنكليزية: من اليسار إلى اليمين. المعادلات برموز Unicode (x², H₂O, √, ×, ÷) وباتجاه صحيح.
 
 4) الصور:
-استعمل الصور المسلّمة لك فعلياً داخل الملف في الشرائح المناسبة. حافظ على نسبة الصورة الأصلية: لا مطّ ولا قصّ يشوّه المعنى (احسب العرض والارتفاع من أبعاد الملف). لا روابط خارجية ولا أماكن فارغة لصور. إن لم تصل صورة فلا تخترعها: استبدلها برسم أو مخطط قابل للتعديل. الرسوم العلمية والهندسية والخرائط دقيقة أو لا توضع.
+استعمل كل الصور المسلّمة لك فعلياً داخل الملف: الأولى كبيرة على الغلاف أو شريحة التحفيز، والباقي في شرائح الشرح المناسبة، كل صورة مرة واحدة وبعرض لا يقل عن ثلث الشريحة. حافظ على نسبة الصورة الأصلية: لا مطّ ولا قصّ يشوّه المعنى (احسب العرض والارتفاع من أبعاد الملف). لا روابط خارجية ولا أماكن فارغة لصور. إن لم تصل صورة فلا تخترعها: استبدلها برسم أو مخطط قابل للتعديل. الرسوم العلمية والهندسية والخرائط دقيقة أو لا توضع.
 
 5) ملاحظات المعلّم على كل شريحة (slide.addNotes): كيف يقدّم الفكرة، ماذا يسأل، الإجابة المتوقعة، الخطأ الشائع، الوقت المقترح. ملاحظات خاصة بكل شريحة، لا نص مكرر.
 
@@ -280,10 +284,12 @@ def _tool(container: str = "") -> Dict[str, Any]:
     return {"type": "openrouter:shell", "parameters": {"engine": "openrouter", "environment": {**env, "network_policy": net}}}
 
 
-def _body(user: str, budget: float, container: str = "", steps: int = 30) -> Dict[str, Any]:
+def _body(user: str, budget: float, container: str = "", steps: int = 30, model: str = "") -> Dict[str, Any]:
+    model = model or MODEL
+    own = {"max_output_tokens": 20000, "cache_control": {"type": "ephemeral"}} if model.startswith("anthropic/") else {"max_output_tokens": 40000}
     # tool_choice stays "auto": with "required" every step must be another command and the model can never finish.
-    return {"model": MODEL, "instructions": SYSTEM, "input": [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": user}]}], "tools": [_tool(container)],
-            "tool_choice": "auto", "max_output_tokens": 20000, "stream": True, "cache_control": {"type": "ephemeral"},
+    return {"model": model, "instructions": SYSTEM, "input": [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": user}]}], "tools": [_tool(container)],
+            "tool_choice": "auto", "stream": True, **own,
             "stop_server_tools_when": [{"type": "step_count_is", "step_count": steps}, {"type": "max_cost", "max_cost_in_dollars": round(budget, 3)}]}
 
 
@@ -396,7 +402,7 @@ async def _ask(jid: str, key: str, body: Dict[str, Any], a: Answer) -> None:
     _log(jid, 5, {"seconds": round(time.monotonic() - t0, 1), "shell_calls": a.calls, "containers": a.containers, "request_id": a.request_id, "usage": a.usage, **({"error": a.error} if a.error else {})}, ok=not a.error)
 
 
-async def _record_cost(key: str, a: Answer) -> None:
+async def _record_cost(key: str, a: Answer, model: str) -> None:
     """The real cost: from `usage`, else from /generation (asked up to 3 times), else estimated from the tokens."""
     cost = a.usage.get("cost")
     for wait in (2, 5, 9):
@@ -409,7 +415,7 @@ async def _record_cost(key: str, a: Answer) -> None:
         except (httpx.HTTPError, ValueError, AttributeError):
             pass
     if a.usage or a.calls or cost is not None:
-        ai_meter.record(MODEL, {"prompt_tokens": a.usage.get("input_tokens"), "completion_tokens": a.usage.get("output_tokens")}, on_key=True,
+        ai_meter.record(model, {"prompt_tokens": a.usage.get("input_tokens"), "completion_tokens": a.usage.get("output_tokens")}, on_key=True,
                         usd=float(cost) if cost is not None else None, tin=a.calls * 12000, tout=a.calls * 2500)
 
 
@@ -450,6 +456,21 @@ async def _fetch_file(jid: str, key: str, containers: List[str]) -> Tuple[bytes,
     raise RuntimeError(why)
 
 
+LOOK = "الشكل:"                                                        # looks, not truth: worth a repair, never worth losing the lesson
+
+
+def _over(a: Tuple, b: Tuple) -> bool:
+    """Two texts really covering each other (one wholly inside the other is a badge on its card, so it is fine)."""
+    w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    small = min((x[2] - x[0]) * (x[3] - x[1]) for x in (a, b))
+    return w > 0 and h > 0 and 0.35 * small < w * h < 0.97 * small
+
+
+def _fatal(seen: Dict[str, Any]) -> bool:
+    """Small faults of layout alone do not throw the lesson away after a repair; a missing, broken, empty or short file does."""
+    return not seen.get("slides") or any(not re.search(r"برّا حدود|ممطوطة|^الشكل:", f) for f in seen.get("faults") or [])
+
+
 def check(data: bytes) -> Dict[str, Any]:
     """The received file opened slide by slide. `faults` = what makes it unusable; `notes` = small things, for the log only."""
     faults, small, rows = [], [], []
@@ -464,7 +485,7 @@ def check(data: bytes) -> Dict[str, Any]:
         return {"faults": [f"الملف ما بيفتح: {type(exc).__name__}"], "small": [], "rows": [], "slides": 0, "media": 0}
     if links:
         faults.append("صور بروابط خارجية بدل ما تكون داخل الملف")
-    W, H, brand = p.slide_width, p.slide_height, 0
+    W, H, brand, plain, tiny = p.slide_width, p.slide_height, 0, [], []
 
     def walk(shapes):
         for x in shapes:
@@ -473,10 +494,16 @@ def check(data: bytes) -> Dict[str, Any]:
             else:
                 yield x
     for i, s in enumerate(p.slides, 1):
-        words, pics, out = [], 0, 0
+        words, pics, out, drawn, boxes, sizes = [], 0, 0, 0, [], {}
         for x in walk(s.shapes):
             if getattr(x, "has_text_frame", False) and x.has_text_frame:
                 words.append(x.text_frame.text)
+                if x.text_frame.text.strip() and None not in (x.left, x.top, x.width, x.height):
+                    boxes.append((x.left, x.top, x.left + x.width, x.top + x.height))
+                for r in (r for q in x.text_frame.paragraphs for r in q.runs if r.font.size):
+                    sizes[r.font.size.pt] = sizes.get(r.font.size.pt, 0) + len(r.text)
+            if not getattr(x, "is_placeholder", False) and (x.shape_type in (1, 3, 5, 13, 19)):      # drawn shape, chart, freeform, picture, table
+                drawn += 1
             if getattr(x, "has_table", False) and x.has_table:
                 words += [c.text for r in x.table.rows for c in r.cells]
             if x.shape_type == 13:
@@ -494,6 +521,14 @@ def check(data: bytes) -> Dict[str, Any]:
         brand += "NABIL AI" in text.upper()
         notes = (s.notes_slide.notes_text_frame.text or "").strip() if s.has_notes_slide and s.notes_slide.notes_text_frame is not None else ""
         rows.append({"slide": i, "chars": len(text), "pictures": pics, "notes": len(notes), **({"outside": out} if out else {})})
+        if sum(v for k, v in sizes.items() if k < 13.5) > 0.4 * max(sum(sizes.values()), 1):
+            tiny.append(i)
+        if drawn < 3 and not pics:
+            plain.append(i)
+        if len(text.split()) > 130:
+            faults.append(f"{LOOK} الشريحة {i} مزدحمة ({len(text.split())} كلمة)")
+        if any(_over(a, b) for n, a in enumerate(boxes) for b in boxes[n + 1:]):
+            faults.append(f"{LOOK} الشريحة {i}: نصوص فوق بعضها")
         if len(text) < 12 and not pics:
             faults.append(f"الشريحة {i} فاضية")
         if out:
@@ -505,6 +540,10 @@ def check(data: bytes) -> Dict[str, Any]:
         if re.search(r"[\uFB50-\uFDFF\uFE70-\uFEFC]", text.replace("\uFDFA", "")):
             faults.append(f"الشريحة {i}: أحرف عربية مقطّعة")
     n = len(rows)
+    if len(tiny) > 2:
+        faults.append(f"{LOOK} الخط صغير (أقل من 14) في الشرائح {tiny}")
+    if n and len(plain) > n / 4:
+        faults.append(f"{LOOK} شرائح نص بلا صورة ولا رسم: {plain}")
     if n < MIN_SLIDES:
         faults.append(f"عدد الشرائح {n} فقط")
     if n and brand < n - 1:
@@ -518,7 +557,7 @@ async def _run(jid: str, row, key: str, o: Order, hold: Optional[wallet.Hold]) -
     meter = ai_meter.Meter()
     ai_meter.METER.set(meter)                                          # this task's own context
     token, data, seen, problem, t_end = secrets.token_urlsafe(24), b"", {}, "", time.monotonic() + TOTAL_SECONDS
-    budget = min(MAX_REAL_USD, (hold.held / max(wallet.config()["rates"]["multiplier"], 1)) if hold else MAX_REAL_USD)
+    budget = min(MAX_REAL_USD, (0.95 * hold.held / max(wallet.config()["rates"]["multiplier"], 1)) if hold else MAX_REAL_USD)
     try:
         pics: List[Dict[str, str]] = []
         if o.pictures and _public_url():
@@ -535,53 +574,69 @@ async def _run(jid: str, row, key: str, o: Order, hold: Optional[wallet.Hold]) -
                 if isinstance(exc, Refused) and exc.status in (401, 402, 403):
                     raise
         _set(jid, status="running", message="OpenRouter عم يكتب الشرائح ويبني العرض")
-        user, container = _order(o, pics), ""
-        for turn in (1, 2):
+        user, container, worked, empty = _order(o, pics), "", 0, 0
+        for turn in range(1, TRIES + 1):
             left, money = t_end - time.monotonic(), budget - meter.key_usd
-            if turn == 2 and (left < 90 or money < 0.05):
-                _log(jid, 13, "ما بقي وقت أو ميزانية لمحاولة تصليح", ok=False)
+            if turn > 1 and (left < 90 or money < 0.05):
+                _log(jid, 5, f"ما بقي وقت أو ميزانية للمحاولة {turn} (الباقي {int(left)} ثانية و{money:.2f}$)", ok=False)
                 break
+            model = FIXER if worked >= 2 and money >= 0.2 else MODEL
             a = Answer()
             try:
-                await asyncio.wait_for(_ask(jid, key, _body(user, max(money, 0.05), container, 30 if turn == 1 else 14), a), timeout=max(left, 60))
+                await asyncio.wait_for(_ask(jid, key, _body(user, max(money * (1 if worked else 0.6), 0.05), container, 16 if container else 30, model), a), timeout=max(left, 60))
             except asyncio.TimeoutError:
                 a.error = f"خلص الوقت المسموح ({TOTAL_SECONDS} ثانية)"
                 _log(jid, 5, a.error, ok=False)
-            await _record_cost(key, a)                                 # also when the connection was cut: the key paid for it
+            await _record_cost(key, a, model)                                 # also when the connection was cut: the key paid for it
             _set(jid, actual_cost_usd=round(meter.key_usd, 6))
             try:
                 j = _loads(a.text[a.text.index("{"):a.text.rindex("}") + 1]) if "{" in a.text and "}" in a.text else None
                 _log(jid, 6, {"answer": j if j is not None else a.text[:400]}, ok=j is not None)
             except Exception:
                 _log(jid, 6, "الرد مش JSON: " + a.text[:400], ok=False)
-            if a.error.startswith("OpenRouter 4") and not a.calls:     # refused before anything ran: asking again is the same refusal
-                raise RuntimeError(a.error)
+            if a.error and not a.calls and not a.containers:            # nothing ran
+                code = int((re.match(r"OpenRouter (\d{3})", a.error) or [0, 0])[1])
+                problem = a.error
+                if code in (401, 402, 403):                            # no credit or a stopped key: asking again is the same refusal
+                    raise RuntimeError(a.error)
+                if 400 <= code < 500 and code not in (408, 429):
+                    if not container:
+                        raise RuntimeError(a.error)
+                    container, user = "", _order(o, pics)              # the old container is gone: a new one, from the start
+                else:
+                    _set(jid, message="OpenRouter مشغول، وعم نرجع نطلب منه")
+                    await asyncio.sleep(max(0, min(15 * turn, left - 90)))
+                continue
+            worked += 1
             known = a.containers or ([container] if container else [])
             try:
                 _set(jid, message="عم نستلم الملف من OpenRouter ونفحصه")
-                data, container = await _fetch_file(jid, key, known)
-                seen = await run_in_threadpool(check, data)
-                _log(jid, 7, {"slides": seen["slides"], "rows": seen["rows"]}, ok=seen["slides"] >= MIN_SLIDES)
-                _log(jid, 8, {"shortest": min([r["chars"] for r in seen["rows"]] or [0]), "longest": max([r["chars"] for r in seen["rows"]] or [0])})
-                _log(jid, 9, {"pictures_in_file": seen["media"], "given": len(pics)}, ok=seen["media"] >= (1 if pics else 0))
-                _log(jid, 11, {"faults": seen["faults"], "small": seen["small"][:8]}, ok=not seen["faults"])
-                problem = "؛ ".join(seen["faults"][:12])
-                if not problem and pics and not seen["media"]:
-                    problem = "الصور المسلّمة غير موجودة داخل الملف"
+                got, container = await _fetch_file(jid, key, known)
+                now = await run_in_threadpool(check, got)
+                score = lambda x: (_fatal(x), len(x["faults"]))
+                if not seen or score(now) <= score(seen):               # the best file so far is the one kept
+                    data, seen = got, now
+                empty = 0
+                _log(jid, 7, {"slides": now["slides"], "rows": now["rows"]}, ok=now["slides"] >= MIN_SLIDES)
+                _log(jid, 8, {"shortest": min([r["chars"] for r in now["rows"]] or [0]), "longest": max([r["chars"] for r in now["rows"]] or [0])})
+                _log(jid, 9, {"pictures_in_file": now["media"], "given": len(pics)}, ok=now["media"] >= len(pics))
+                _log(jid, 11, {"faults": now["faults"], "small": now["small"][:8]}, ok=not now["faults"])
+                problem = "؛ ".join(now["faults"][:12])
+                if now["media"] < len(pics):
+                    problem += ("؛ " if problem else "") + f"وصلك {len(pics)} صور وفي الملف {now['media']} فقط"
             except Exception as exc:
-                problem = str(exc)[:400]
+                problem, empty = str(exc)[:400], empty + 1
                 _log(jid, 10, problem, ok=False)
-            if not problem:
+            if not problem or (worked > 1 and data and not _fatal(seen) and (seen["media"] or not pics)):      # right, or only looks left after a repair
                 break
-            container = container or (known[-1] if known else "")
-            if turn == 1:
-                _set(jid, message="في شي بدو تصليح، وعم يتصلّح")
-                user = (_order(o, pics) + "\n\nهذه محاولة ثانية" + (" في الحاوية نفسها؛ ملفات العمل ما زالت غالباً في /tmp/w، فأكمل منها ولا تبدأ من الصفر." if container else ".") +
+            container = "" if empty >= 2 else container or (known[-1] if known else "")      # twice without a file there: a clean start
+            empty = empty if container else 0
+            if turn < TRIES:
+                _set(jid, message=f"في شي بدو تصليح، وعم نرجع نطلبه (المحاولة {turn + 1})")
+                user = (_order(o, pics) + f"\n\nهذه المحاولة رقم {turn + 1}" + (" في الحاوية نفسها؛ ملفات العمل ما زالت غالباً في /tmp/w، فأكمل منها ولا تبدأ من الصفر." if container else ".") +
                         f"\nما وجده الفحص عندنا: {problem}\n" + (f"توقّف الرد السابق: {a.error}\n" if a.error else "") + (f"آخر ما طبعه الشل: {a.last}\n" if a.last else "") +
                         "أصلح السبب، أعد البناء، وتأكد أن الملف موجود في ~/outputs/" + FILE_NAME)
-        # Small layout faults alone after the repair do not throw the lesson away; a missing, broken, empty or short one does.
-        fatal = [f for f in (seen.get("faults") or []) if not re.search(r"برّا حدود|ممطوطة", f)]
-        if not data or fatal or not seen.get("slides"):
+        if not data or _fatal(seen):
             raise RuntimeError(problem or "ما وصل ملف صالح")
         _set(jid, status="finalizing", message="الملف وصل وانحفظ", result=data, slides=seen["slides"], media=seen["media"], actual_cost_usd=round(meter.key_usd, 6))
         _log(jid, 12, {"bytes": len(data), "slides": seen["slides"], "pictures": seen["media"]})

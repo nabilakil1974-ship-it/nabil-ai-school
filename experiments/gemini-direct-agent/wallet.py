@@ -76,8 +76,8 @@ settings = Table(
 DEFAULT_PRICES: Dict[str, Dict[str, Any]] = {
     "lesson_prep":    {"label": "تحضير درس", "kind": "fixed", "price": None, "per": 1, "unit": "تحضير", "need": "prep", "real": 0.03},
     "ready_prep":     {"label": "تحضير جاهز", "kind": "fixed", "price": None, "per": 1, "unit": "تحضير", "need": "lessons", "real": 0.03},
-    "powerpoint":     {"label": "عرض PowerPoint", "kind": "fixed", "price": None, "per": 1, "unit": "عرض", "need": "prep", "real": 0.70},
-    "powerpoint_pics": {"label": "عرض PowerPoint مع صور", "kind": "fixed", "price": None, "per": 1, "unit": "عرض", "need": "prep", "real": 0.86},
+    "powerpoint":     {"label": "عرض PowerPoint", "kind": "fixed", "price": None, "per": 1, "unit": "عرض", "need": "prep", "real": 0.35, "cap": 2.0, "hold": 2.0},
+    "powerpoint_pics": {"label": "عرض PowerPoint مع صور", "kind": "fixed", "price": None, "per": 1, "unit": "عرض", "need": "prep", "real": 0.50, "cap": 2.0, "hold": 2.0},      # never above 2 $ for the student (20/12)
     "exam_make":      {"label": "مسابقة (أسئلة + أسس التصحيح)", "kind": "fixed", "price": None, "per": 1, "unit": "مسابقة", "need": "exams", "real": 0.025},
     # one student's copy, whatever he wrote up to 6 pages: two light readings, the open exercises once more on a stronger model, inside
     # a hard budget (exams.py). Token estimate, not yet measured live. `cap`: a class of 30 never pays more than 2.4 $.
@@ -178,6 +178,8 @@ def quote(service: str, units: float = 1, cfg: Optional[Dict[str, Any]] = None) 
     if p["kind"] == "fixed":
         price = expected(p, units, cfg["rates"])
         hold = price if p.get("price") is not None else round(price * CEILING, 6)
+        if p.get("hold") and p.get("price") is None:
+            hold = max(hold, _packs(p, units) * float(p["hold"]))          # a long job: its ceiling is reserved, not 1.5 × the usual
         if p.get("cap") and p.get("price") is None:
             hold = round(min(hold, _packs(p, units) * float(p["cap"])), 6)
         return {"service": service, "label": p["label"], "kind": "fixed", "price": price, "hold": hold, "units": units}
