@@ -1638,8 +1638,6 @@ async def _auto_voice_loop() -> None:
 @app.on_event("startup")
 async def _start_auto_voice() -> None:
     asyncio.get_running_loop().create_task(_auto_voice_loop())
-    import promo_voice
-    asyncio.get_running_loop().create_task(promo_voice.loop(API_KEY))
 
 
 @app.post("/api/admin/lesson-audio-all")
