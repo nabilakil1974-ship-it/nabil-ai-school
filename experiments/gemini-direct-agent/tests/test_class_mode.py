@@ -34,7 +34,7 @@ def test_no_class_key_means_never_paid():
 def test_class_voice_through_openrouter(monkeypatch):
     import lesson_audio
     calls = []
-    async def fake_or(key, text):
+    async def fake_or(key, text, info=None):
         calls.append(("or", key)); return b"\x00\x00" * 24000
     async def fake_g(key, text):
         calls.append(("g", key)); return b"\x00\x00" * 24000
@@ -74,7 +74,7 @@ def test_class_answer_cap(monkeypatch):
 def test_only_the_teachers_device_gets_the_paid_voice(monkeypatch):
     import asyncio, lesson_audio
     calls = []
-    async def fake_or(key, text):
+    async def fake_or(key, text, info=None):
         calls.append("paid"); return b"\x00\x00" * 2400
     async def fake_g(key, text):
         calls.append("free"); return b"\x00\x00" * 2400

@@ -10,8 +10,9 @@
   left is confirmed first (409 need_approval), as a share of the balance. Money, tokens and models are shown to Ustaz Nabil only.
 * The money moves only after success: hold → settle(ok) charges once; a failure releases it (and what a failed call already
   spent on the code's own key is given back on the platform's side); the same operation id can never be charged twice.
-* Ustaz Nabil's rule (20/12, it was ×3): every price = 2 × what OpenRouter really took. `multiplier` is that 2. A fixed-price
-  service has a ceiling that is held before it starts; what is taken is 2 × the measured cost, never above it.
+* Ustaz Nabil's rule (20/12, it was ×3): every price = 2 × what OpenRouter really took. `multiplier` is that 2. What is
+  reserved before a service starts is only a reservation: the price is exactly 2 × the measured cost, not less and not more (only a
+  `cap`, or the end of the balance, can make it smaller). A cost that OpenRouter gives late (voice) is corrected when it comes.
 * `cap` is a hard price per unit whatever the cost was: grading never passes 0.10 $ a student (30 students = 3 $ at most).
   Things that cost nothing to serve (saved lessons, ready exams) keep the small price he set.
 * Prices and market rates are edited from the admin page (stored in the database, defaults below).
@@ -96,7 +97,7 @@ DEFAULT_PRICES: Dict[str, Dict[str, Any]] = {
 DEFAULT_RATES: Dict[str, float] = {"text_in": 0.30, "text_out": 2.50, "chars_per_token": 3.0, "voice_per_min": 0.027,
                                    "voice_chars_per_sec": 13.0, "image": 0.0504, "typical_in_chars": 3000, "typical_out_chars": 2400,
                                    "multiplier": 2.0}
-CEILING = 1.5                 # the approved ceiling of a cost-based service = 1.5 × its usual price
+CEILING = 1.5                 # what is reserved for a cost-based service = 1.5 × its usual price
 DUST = 0.01                   # the safety floor: at or under one cent the balance is finished, the card shows, nothing runs
 BIG = 0.10                    # a service that may take this share of what is left is confirmed first (in %, never in money)
 MEASURED = "m:"               # provider prefix of operations whose real cost was measured, not assumed
@@ -277,7 +278,7 @@ async def hold(row, service: str, units: float, op_id: str, approved: bool) -> H
             if not approved and q["kind"] == "fixed" and q["hold"] >= BIG * t["available_usd"]:
                 share = lambda x: max(1, math.ceil(100 * x / max(t["limit_usd"], 1e-9)))
                 lo, hi = share(q["price"]), share(q["hold"])
-                text = f"{q['label']}: بياخد حوالي {lo}٪ من رصيدك" + (f"، وما بيتخطّى {hi}٪" if hi > lo else "") + f". الباقي معك هلّق {t['percent_left']:g}٪."
+                text = f"{q['label']}: بياخد حوالي {lo}٪ من رصيدك" + ((f"، وما بيتخطّى {hi}٪" if cfg["prices"][service].get("cap") else " (حسب طول الشغل)") if hi > lo else "") + f". الباقي معك هلّق {t['percent_left']:g}٪."
                 raise HTTPException(status_code=409, detail={"need_approval": True, "op": op_id, "percent_left": t["percent_left"],
                                                              "quote": {"service": service, "label": q["label"], "kind": "fixed",
                                                                        "text": text}})
@@ -317,7 +318,11 @@ async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: 
                 usual = expected(p, n, cfg["rates"])
                 real = float(real_cost) if measured else float(p.get("real") or 0) * _packs(p, n)
                 price = usual if p.get("price") is not None or not measured else mult * real
-                price = min(price, r.held_usd)                  # never above the ceiling that was approved
+                if p.get("price") is None:                      # exactly 2 × the cost, up to what is really left
+                    row = c.execute(select(osk._codes).where(osk._codes.c.id == h.code_id)).first()
+                    price = min(price, r.held_usd + totals(row, c)["available_usd"])
+                else:
+                    price = min(price, r.held_usd)
                 if p.get("cap") and p.get("price") is None:
                     price = min(price, _packs(p, n) * float(p["cap"]))
             else:
@@ -339,9 +344,56 @@ async def settle_meter(h: Optional[Hold], ok: bool, meter, *, units: Optional[fl
                        provider: str = "") -> Dict[str, Any]:
     """Settle with what the request's AI calls really cost (ai_meter); no AI call at all → the estimate from the text."""
     used = bool(meter and meter.calls)
-    return await settle(h, ok and not (meter and meter.failed), units=units, in_chars=in_chars, out_chars=out_chars,
+    out = await settle(h, ok and not (meter and meter.failed), units=units, in_chars=in_chars, out_chars=out_chars,
                         real_cost=meter.total_usd if used else None, key_cost=meter.key_usd if used else 0.0,
                         provider=meter.providers() if used else provider, model=meter.models() if used else "")
+    if used and meter.pending and h is not None and not h.already:
+        t = asyncio.get_running_loop().create_task(_exact(h, list(meter.pending)))
+        _TASKS.add(t); t.add_done_callback(_TASKS.discard)
+    return out
+
+
+_TASKS: set = set()
+
+
+async def _generation_cost(key: str, gen: str) -> Optional[float]:
+    import httpx
+    async with httpx.AsyncClient(timeout=20) as c:
+        r = await c.get(osk.BASE + "/generation", params={"id": gen}, headers={"Authorization": f"Bearer {key}"})
+    v = (r.json().get("data") or {}).get("total_cost") if r.status_code == 200 else None
+    return None if v is None else float(v)
+
+
+async def _exact(h: Hold, pending: list, waits=(4, 10, 25)) -> float:
+    """The exact cost of calls that were charged from an estimate: the difference × 2 goes to the same operation."""
+    diff = 0.0
+    for x in pending:
+        for w in waits:
+            await asyncio.sleep(w)
+            try:
+                cost = await _generation_cost(x["key"], x["gen"])
+            except Exception:
+                cost = None
+            if cost is not None:
+                diff += cost - x["usd"]
+                break
+    if abs(diff) < 1e-7:
+        return 0.0
+    mult = config()["rates"]["multiplier"]
+    async with _lock:
+        with _engine().begin() as c:
+            r = c.execute(select(ops).where(ops.c.code_id == h.code_id, ops.c.op_id == h.op_id)).first()
+            if r is None or r.status not in ("charged", "refunded"):
+                return 0.0
+            key = max(0.0, (r.key_cost_usd or 0.0) + diff)
+            if r.status == "refunded":
+                c.execute(update(ops).where(ops.c.id == r.id).values(key_cost_usd=round(key, 6), platform_usd=-round(key, 6)))
+                return 0.0
+            row = c.execute(select(osk._codes).where(osk._codes.c.id == h.code_id)).first()
+            price = max(0.0, min((r.price_usd or 0.0) + mult * diff, (r.price_usd or 0.0) + totals(row, c)["available_usd"]))
+            c.execute(update(ops).where(ops.c.id == r.id).values(price_usd=round(price, 6), real_cost_usd=round(max(0.0, (r.real_cost_usd or 0.0) + diff), 6),
+                                                                 key_cost_usd=round(key, 6), platform_usd=round(price - key, 6)))
+    return diff
 
 
 # ---------------- in-process helper for this service's own endpoints ----------------
@@ -500,7 +552,16 @@ async def admin_report(request: Request):
     with _engine().connect() as c:
         codes = c.execute(select(osk._codes).where(osk._codes.c.status.in_(("new", "active", "exhausted", "revoked"))).order_by(osk._codes.c.id.desc())).fetchall()
         rows = c.execute(select(ops).where(ops.c.status == "charged")).fetchall()
-        per_code = [{"id": r.id, "package": r.package, "status": r.status, **totals(r, c)} for r in codes]
+        seen: Dict[int, list] = {}
+        for x in c.execute(select(ops.c.code_id, ops.c.key_cost_usd).where(ops.c.status.in_(("charged", "refunded")))).fetchall():
+            seen.setdefault(x.code_id, []).append(x.key_cost_usd or 0.0)
+        paid: Dict[int, list] = {}
+        for x in rows:                                          # services that really cost something: their price ÷ their cost must be 2
+            if (x.real_cost_usd or 0) > 0 and str(x.provider or "").startswith(MEASURED):
+                a = paid.setdefault(x.code_id, [0.0, 0.0]); a[0] += x.price_usd or 0.0; a[1] += x.real_cost_usd
+        per_code = [{"id": r.id, "package": r.package, "status": r.status, "student_name": r.student_name or "", **totals(r, c),
+                     "openrouter_counter_usd": round(float(r.spent_usd or 0), 6), "recorded_usd": round(sum(seen.get(r.id, [])), 6),
+                     "ratio": round(paid[r.id][0] / paid[r.id][1], 3) if paid.get(r.id) and paid[r.id][1] else None} for r in codes]
     services: Dict[str, Dict[str, Any]] = {}
     for r in rows:
         s = services.setdefault(r.service, {"label": cfg["prices"].get(r.service, {}).get("label", r.service), "count": 0, "revenue": 0.0, "real_cost": 0.0})

@@ -40,7 +40,7 @@ def test_voice_runs_without_window_charged_once_after_success(w, monkeypatch):
     _, s = phone(c)
     calls = []
 
-    async def pcm(key, t):
+    async def pcm(key, t, info=None):
         calls.append(key)
         return b"\0\0" * 2400
 
@@ -62,7 +62,7 @@ def test_code_voice_tries_twice_then_says_no_and_takes_nothing(w, monkeypatch):
     _, s = phone(c)
     n = []
 
-    async def down(key, t):
+    async def down(key, t, info=None):
         n.append(1)
         raise RuntimeError("503")
 
@@ -401,7 +401,7 @@ def test_paying_code_speaks_on_its_own_key_and_wallet_adds_only_the_margin(w, mo
     _, s = phone(c, "PREMIUM", 5.0)
     used = []
 
-    async def fake_pcm(key, text):
+    async def fake_pcm(key, text, info=None):
         used.append(key)
         return b"PCM"
     monkeypatch.setattr(main, "API_KEY", "free-key")
@@ -433,3 +433,43 @@ def test_live_answer_streams_word_by_word_and_costs_twice(w, monkeypatch):
     ev = [json.loads(x) for x in r.text.splitlines() if x.strip()]
     assert [e["type"] for e in ev] == ["delta", "delta", "delta", "done"] and got["key"].startswith("sk-") and "أولاً" in got["system"]
     assert bal(c, s)["spent_usd"] == pytest.approx(0.02)
+
+
+def test_voice_is_corrected_to_openrouters_exact_cost(w, monkeypatch):
+    """The sound's real cost comes a few seconds later: whatever the estimate was, the student ends at exactly 2 × it."""
+    c, _, _ = w
+    _, s = phone(c)
+
+    async def pcm(key, t, info=None):
+        info["gen"] = "gen-tts-1"
+        return b"\0\0" * 2400
+
+    async def cost(key, gen):
+        assert key.startswith("sk-") and gen == "gen-tts-1"
+        return 0.0123
+    monkeypatch.setattr(main.lesson_audio, "openrouter_pcm", pcm); monkeypatch.setattr(main.lesson_audio, "mp3_of", lambda p: b"MP3")
+    monkeypatch.setattr(wallet, "_generation_cost", cost)
+    real = wallet._exact
+    monkeypatch.setattr(wallet, "_exact", lambda h, p: real(h, p, waits=(0,)))
+    with c:
+        assert c.get("/api/tts", params={"t": "جملة الصوت الدقيقة " * 9, "v": "gemini"}, headers=H(s)).status_code == 200
+        import time
+        for _ in range(40):
+            if bal(c, s)["spent_usd"] == pytest.approx(0.0246, abs=3e-6):
+                break
+            time.sleep(0.05)
+        b = bal(c, s)
+        assert b["spent_usd"] == pytest.approx(0.0246, abs=3e-6) and b["openrouter_usd"] == pytest.approx(0.0123, abs=3e-6)
+        me = [x for x in c.get("/api/admin/wallet/report", headers=ADMIN).json()["codes"] if x["ratio"]]
+        assert me and me[0]["ratio"] == 2.0 and me[0]["recorded_usd"] == pytest.approx(0.0123, abs=3e-6)
+
+
+def test_an_expensive_preparation_is_still_twice_its_cost(w):
+    """Dearer than the reservation: the price is 2 × the real cost all the same, not the reservation."""
+    c, _, _ = w
+    _, s = phone(c)
+    sec = {"x-nabil-wallet-secret": main.os.environ["NABIL_WALLET_SECRET"]}
+    r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "lesson_prep", "op": "dear", "approved": True})
+    assert r.status_code == 200 and r.json()["held"] < 0.14
+    r = c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "dear", "service": "lesson_prep", "ok": True, "real_cost": 0.07, "key_cost": 0.07})
+    assert r.json()["charged"] == pytest.approx(0.14)

@@ -40,6 +40,7 @@ class Meter:
         self.left_to_teacher = 0                 # grading: open exercises not sent up because the budget was used
         self.budget: Optional[float] = None      # grading: what this whole class may cost at most (None = no limit)
         self.copies = self.done = 0
+        self.pending: List[Dict[str, Any]] = []  # calls billed from an estimate whose exact cost OpenRouter gives a few seconds later
 
     @property
     def key_usd(self) -> float:
@@ -64,7 +65,7 @@ METER: "contextvars.ContextVar[Optional[Meter]]" = contextvars.ContextVar("nabil
 
 
 def record(model: str, usage: Optional[Dict[str, Any]] = None, *, on_key: bool, tin: float = 0, tout: float = 0,
-           usd: Optional[float] = None) -> float:
+           usd: Optional[float] = None, gen: str = "", key: str = "") -> float:
     """One AI call. `usage` is OpenRouter's block (its `cost` wins); otherwise tokens at the market price."""
     u = usage or {}
     tin, tout = u.get("prompt_tokens") or tin, u.get("completion_tokens") or tout
@@ -74,4 +75,6 @@ def record(model: str, usage: Optional[Dict[str, Any]] = None, *, on_key: bool, 
     m = METER.get()
     if m is not None:
         m.calls.append({"model": model, "on_key": on_key, "in": int(tin or 0), "out": int(tout or 0), "usd": float(usd)})
+        if gen and key and on_key:
+            m.pending.append({"gen": gen, "key": key, "usd": float(usd)})
     return float(usd)

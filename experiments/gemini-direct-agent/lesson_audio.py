@@ -93,7 +93,7 @@ async def gemini_pcm(api_key: str, text: str) -> bytes:
 OPENROUTER_TTS_MODEL = os.getenv("NABIL_CLASS_TTS_MODEL", "google/gemini-3.8-flash-tts")
 
 
-async def openrouter_pcm(api_key: str, text: str) -> bytes:
+async def openrouter_pcm(api_key: str, text: str, info: Optional[dict] = None) -> bytes:
     """The same Gemini voice, paid through OpenRouter (prepaid credit on a key with its own spend limit): 16-bit mono PCM 24 kHz."""
     import httpx
     async with httpx.AsyncClient(timeout=40) as c:
@@ -103,6 +103,8 @@ async def openrouter_pcm(api_key: str, text: str) -> bytes:
                          json={"model": OPENROUTER_TTS_MODEL, "input": text, "voice": VOICE, "response_format": "pcm"})
     if r.status_code != 200 or not r.content:
         raise RuntimeError(f"openrouter tts {r.status_code}: {r.text[:200]}")
+    if info is not None:                                      # the number under which OpenRouter keeps the exact cost of this sound
+        info["gen"] = r.headers.get("x-generation-id", "")
     data = r.content
     if data[:4] == b"RIFF":                                   # a WAV wrapper: keep only its PCM samples
         i = data.find(b"data")

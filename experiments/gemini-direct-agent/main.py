@@ -325,15 +325,17 @@ async def _gemini_voice(t: str, paid: bool = False, or_key: str = "", class_sess
                 if class_session:
                     _CLASS["used"] += 1
                 # Ustaz Nabil's rule: on a code, this voice only. A second try on the same key, never a free voice or another speaker.
+                info: Dict[str, str] = {}
                 for attempt in (1, 2):
                     try:
-                        pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(or_key, text), timeout=25)
+                        pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(or_key, text, info), timeout=25)
                         break
                     except Exception as exc:
                         logger.warning("voice on the code's key failed, try %s (%s): %s", attempt, type(exc).__name__, str(exc)[:200])
                         if attempt == 2:
                             raise
-                ai_meter.record("tts", on_key=True, usd=_voice_usd(text))        # OpenRouter's audio answer carries no cost
+                # OpenRouter's audio answer carries no cost: charged from the length now, corrected to the exact cost a few seconds later.
+                ai_meter.record("tts", on_key=True, usd=_voice_usd(text), gen=info.get("gen", ""), key=or_key)
             elif paid and CLASS_OR_KEY:
                 _CLASS["used"] += 1
                 pcm = await asyncio.wait_for(lesson_audio.openrouter_pcm(CLASS_OR_KEY, text), timeout=35)
