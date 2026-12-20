@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<script src="/static/nabil-wallet.js?v=6"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>عروض PowerPoint — NABIL AI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#061a33;color:#eef5ff;font:17px/1.75 system-ui,Tahoma,Arial,sans-serif}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:#04142a;border-bottom:1px solid #24507f}header b{flex:1;font-size:18px}header a{color:#04142a;background:#f5b942;border-radius:20px;padding:6px 14px;text-decoration:none;font-weight:700;font-size:15px}
+main{max-width:760px;margin:0 auto;padding:14px}.c{background:#0d2b50;border:1px solid #24507f;border-radius:16px;padding:16px;margin-bottom:14px}h1{font-size:21px;margin:0 0 4px}h2{font-size:19px;margin:0 0 6px}p{margin:4px 0}.m{color:#a9c3e0;font-size:15px}
+label{display:block;font-weight:700;margin:10px 0 4px}input:not([type=checkbox]),select,textarea{width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #24507f;background:#f4f8ff;color:#0a1c33}.r{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.k{display:flex;gap:10px;align-items:center;font-weight:400}.k input{width:22px;height:22px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 16px;background:#2fb67c;color:#fff;cursor:pointer}button:disabled{opacity:.6}.w{width:100%;margin-top:12px}.o{background:#1d4a7d;padding:7px 14px;font-size:15px;white-space:nowrap}
+.bar{height:10px;border-radius:9px;background:#1d3d63;overflow:hidden;margin:10px 0 4px}.bar i{display:block;height:100%;width:0;background:#2fb67c;transition:width .6s}
+.it{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #24507f;padding:9px 0}[hidden]{display:none!important}
+@media(max-width:560px){.r{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header><b>📊 عروض PowerPoint</b><a href="https://nabil-ai-tutor-preview.onrender.com/platform.html">المنصة</a></header>
+<main>
+<section class="c"><h1>عرض كامل لأي درس</h1><p class="m">نبيل يحضّر الدرس شرائح جاهزة للتعليم وقابلة للتعديل: شرح، أمثلة محلولة، رسوم، أسئلة مع أجوبتها، ونشاط، وملاحظات للأستاذ تحت كل شريحة.</p>
+<form id="f">
+<label for="title">عنوان الدرس</label><input id="title" required minlength="2" maxlength="180" placeholder="مثلاً: قانون أوم">
+<div class="r"><div><label for="subject">المادة</label><input id="subject" required minlength="2" maxlength="100" placeholder="فيزياء"></div><div><label for="grade">الصف</label><input id="grade" required maxlength="80" placeholder="التاسع"></div></div>
+<label for="language">لغة العرض</label><select id="language"><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>
+<label for="instructions">ملاحظات (اختياري)</label><textarea id="instructions" rows="2" maxlength="2500" placeholder="مثلاً: بدي مثالين عن المقاومة على التسلسل"></textarea>
+<label class="k"><input type="checkbox" id="pictures" checked> مع 3 صور توضيحية (بيزيد السعر)</label>
+<button class="w" id="go">اعرض السعر وابدأ</button></form>
+<div id="run" hidden><div class="bar"><i id="fill"></i></div><p id="st" role="status"></p><button id="dl" class="w" hidden>تنزيل العرض</button></div></section>
+<section class="c"><h2>عروضك المحفوظة</h2><p class="m">تنزيلها من جديد مجاني.</p><div id="lib"><p class="m">…</p></div></section>
+</main>
+<script>
+(function(){
+const $=i=>document.getElementById(i),A='/api/student/code/powerpoint',K='nabilPptxJob';let cur=null;
+const S=()=>localStorage.nabilCodeSession||'';
+async function api(p,b){const r=await fetch(A+p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json','x-nabil-code-session':S()},body:b?JSON.stringify(b):undefined,cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(typeof d.detail==='string'?d.detail:(d.detail&&!d.detail.need_approval&&d.detail.message)||'');e.status=r.status;throw e}return d}
+async function save(id,title,b){const t=b.textContent;b.disabled=true;b.textContent='عم ينزل…';try{const r=await fetch(A+'/jobs/'+encodeURIComponent(id)+'/download',{headers:{'x-nabil-code-session':S()},cache:'no-store'});if(!r.ok)throw 0;const x=await r.blob();if(x.size<5000)throw 0;const a=document.createElement('a');a.href=URL.createObjectURL(x);a.download='NABIL AI - '+String(title||'درس').replace(/[^\p{L}\p{N} ._-]+/gu,' ').trim().slice(0,70)+'.pptx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);b.textContent='نزل ✓'}catch(e){b.textContent='ما نزل، جرّب كمان مرة'}finally{b.disabled=false;setTimeout(()=>b.textContent=t,4000)}}
+async function lib(){try{const d=await api('/library'),L=$('lib');if(!d.items.length){L.innerHTML='<p class="m">ما في عروض بعد.</p>';return}L.replaceChildren(...d.items.map(j=>{const i=document.createElement('div'),s=document.createElement('span'),b=document.createElement('button');i.className='it';s.textContent=[j.title,j.grade,j.slides+' شريحة'].filter(Boolean).join(' — ');b.className='o';b.textContent='تنزيل';b.onclick=()=>save(j.job_id,j.title,b);i.append(s,b);return i}))}catch(e){$('lib').innerHTML='<p class="m">'+(S()?'ما قدرنا نفتح مكتبتك هلّق.':'فعّل كودك لتشوف عروضك.')+'</p>'}}
+function show(p,t){$('run').hidden=false;$('fill').style.width=p+'%';$('st').textContent=t}
+async function follow(id){$('go').disabled=true;$('dl').hidden=true;let miss=0;const t0=Date.now();
+ while(true){let d;try{d=await api('/jobs/'+encodeURIComponent(id));miss=0}catch(e){if(e.status===404||e.status===401){localStorage.removeItem(K);break}if(++miss>20){show(0,'ما في اتصال. افتح الصفحة كمان شوي؛ العرض محفوظ وما بينخصم مرتين.');break}await new Promise(r=>setTimeout(r,4000));continue}
+  if(d.status==='completed'){localStorage.removeItem(K);show(100,'العرض جاهز: '+d.slides+' شريحة'+(d.charged_usd?'. انخصم '+(d.charged_usd<.01?'أقل من 0.01':d.charged_usd.toFixed(2))+'$':'')+'.');cur={id,title:d.title};$('dl').hidden=false;if(window.NabilWallet)NabilWallet.refresh();lib();break}
+  if(d.status==='failed'){localStorage.removeItem(K);show(0,d.message);if(window.NabilWallet)NabilWallet.refresh();break}
+  show(Math.max(d.progress||3,Math.min(50,(Date.now()-t0)/1400)),d.message+' خلّي الصفحة مفتوحة، بياخد دقيقة أو دقيقتين.');await new Promise(r=>setTimeout(r,3000))}
+ $('go').disabled=false}
+$('f').onsubmit=async e=>{e.preventDefault();$('go').disabled=true;$('run').hidden=true;try{const d=await api('/generate',{title:$('title').value.trim(),subject:$('subject').value.trim(),grade:$('grade').value.trim(),language:$('language').value,instructions:$('instructions').value.trim(),pictures:$('pictures').checked});localStorage.setItem(K,d.job_id);follow(d.job_id)}catch(x){if(x.status!==409&&x.status!==402||x.message)show(0,x.message||'ما في اتصال. جرّب كمان مرة.');$('go').disabled=false}};
+$('dl').onclick=()=>cur&&save(cur.id,cur.title,$('dl'));
+lib();if(localStorage.getItem(K))follow(localStorage.getItem(K));
+})();
+</script></body></html>

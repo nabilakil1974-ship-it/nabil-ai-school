@@ -123,3 +123,28 @@ def test_cost_is_taken_from_openrouter_and_runs_on_the_code_key(monkeypatch):
     m = asyncio.run(go())
     assert [a for a, _ in seen] == ["Bearer sk-student"] * 3 and len({b for _, b in seen}) == 3
     assert m.key_usd == pytest.approx(0.0369) and m.free_usd == 0
+
+
+def test_a_class_of_thirty_never_costs_more_than_its_budget():
+    """Everything disagrees on every copy (the worst case): the third marker is asked only while the class's budget allows it."""
+    light, third, up = 0.033, 0.04, []
+
+    async def economy(system, parts, which):
+        ai_meter.record("m", on_key=True, usd=[light, 0.0105][which])
+        return (ans(q1="ok,ok", q2="ok"), ans(q1="ok,wrong", q2="wrong"))[which], 1, 1
+
+    async def grader(system, parts):
+        up.append(1); ai_meter.record("s", on_key=True, usd=third)
+        return ans(q1="ok,ok", q2="ok"), 1, 1
+    E = exams.Exams(accounts.Store("sqlite:///" + tempfile.mktemp(suffix=".db")), None, None, "m", grader=grader, economy=economy)
+    boxes = {"__free1": {"empty": False, "crop": np.full((1600, 1100), 255, np.uint8)}}
+
+    async def go():
+        m = ai_meter.Meter(); ai_meter.METER.set(m)
+        review = 0
+        for n in range(30):
+            m.copies, m.done, m.budget = 30, n, exams.COPY_BUDGET * 30
+            review += (await E._mark_free({"questions": Q}, boxes))["q2"]["review"]
+        return m, review
+    m, review = asyncio.run(go())
+    assert m.total_usd <= 1.5 and 0 < len(up) < 30 and review == 30 - len(up) and m.left_to_teacher == 2 * review

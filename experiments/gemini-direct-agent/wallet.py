@@ -9,8 +9,9 @@
 * The price is shown first (409 need_approval); nothing runs until the student/teacher approves.
 * The money moves only after success: hold → settle(ok) charges once; a failure releases it (and what a failed call already
   spent on the code's own key is given back on the platform's side); the same operation id can never be charged twice.
-* Ustaz Nabil's rule (19/12): every price = 3 × what the service really cost. `multiplier` is that 3. Before a fixed-price
-  service the student approves a ceiling («حوالي … وما بيتخطّى …»); what is taken is 3 × the measured cost, never above it.
+* Ustaz Nabil's rule (20/12, it was ×3): every price = 2 × what OpenRouter really took. `multiplier` is that 2. Before a fixed-price
+  service the student approves a ceiling in dollars («حوالي … وما بيتخطّى …»); what is taken is 2 × the measured cost, never above it.
+* `cap` is a hard price per unit whatever the cost was: grading never passes 0.10 $ a student (30 students = 3 $ at most).
   Things that cost nothing to serve (saved lessons, ready exams) keep the small price he set.
 * Prices and market rates are edited from the admin page (stored in the database, defaults below).
 """
@@ -38,9 +39,9 @@ router = APIRouter()
 _meta = MetaData()
 _lock = asyncio.Lock()
 
-def _pct(x: float) -> str:
-    """A share of the student's balance, said simply: 10%, 2.5%, 0.3%, «أقل من 0.1%»."""
-    return "أقل من 0.1%" if x < 0.1 else (f"{x:.0f}%" if x >= 10 else f"{x:.1f}%".replace(".0%", "%"))
+def usd(x: float) -> str:
+    """Money as the student reads it: 3.00$, 0.17$, 0.004$, «أقل من 0.001$»."""
+    return "أقل من 0.001$" if x < 0.001 else (f"{x:.2f}$" if x >= 0.01 else f"{x:.3f}$")
 
 
 NEW_CODE = "خلص رصيدك. اطلب كود جديد — 70114995 (الأستاذ نبيل، واتساب)"
@@ -76,9 +77,13 @@ settings = Table(
 # kind "metered": multiplier × what the request really cost. `max` only limits how much is reserved while it runs.
 DEFAULT_PRICES: Dict[str, Dict[str, Any]] = {
     "lesson_prep":    {"label": "تحضير درس", "kind": "fixed", "price": None, "per": 1, "unit": "تحضير", "need": "prep", "real": 0.016},
+    "ready_prep":     {"label": "تحضير جاهز", "kind": "fixed", "price": 0.05, "per": 1, "unit": "تحضير", "need": "lessons", "real": 0.0},
+    "powerpoint":     {"label": "عرض PowerPoint", "kind": "fixed", "price": None, "per": 1, "unit": "عرض", "need": "prep", "real": 0.09},
+    "powerpoint_pics": {"label": "عرض PowerPoint مع صور", "kind": "fixed", "price": None, "per": 1, "unit": "عرض", "need": "prep", "real": 0.19},
     "exam_make":      {"label": "مسابقة (أسئلة + أسس التصحيح)", "kind": "fixed", "price": None, "per": 1, "unit": "مسابقة", "need": "exams", "real": 0.025},
-    # one sheet: two economical readings + the strong model on about a third of the exercises (token estimate, not yet measured live)
-    "exam_grade":     {"label": "تصحيح المسابقات", "kind": "fixed", "price": None, "per": 1, "unit": "ورقة", "need": "exams", "real": 0.07},
+    # one student's copy (about 6 pages): two light readings, the open exercises once more on a stronger model, inside a hard
+    # budget (exams.py). Token estimate, not yet measured live. `cap`: a class of 30 never pays more than 3 $.
+    "exam_grade":     {"label": "تصحيح المسابقات", "kind": "fixed", "price": None, "per": 1, "unit": "طالب", "need": "exams", "real": 0.045, "cap": 0.10},
     "timetable":      {"label": "جدول المدارس للحصص", "kind": "fixed", "price": 5.00, "per": 1, "unit": "جدول", "need": "timetable", "real": 0.05},
     "saved_lesson":   {"label": "درس محفوظ", "kind": "fixed", "price": 0.05, "per": 1, "unit": "درس", "need": "lessons", "real": 0.0},
     "ready_exam":     {"label": "مسابقة جاهزة / دورة رسمية", "kind": "fixed", "price": 0.10, "per": 1, "unit": "مسابقة", "need": "lessons", "real": 0.0},
@@ -94,12 +99,12 @@ DEFAULT_PRICES: Dict[str, Dict[str, Any]] = {
 # Image: gemini-nano-banana-3 2K, 0.0504 $ an image. Tokens are estimated from characters when the provider gives none.
 DEFAULT_RATES: Dict[str, float] = {"text_in": 0.30, "text_out": 2.50, "chars_per_token": 3.0, "voice_per_min": 0.027,
                                    "voice_chars_per_sec": 13.0, "image": 0.0504, "typical_in_chars": 3000, "typical_out_chars": 2400,
-                                   "multiplier": 3.0}
+                                   "multiplier": 2.0}
 CEILING = 1.5                 # the approved ceiling of a cost-based service = 1.5 × its usual price
 DUST = 1e-4                   # less than this is an empty balance: the card shows, nothing can be bought with it
 MEASURED = "m:"               # provider prefix of operations whose real cost was measured, not assumed
-PRICES_KEY = "prices_x3"      # prices saved under the ×3 rule (the older «prices» row stays in the database, unused)
-HOLD_MINUTES = {"exam_grade": 180, "timetable": 60}
+PRICES_KEY = "prices_x2"      # prices saved under the ×2 rule (the older «prices» row stays in the database, unused)
+HOLD_MINUTES = {"exam_grade": 180, "timetable": 60, "powerpoint": 40, "powerpoint_pics": 40}
 
 
 def _now() -> datetime:
@@ -135,7 +140,7 @@ def config() -> Dict[str, Any]:
             elif k == PRICES_KEY:
                 for s, p in saved.items():
                     if s in prices:
-                        prices[s].update({x: y for x, y in p.items() if x in ("price", "per", "max", "real", "label", "unit")})
+                        prices[s].update({x: y for x, y in p.items() if x in ("price", "per", "max", "real", "label", "unit", "cap")})
         for s, p in prices.items():                             # the last real gradings/exams say what one really costs
             if p["kind"] == "fixed" and p["price"] is None:
                 rs = c.execute(select(ops.c.real_cost_usd, ops.c.units).where(ops.c.service == s, ops.c.status == "charged",
@@ -152,7 +157,8 @@ def _packs(p: Dict[str, Any], units: float) -> int:
 
 def expected(p: Dict[str, Any], units: float, rates: Dict[str, float]) -> float:
     """The usual price of a fixed service: the one set by hand, else multiplier × its real cost."""
-    one = float(p["price"]) if p.get("price") is not None else rates["multiplier"] * float(p.get("real") or 0)
+    one = rates["multiplier"] * float(p.get("real") or 0)
+    one = float(p["price"]) if p.get("price") is not None else min(one, float(p.get("cap") or one))
     return round(_packs(p, units) * one, 6)
 
 
@@ -173,6 +179,8 @@ def quote(service: str, units: float = 1, cfg: Optional[Dict[str, Any]] = None) 
     if p["kind"] == "fixed":
         price = expected(p, units, cfg["rates"])
         hold = price if p.get("price") is not None else round(price * CEILING, 6)
+        if p.get("cap") and p.get("price") is None:
+            hold = round(min(hold, _packs(p, units) * float(p["cap"])), 6)
         return {"service": service, "label": p["label"], "kind": "fixed", "price": price, "hold": hold, "units": units}
     typical = metered_price(p["rate"], cfg["rates"], cfg["rates"]["typical_in_chars"], cfg["rates"]["typical_out_chars"], units) * cfg["rates"]["multiplier"]
     cap = float(p["max"]) * max(units, 1)
@@ -266,12 +274,11 @@ async def hold(row, service: str, units: float, op_id: str, approved: bool) -> H
                 q["hold"] = t["available_usd"]                  # the last question: answered with what is left, then the balance is 0
             if exhausted or t["available_usd"] + 1e-9 < q["hold"]:
                 msg = NEW_CODE if exhausted else "رصيدك المتبقي لا يكفي لتنفيذ هذه الخدمة. اختر خدمة أقل كلفة أو جدّد اشتراكك."
-                raise HTTPException(status_code=402, detail={"wallet": "empty" if exhausted else "insufficient", "message": msg, "phone": "70114995", "percent_left": t["percent_left"]})
-            if not approved and q["kind"] == "fixed":           # the price first, as a % of what is left; nothing runs before «موافق»
-                share, top = 100 * q["price"] / t["left_usd"], 100 * q["hold"] / t["left_usd"]
-                text = f"{q['label']}: بينخصم {_pct(share)} من رصيدك الباقي" if top <= share * 1.001 else \
-                    f"{q['label']}: بينخصم حوالي {_pct(share)} من رصيدك الباقي، وما بيتخطّى {_pct(top)}"
-                raise HTTPException(status_code=409, detail={"need_approval": True, "op": op_id, "percent_left": t["percent_left"],
+                raise HTTPException(status_code=402, detail={"wallet": "empty" if exhausted else "insufficient", "message": msg, "phone": "70114995", "percent_left": t["percent_left"], "left_usd": t["left_usd"]})
+            if not approved and q["kind"] == "fixed":           # the price first, in dollars; nothing runs before «موافق»
+                text = f"{q['label']}: السعر {usd(q['price'])}" if q["hold"] <= q["price"] * 1.001 else \
+                    f"{q['label']}: السعر حوالي {usd(q['price'])}، وما بيتخطّى {usd(q['hold'])}"
+                raise HTTPException(status_code=409, detail={"need_approval": True, "op": op_id, "percent_left": t["percent_left"], "left_usd": t["left_usd"],
                                                              "quote": {"service": service, "label": q["label"], "kind": "fixed",
                                                                        "text": text}})
             exp = _now() + timedelta(minutes=HOLD_MINUTES.get(service, 20))
@@ -311,6 +318,8 @@ async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: 
                 real = float(real_cost) if measured else float(p.get("real") or 0) * _packs(p, n)
                 price = usual if p.get("price") is not None or not measured else mult * real
                 price = min(price, r.held_usd)                  # never above the ceiling that was approved
+                if p.get("cap") and p.get("price") is None:
+                    price = min(price, _packs(p, n) * float(p["cap"]))
             else:
                 real = float(real_cost) if measured else metered_price(p["rate"], cfg["rates"], in_chars, out_chars, n)
                 row = c.execute(select(osk._codes).where(osk._codes.c.id == h.code_id)).first()
@@ -368,19 +377,6 @@ async def public_prices():
     return {"enabled": enabled(), "services": {s: {"label": p["label"], "kind": p["kind"]} for s, p in cfg["prices"].items()}}
 
 
-@router.get("/api/wallet/my-prices")
-async def my_prices(request: Request):
-    """The price list a student/teacher sees: each service as a share of THEIR whole subscription, never in dollars."""
-    row = _session_row(request)
-    cfg = config()
-    limit = float(row.limit_usd or 0) or 1.0
-    need = osk.PACKAGES[row.package]["services"]
-    fixed = [{"label": p["label"] + (f" (كل {p['per']} {p['unit']})" if p.get("per", 1) > 1 else ""), "percent": _pct(100 * expected(p, 1, cfg["rates"]) / limit)}
-             for p in cfg["prices"].values() if p["kind"] == "fixed" and p["need"] in need]
-    return {"percent_left": totals(row)["percent_left"], "fixed": fixed,
-            "metered": "المحادثة والشرح والأسئلة والصوت: بينخصم منها شوي شوي حسب الاستعمال، وبتشوف رصيدك عم ينزل بالنسبة."}
-
-
 @router.get("/api/wallet/balance")
 async def balance(request: Request):
     row = _session_row(request)
@@ -391,9 +387,8 @@ async def balance(request: Request):
                            .order_by(ops.c.id.desc()).limit(20)).fetchall()
     labels = config()["prices"]
     t = totals(row)
-    lim = float(row.limit_usd or 0) or 1.0
-    return {"percent_left": t["percent_left"], "status": row.status, "package": row.package, "stations": osk.STATIONS,
-            "recent": [{"service": labels.get(r.service, {}).get("label", r.service), "percent": _pct(100 * (r.price_usd or 0) / lim),
+    return {"left_usd": t["left_usd"], "limit_usd": t["limit_usd"], "percent_left": t["percent_left"], "status": row.status, "package": row.package, "stations": osk.STATIONS,
+            "recent": [{"service": labels.get(r.service, {}).get("label", r.service), "price": usd(r.price_usd or 0),
                         "at": r.settled_at.isoformat() if r.settled_at else None} for r in recent]}
 
 
@@ -462,7 +457,7 @@ async def admin_set_prices(payload: PricesUpdate, request: Request):
     for s, p in payload.prices.items():
         if s not in cur["prices"]:
             raise HTTPException(status_code=400, detail=f"خدمة مش معروفة: {s}")
-        for k in ("price", "max", "real"):
+        for k in ("price", "max", "real", "cap"):
             if k == "price" and p.get(k, 0) is None:            # empty price = back to multiplier × the real cost
                 continue
             if k in p and not (0 <= float(p[k]) <= 1000):
@@ -472,14 +467,14 @@ async def admin_set_prices(payload: PricesUpdate, request: Request):
     for k, v in payload.rates.items():
         if k not in cur["rates"] or not (0 <= float(v) <= 100000):
             raise HTTPException(status_code=400, detail=f"سعر سوق غلط: {k}")
-    if not (1 <= float(payload.rates.get("multiplier", 3)) <= 100):
+    if not (1 <= float(payload.rates.get("multiplier", 2)) <= 100):
         raise HTTPException(status_code=400, detail="مضاعف السعر لازم يكون من 1 لـ100.")
     with _engine().begin() as c:
         saved = {k: json.loads(v) for k, v in c.execute(select(settings.c.key, settings.c.value)).fetchall()}
         merged_p = saved.get(PRICES_KEY, {})
         for s, p in payload.prices.items():
-            merged_p.setdefault(s, {}).update({k: (None if v is None else int(v) if k == "per" else (float(v) if k in ("price", "max", "real") else str(v)[:80]))
-                                               for k, v in p.items() if k in ("price", "per", "max", "real", "label", "unit")})
+            merged_p.setdefault(s, {}).update({k: (None if v is None else int(v) if k == "per" else (float(v) if k in ("price", "max", "real", "cap") else str(v)[:80]))
+                                               for k, v in p.items() if k in ("price", "per", "max", "real", "label", "unit", "cap")})
         merged_r = {**saved.get("rates", {}), **{k: float(v) for k, v in payload.rates.items()}}
         for key, val in ((PRICES_KEY, merged_p), ("rates", merged_r)):
             if c.execute(select(settings.c.key).where(settings.c.key == key)).first():

@@ -75,7 +75,7 @@ _sessions = Table(
 PACKAGES: Dict[str, Dict[str, Any]] = {
     "PLUS": {"price": 10, "label": "NABIL PLUS", "services": ["lessons"]},
     "PRO": {"price": 20, "label": "NABIL PRO", "services": ["lessons", "ask", "voice"]},
-    "PREMIUM": {"price": 30, "label": "NABIL PREMIUM", "services": ["lessons", "ask", "voice", "exams", "images", "live"]},
+    "PREMIUM": {"price": 30, "label": "NABIL PREMIUM", "services": ["lessons", "ask", "voice", "exams", "images", "live", "prep"]},
     # bought on the platform with Whish: no packages, the student chose the amount and spends it on any service
     "ALL": {"price": 0, "label": "NABIL AI", "services": ["lessons", "ask", "voice", "exams", "images", "live", "prep", "timetable"]},
     # a teacher's wallet: lesson preparation, exams and grading, the school timetable, plus everything a student has
@@ -414,7 +414,7 @@ async def _refresh(r) -> Dict[str, Any]:
             status = "active"
             conn.execute(update(_codes).where(_codes.c.id == r.id).values(status=status))
     left = t["percent_left"]
-    return {"percent_left": left, "status": status, "stations": STATIONS, "package": r.package,
+    return {"percent_left": left, "left_usd": t["left_usd"], "limit_usd": t["limit_usd"], "status": status, "stations": STATIONS, "package": r.package,
             "label": PACKAGES[r.package]["label"], "services": PACKAGES[r.package]["services"]}
 
 

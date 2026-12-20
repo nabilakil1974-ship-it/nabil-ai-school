@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<script src="/static/nabil-wallet.js?v=5"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>الأستاذ نبيل — اشتراكي</title>
+<script src="/static/nabil-wallet.js?v=6"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>الأستاذ نبيل — اشتراكي</title>
 <style>
 body{font-family:system-ui,sans-serif;max-width:620px;margin:0 auto;padding:16px;line-height:1.8;background:#0f3d2e;color:#fff}
 .card{background:#fff;color:#171717;border-radius:14px;padding:18px;margin:12px 0}
@@ -16,14 +16,14 @@ button{background:#1a7f37;color:#fff;border:0;margin-top:8px;cursor:pointer}butt
 <div class="card" id="act" hidden><b>فعّل اشتراكك</b><p>اكتب الكود اللي وصلك من الأستاذ نبيل. بينستعمل مرّة وحدة على هالتلفون.</p><p>ما عندك كود؟ <b>اطلب الكود من الأستاذ نبيل</b> — <a href="https://wa.me/96170114995" dir="ltr">70 114 995</a> (واتساب)</p>
 <input id="code" placeholder="NBL-XXXX-XXXX" dir="ltr" autocomplete="off"><button id="go">تفعيل</button><div id="am"></div></div>
 <div id="me" hidden>
- <div class="card"><b id="pk"></b><div>الباقي من رصيدك: <b id="pct">100%</b></div><div class="bar"><div class="fill" id="fill" style="width:100%"></div></div><div id="warn"></div></div>
+ <div class="card"><b id="pk"></b><div>الباقي من رصيدك: <b id="pct" dir="ltr">…</b></div><div class="bar"><div class="fill" id="fill" style="width:100%"></div></div><div id="warn"></div></div>
  <div class="card" id="askbox"><b>اسأل الأستاذ نبيل</b><textarea id="q" rows="3"></textarea><button id="ask">إرسال</button><div id="answer"></div></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);let S=localStorage.nabilCodeSession||'';
-const MSG={80:'صرفت خُمس رصيدك، باقيلك 80٪',50:'وصلت للنص، باقيلك 50٪',30:'باقيلك 30٪ من رصيدك',10:'انتبه، باقيلك 10٪ بس',0:'خلص رصيد اشتراكك. اطلب كود جديد من الأستاذ نبيل: 70114995'};
+const MSG={80:'صرفت خُمس رصيدك',50:'صرفت نص رصيدك',30:'رصيدك عم يخلص',10:'انتبه، رصيدك قرّب يخلص',0:'خلص رصيد اشتراكك. اطلب كود جديد من الأستاذ نبيل: 70114995'};
 async function call(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json','x-nabil-code-session':S},body:b?JSON.stringify(b):undefined});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(typeof d.detail==='string'?d.detail:'صار خطأ');e.status=r.status;throw e}return d}
-function show(d){$('act').hidden=true;$('me').hidden=false;$('pk').textContent=d.label;$('pct').textContent=d.percent_left+'%';$('fill').style.width=d.percent_left+'%';
+function show(d){$('act').hidden=true;$('me').hidden=false;$('pk').textContent=d.label;$('pct').textContent=d.left_usd.toFixed(2)+'$';$('fill').style.width=d.percent_left+'%';
  $('askbox').hidden=!d.services.includes('ask');
  const seen=+(localStorage.nabilStation||101);const hit=d.stations.filter(s=>d.percent_left<=s).sort((a,b)=>a-b)[0];
  if(hit!==undefined&&hit<seen){localStorage.nabilStation=hit;$('warn').innerHTML=`<div class="alert">🔔 ${MSG[hit]}</div>`}
@@ -31,6 +31,6 @@ function show(d){$('act').hidden=true;$('me').hidden=false;$('pk').textContent=d
  if(d.status==='exhausted'){$('ask').disabled=true}}
 async function start(){if(!S){$('act').hidden=false;return}try{show(await call('/api/student/code/balance'))}catch(e){if(e.status===401){S='';localStorage.removeItem('nabilCodeSession');$('act').hidden=false}else $('warn').textContent=e.message}}
 $('go').onclick=async()=>{$('go').disabled=true;try{const d=await call('/api/student/code/activate',{code:$('code').value});S=d.session;localStorage.nabilCodeSession=S;localStorage.nabilStation=101;start()}catch(e){$('am').textContent=e.message}finally{$('go').disabled=false}};
-$('ask').onclick=async()=>{const q=$('q').value.trim();if(!q)return;$('ask').disabled=true;$('answer').textContent='عم فكّر…';try{const d=await call('/api/student/code/ask',{question:q});$('answer').textContent=d.answer;show(d)}catch(e){$('answer').textContent=e.message}finally{if($('pct').textContent!=='0%')$('ask').disabled=false}};
+$('ask').onclick=async()=>{const q=$('q').value.trim();if(!q)return;$('ask').disabled=true;$('answer').textContent='عم فكّر…';try{const d=await call('/api/student/code/ask',{question:q});$('answer').textContent=d.answer;show(d)}catch(e){$('answer').textContent=e.message}finally{if($('pct').textContent!=='0.00$')$('ask').disabled=false}};
 start();
 </script></body></html>

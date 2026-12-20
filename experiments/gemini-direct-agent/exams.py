@@ -32,6 +32,8 @@ import exam_sheets as S
 
 logger = logging.getLogger("nabil.exams")
 # "economy" | "strong" for one grading only (the before/after comparison); empty = the service's NABIL_GRADE_MODE.
+COPY_BUDGET = float(os.getenv("NABIL_GRADE_COPY_USD", "0.05"))          # real cost allowed per student copy (he pays 2 ×, never above 0.10 $)
+THIRD_USD = 0.04                                                     # the usual cost of one reading by the third marker
 GRADE_MODE: "contextvars.ContextVar[str]" = contextvars.ContextVar("nabil_grade_mode", default="")
 
 exams_t = Table(
@@ -490,6 +492,9 @@ class Exams:
             for n, (key, sh) in enumerate(sorted(sheets.items(), key=lambda kv: (by_key.get(kv[0], {}).get("number") or 9999, kv[0])), 1):
                 st = by_key.get(key) or {"key": key, "name": "طالب غير معروف" + (f" (رقم {sh.get('number')})" if sh.get("number") is not None else ""), "number": sh.get("number")}
                 self._progress(bid, progress=f"عم صحّح ورقة {st['name']} ({n} من {len(sheets)})…")
+                meter = ai_meter.METER.get()
+                if meter is not None and self._economical():
+                    meter.copies, meter.done, meter.budget = len(sheets), n - 1, COPY_BUDGET * len(sheets)
                 mcq = {}
                 for qid, r in sh["read"]["mcq"].items():
                     q = qs[qid]
@@ -559,6 +564,7 @@ class Exams:
 
         if self._economical():
             import asyncio as _aio
+            t0 = self._spent()
             parts = build(todo)
             one, two = await _aio.gather(self._ask_marker(system, parts, 0), self._ask_marker(system, parts, 1))
             hard = []
@@ -569,7 +575,7 @@ class Exams:
                 else:
                     hard.append(q)
             self._count(len(todo), len(hard))
-            strong = await self._ask_marker(system, build(hard)) if hard else {}
+            strong = await self._ask_marker(system, build(hard)) if hard and self._may_go_up(len(hard), self._spent() - t0) else {}
             for q in hard:
                 qid = q["id"]
                 z = mark_of(q, strong.get(qid))
@@ -589,6 +595,24 @@ class Exams:
 
     def _economical(self) -> bool:
         return self.economy is not None and (GRADE_MODE.get() or os.getenv("NABIL_GRADE_MODE", "economy")).strip().lower() != "strong"
+
+    @staticmethod
+    def _spent() -> float:
+        m = ai_meter.METER.get()
+        return m.total_usd if m is not None else 0.0
+
+    @staticmethod
+    def _may_go_up(n: int, light: float) -> bool:
+        """The class has ONE budget (COPY_BUDGET × its copies, 30 students = 1.5 $ of cost = 3 $ paid at most). An open exercise goes to
+        the third marker only while the copies still waiting keep enough for their own two readings; otherwise the teacher decides it."""
+        m = ai_meter.METER.get()
+        if m is None or m.budget is None:
+            return True
+        each = max(light, m.total_usd / max(m.done + 1, 1) * 0.6, 0.01)                     # what the two readings of a copy cost here
+        if m.total_usd + (m.copies - m.done - 1) * each + THIRD_USD <= m.budget:
+            return True
+        m.left_to_teacher += n
+        return False
 
     @staticmethod
     def _count(total: int, hard: int) -> None:
@@ -646,15 +670,18 @@ class Exams:
                   "\"wrote\": str, \"img\": int, \"line\": int, \"note\": \"very short, in English, ASCII only, e.g. should be 2a/3b\"}]}]}")
         import asyncio as _aio
         if self._economical():
+            t0 = self._spent()
             parts = build(qs)
             first, second = await _aio.gather(self._ask_marker(system, parts, 0), self._ask_marker(system, parts, 1))
             hard = [q for q in qs if not _settled(q, first.get(q["id"]), second.get(q["id"]))]
             self._count(len(qs), len(hard))
             # Both economical markers down: the strong one twice, exactly as before. Otherwise once, on the open exercises only.
             if not first and not second:
+                if not self._may_go_up(2 * len(qs), self._spent() - t0):
+                    return {q["id"]: _score_points(q, None, keys, heights) for q in qs}
                 first, second = await _aio.gather(self._ask_marker(system, parts), self._ask_marker(system, parts))
                 return {q["id"]: _score_points(q, _agree(q, first.get(q["id"]), second.get(q["id"])), keys, heights) for q in qs}
-            strong = await self._ask_marker(system, build(hard)) if hard else {}
+            strong = await self._ask_marker(system, build(hard)) if hard and self._may_go_up(len(hard), self._spent() - t0) else {}
             ids = {q["id"] for q in hard}
             return {q["id"]: _score_points(q, _decide(q, first.get(q["id"]), second.get(q["id"]), strong.get(q["id"])) if q["id"] in ids
                                            else first[q["id"]], keys, heights) for q in qs}

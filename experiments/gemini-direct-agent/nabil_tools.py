@@ -14,6 +14,8 @@ from __future__ import annotations
 import os
 from typing import Any, Dict
 
+import contextvars
+
 import httpx
 
 NABIL_BASE = os.getenv("NABIL_API_URL", "https://nabil-ai-tutor-preview.onrender.com").rstrip("/")
@@ -77,9 +79,13 @@ TOOL_STATUS = {
 }
 
 
+SESSION: "contextvars.ContextVar[str]" = contextvars.ContextVar("nabil_code_session", default="")
+
+
 async def _post(path: str, payload: Dict[str, Any], timeout: float) -> Dict[str, Any]:
+    code = SESSION.get()                                        # the student's code goes along: the platform answers on his own key
     async with httpx.AsyncClient(timeout=timeout) as http:
-        response = await http.post(NABIL_BASE + path, json=payload)
+        response = await http.post(NABIL_BASE + path, json=payload, headers={"x-nabil-code-session": code} if code else {})
         return response.json()
 
 

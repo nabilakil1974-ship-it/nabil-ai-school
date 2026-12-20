@@ -79,7 +79,7 @@ def test_fixed_exam_price_and_empty_wallet(w, monkeypatch):
     by_hand(c, exam_make=0.5)
     body = {"grade": 9, "subject": "math", "custom_lessons": "الكسور"}
     r = c.post("/api/exams", json=body, headers={**TEACHER, **H(s)})
-    assert r.status_code == 409 and "50%" in r.json()["detail"]["quote"]["text"]                 # 0.50 of 1 $ left, said as %
+    assert r.status_code == 409 and "0.50$" in r.json()["detail"]["quote"]["text"]
     assert c.post("/api/exams", json=body, headers={**TEACHER, **H(s, ok=True)}).status_code == 200
     assert c.post("/api/exams", json=body, headers={**TEACHER, **H(s, ok=True)}).status_code == 200
     b = bal(c, s)
@@ -87,7 +87,7 @@ def test_fixed_exam_price_and_empty_wallet(w, monkeypatch):
     r = c.post("/api/exams", json=body, headers={**TEACHER, **H(s, ok=True)})
     d = r.json()["detail"]
     assert r.status_code == 402 and d["wallet"] == "empty" and FakeExams.n == 2
-    assert "usd" not in json.dumps(d) and "$" not in d["message"]
+    assert "$" not in d["message"]
 
 
 def test_two_phones_one_balance_no_overspend(w):
@@ -133,7 +133,7 @@ def test_grading_by_hand_price_charged_for_read_sheets(w, monkeypatch):
             return {"status": "done", "results": [{}] * 5}                             # 2 sheets were unreadable
     monkeypatch.setattr(main, "exam_store", lambda: FakeExams())
     r = c.post("/api/exams/3/grade", content=b"%PDF", headers={**TEACHER, **H(s)})
-    assert r.status_code == 409 and "45%" in r.json()["detail"]["quote"]["text"]                 # 3 packs = 2.25 of 5 $
+    assert r.status_code == 409 and "2.25$" in r.json()["detail"]["quote"]["text"]                 # 3 packs = 2.25 of 5 $
     r = c.post("/api/exams/3/grade", content=b"%PDF", headers={**TEACHER, **H(s, ok=True)})
     assert r.status_code == 200
     import time
@@ -169,7 +169,7 @@ def test_server_hold_settle_needs_secret_and_counts_openrouter(w, monkeypatch):
     sec = {"x-nabil-wallet-secret": "srv"}
     r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_make", "op": "o0"})
     d = r.json()["detail"]
-    assert r.status_code == 409 and "$" not in json.dumps(d, ensure_ascii=False) and "من رصيدك الباقي" in d["quote"]["text"]
+    assert r.status_code == 409 and "$" in d["quote"]["text"] and d["left_usd"] == 2.0
     assert c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "ask", "op": "o1", "approved": True}).status_code == 200
     r = c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "o1", "service": "ask", "ok": True, "in_chars": 3000, "out_chars": 6000, "provider": "gemini-free"}).json()
     assert r["charged"] > 0
@@ -193,10 +193,9 @@ def test_admin_edits_prices_and_table(w):
     assert c.put("/api/admin/wallet/prices", headers=ADMIN, json={"prices": {"exam_grade": {"price": -1}}}).status_code == 400
     assert "price" not in c.get("/api/wallet/prices").json()["services"]["lesson_prep"]             # no dollars in public
     _, s = phone(c, "TEACHER", 6.0)
-    mine = c.get("/api/wallet/my-prices", headers={"x-nabil-code-session": s}).json()
-    assert {"label": "تحضير درس", "percent": "10%"} in mine["fixed"] and "$" not in json.dumps(mine, ensure_ascii=False)
+    assert c.get("/api/wallet/my-prices", headers={"x-nabil-code-session": s}).status_code == 404            # no price list any more
     b = c.get("/api/wallet/balance", headers={"x-nabil-code-session": s}).json()
-    assert b["percent_left"] == 100 and not any("usd" in k for k in b)
+    assert b["percent_left"] == 100 and b["left_usd"] == b["limit_usd"] > 0
 
 
 def test_admin_sees_student_name_and_key_name(w):
@@ -233,11 +232,11 @@ def test_keys_numbered_in_order_and_a_failed_number_is_reused(w):
     assert new(c).json()["key_name"] == "nabil-4"
 
 
-def test_every_price_is_three_times_the_real_cost(w):
+def test_every_price_is_twice_the_real_cost(w):
     c, _, _ = w
     t = {x["service"]: x for x in c.get("/api/admin/wallet/prices", headers=ADMIN).json()["table"]}
     for k in ("ask", "read", "voice", "images", "lesson_prep", "exam_make", "exam_grade", "live"):
-        assert t[k]["price"] == pytest.approx(3 * t[k]["real_paid"], abs=2e-4), k
+        assert t[k]["price"] == pytest.approx(2 * t[k]["real_paid"], abs=2e-4), k
     assert t["saved_lesson"]["price"] == 0.05                                       # costs nothing: his own small price
     _, s = phone(c)
     sec = {"x-nabil-wallet-secret": "srv"}
@@ -245,11 +244,11 @@ def test_every_price_is_three_times_the_real_cost(w):
     def run(op, **k):
         assert c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "ask", "op": op}).status_code == 200
         return c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": op, "service": "ask", "ok": True, "in_chars": 3000, "out_chars": 2400, **k}).json()
-    assert run("a", real_cost=0.004, key_cost=0.004)["charged"] == pytest.approx(0.012)              # measured on the student's key
+    assert run("a", real_cost=0.004, key_cost=0.004)["charged"] == pytest.approx(0.008)              # measured on the student's key
     b = bal(c, s)
-    assert b["openrouter_usd"] == pytest.approx(0.004) and b["platform_usd"] == pytest.approx(0.008)  # known at once, before OpenRouter's counter moves
-    assert run("b", real_cost=0.05, key_cost=0.05)["charged"] == pytest.approx(0.15)                  # a long answer above the reservation: still × 3
-    assert run("g", real_cost=0.002)["charged"] == pytest.approx(0.006)                               # Gemini fallback: same wallet, same rule
+    assert b["openrouter_usd"] == pytest.approx(0.004) and b["platform_usd"] == pytest.approx(0.004)  # known at once, before OpenRouter's counter moves
+    assert run("b", real_cost=0.05, key_cost=0.05)["charged"] == pytest.approx(0.10)                  # a long answer above the reservation: still × 2
+    assert run("g", real_cost=0.002)["charged"] == pytest.approx(0.004)                               # Gemini fallback: same wallet, same rule
     assert c.put("/api/admin/wallet/prices", headers=ADMIN, json={"rates": {"multiplier": 4}}).status_code == 200
     assert run("d", real_cost=0.001)["charged"] == pytest.approx(0.004)
     assert c.put("/api/admin/wallet/prices", headers=ADMIN, json={"rates": {"multiplier": 0.5}}).status_code == 400
@@ -262,7 +261,7 @@ def test_old_saved_markup_and_prices_do_not_override_the_rule(w):
     with wallet._engine().begin() as cx:
         cx.execute(insert(wallet.settings).values(key="prices", value=json.dumps({"ask": {"markup": 2, "max": 0.02}, "exam_grade": {"price": 0.75, "per": 3}})))
     t = {x["service"]: x for x in wallet.price_table()}
-    assert t["exam_grade"]["price"] == pytest.approx(3 * t["exam_grade"]["real_paid"]) and t["ask"]["price"] == pytest.approx(3 * t["ask"]["real_paid"], abs=2e-4)
+    assert t["exam_grade"]["price"] == pytest.approx(2 * t["exam_grade"]["real_paid"]) and t["ask"]["price"] == pytest.approx(2 * t["ask"]["real_paid"], abs=2e-4)
 
 
 def test_grading_price_follows_measured_cost_under_an_approved_ceiling(w):
@@ -271,15 +270,15 @@ def test_grading_price_follows_measured_cost_under_an_approved_ceiling(w):
     sec = {"x-nabil-wallet-secret": "srv"}
     r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_grade", "units": 2, "op": "x"})
     text = r.json()["detail"]["quote"]["text"]
-    assert r.status_code == 409 and "حوالي 2.1%" in text and "يتخطّى 3.1%" in text and "$" not in text      # 2 × 0.21 of 20 $, ceiling ×1.5
+    assert r.status_code == 409 and "حوالي 0.18$" in text and "يتخطّى 0.20$" in text      # 2 students × 2 × 0.045, never above 0.10 a student
 
     def grade(op, usd, units=1):
         assert c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_grade", "units": units, "op": op, "approved": True}).status_code == 200
         return c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": op, "service": "exam_grade", "ok": True, "units": units, "real_cost": usd, "key_cost": usd}).json()["charged"]
-    assert grade("g1", 0.05) == pytest.approx(0.15)
-    assert grade("g2", 0.30) == pytest.approx(0.315)                                                  # never above what was approved
-    assert grade("g3", 0.05, 1) == pytest.approx(0.15)
-    assert wallet.config()["prices"]["exam_grade"]["real"] == pytest.approx(0.4 / 3, abs=1e-5)         # the next quote uses the measured average
+    assert grade("g1", 0.03) == pytest.approx(0.06)
+    assert grade("g2", 0.30) == pytest.approx(0.10)                                                  # never above what was approved
+    assert grade("g3", 0.03, 1) == pytest.approx(0.06)
+    assert wallet.config()["prices"]["exam_grade"]["real"] == pytest.approx(0.36 / 3, abs=1e-5)         # the next quote uses the measured average
 
 
 def test_balance_checked_with_openrouter_before_every_request_and_stops_at_zero(w):
@@ -356,7 +355,7 @@ def test_live_nabil_falls_back_to_gemini_on_the_same_wallet(w, monkeypatch):
     r = c.post("/api/chat/stream", json={"message": "شو هو الكسر؟"}, headers=H(s))
     assert r.status_code == 200 and "جواب نبيل" in r.text
     b = bal(c, s)
-    assert b["openrouter_usd"] == 0 and b["platform_usd"] == pytest.approx(3 * (1000 * 0.30 + 400 * 2.50) / 1e6, rel=1e-3)
+    assert b["openrouter_usd"] == 0 and b["platform_usd"] == pytest.approx(2 * (1000 * 0.30 + 400 * 2.50) / 1e6, rel=1e-3)
     state["ok"] = False
     r = c.post("/api/chat/stream", json={"message": "وشو هو الجذر؟"}, headers=H(s))
     assert '"error"' in r.text and bal(c, s)["platform_usd"] == b["platform_usd"] and bal(c, s)["held_usd"] == 0
@@ -393,4 +392,4 @@ def test_paying_code_speaks_on_its_own_key_and_wallet_adds_only_the_margin(w, mo
     with W._engine().connect() as cx:
         op = cx.execute(W.select(W.ops).where(W.ops.c.status == "charged")).first()
     assert op.provider == "m:openrouter" and op.key_cost_usd > 0
-    assert op.platform_usd == pytest.approx(op.price_usd - op.key_cost_usd) and op.price_usd == pytest.approx(3 * op.key_cost_usd, rel=1e-3)
+    assert op.platform_usd == pytest.approx(op.price_usd - op.key_cost_usd) and op.price_usd == pytest.approx(2 * op.key_cost_usd, rel=1e-3)

@@ -82,6 +82,7 @@ from voice_clone import router as local_voice_router
 app.include_router(local_voice_router)
 
 import nabil_tools
+import powerpoint
 import ai_course
 import lesson_audio
 import lesson_video
@@ -98,6 +99,7 @@ app.include_router(auth_routes.router)
 app.include_router(openrouter_student_keys.router)
 app.include_router(wallet.router)
 app.include_router(whish_orders.router)
+app.include_router(powerpoint.router)
 
 # ---- the wallet on this service's own AI endpoints (NABIL_WALLET=on): price first, balance checked, charged after success ----
 from starlette.middleware.base import BaseHTTPMiddleware as _BHM
@@ -121,6 +123,7 @@ class _WalletMW(_BHM):
         in_chars = len(request.query_params.get("t", "")) if service == "voice" else len(body.decode("utf-8", "ignore"))
         meter = ai_meter.Meter()                                # every AI call of this request reports its real cost here
         token = ai_meter.METER.set(meter)
+        nabil_tools.SESSION.set(request.headers.get("x-nabil-code-session", "")[:200])      # Nabil's platform tools answer on the same code
         try:
             resp = await call_next(request)
         except Exception:
@@ -424,19 +427,22 @@ GRADE_PAID_MODELS = [x.strip() for x in os.getenv("NABIL_GRADE_OPENROUTER_MODEL"
 GRADE_PAID_ON = os.getenv("NABIL_GRADE_PAID", "on").strip().lower() not in ("off", "0", "no", "false")
 
 
-# The economical grader (NABIL_GRADE_MODE=economy, the default): two cheaper models read each sheet independently; what they do
-# not settle together goes to the strong model above. NABIL_GRADE_MODE=strong brings back the strong model twice on every sheet.
+# The economical grader (NABIL_GRADE_MODE=economy, the default): two DIFFERENT light models read each copy independently; what they do
+# not settle together goes to a third one (ARBITERS) while the class's budget allows it (exams.COPY_BUDGET), else to the teacher.
+# NABIL_GRADE_MODE=strong brings back the strong model twice on every sheet (dear: only for the before/after comparison).
+GRADE_ARBITERS = [x.strip() for x in os.getenv("NABIL_GRADE_ARBITER_MODEL", "google/gemini-4-neon").split(",") if x.strip()]
 GRADE_ECO_MODELS = [x.strip() for x in os.getenv("NABIL_GRADE_ECONOMY_MODELS", "google/gemini-3.5-flash,google/gemini-3.5-flash-lite").split(",") if x.strip()]
 
 
-async def _openrouter_grade(key: str, model: str, system: str, parts):
+async def _openrouter_grade(key: str, model: str, system: str, parts, light: bool = False):
     import base64 as _b, httpx
     content = [{"type": "image_url", "image_url": {"url": f"data:{p[0]};base64,{_b.b64encode(p[1]).decode()}"}} if isinstance(p, tuple)
                else {"type": "text", "text": p} for p in parts]
     async with httpx.AsyncClient(timeout=240) as c:
         r = await c.post("https://openrouter.ai/api/v1/chat/completions",
                          headers={"Authorization": f"Bearer {key}", "X-Title": "NABIL AI grading"},
-                         json={"model": model, "temperature": 0.1, "max_tokens": 20000, "usage": {"include": True},
+                         json={"model": model, "temperature": 0.1, "max_tokens": 9000 if light else 20000, "usage": {"include": True},
+                               **({"reasoning": {"effort": "low"}} if light else {}),
                                "messages": [{"role": "system", "content": system + " Output ONLY the JSON object."},
                                             {"role": "user", "content": content}]})
     if r.status_code != 200:
@@ -462,16 +468,17 @@ async def _grade_economy(system: str, parts, which: int):
     key = _grade_key()
     if not key or not GRADE_ECO_MODELS:
         raise RuntimeError("no key for the economical grader")
-    return await _openrouter_grade(key, GRADE_ECO_MODELS[which % len(GRADE_ECO_MODELS)], system, parts)
+    return await _openrouter_grade(key, GRADE_ECO_MODELS[which % len(GRADE_ECO_MODELS)], system, parts, light=True)
 
 
 async def _grade_vision(system: str, parts):
     """The strong marker, on the customer's own key. If OpenRouter fails: the platform's Gemini, charged to the same wallet."""
     key = _grade_key()
     if key:
-        for model in GRADE_PAID_MODELS:
+        eco = exam_store()._economical()
+        for model in (GRADE_ARBITERS if eco else GRADE_PAID_MODELS):
             try:
-                return await _openrouter_grade(key, model, system, parts)
+                return await _openrouter_grade(key, model, system, parts, light=eco)
             except Exception as exc:
                 logger.error("paid grading %s failed: %s", model, str(exc)[:300])
     if not API_KEY:
@@ -814,7 +821,7 @@ async def exam_grade(eid: int, request: Request):
             b = await run_in_threadpool(exam_store().batch, bid)
             ok, n = b["status"] == "done", len(b.get("results") or [])            # unread sheets are not counted
         finally:
-            logger.info("grading batch %s: %s sheets, %.4f $, %s of %s exercises sent to the strong model", bid, n, meter.total_usd, meter.escalated, meter.exercises)
+            logger.info("grading batch %s: %s sheets, %.4f $, %s of %s exercises open after two readings, %s of them left to the teacher (budget)", bid, n, meter.total_usd, meter.escalated, meter.exercises, meter.left_to_teacher)
             await wallet.settle_meter(hold, ok and n > 0, meter, units=n, provider="grading")
     asyncio.get_running_loop().create_task(grade_then_charge())
     return {"batch": bid}
@@ -888,8 +895,10 @@ def _sheets_in_file(eid: int, data: bytes, name: str) -> int:
     try:
         import exam_omr as O
         pages = len(O.pages_from_upload(data, name) or [])
-        per = len((exam_store().get(eid).get("layout") or {}).get("pages") or [1]) or 1
-        return max(1, math.ceil(pages / per))
+        ex = exam_store().get(eid)
+        per = len((ex.get("layout") or {}).get("pages") or [1]) or 1
+        n = max(1, math.ceil(pages / per))
+        return min(n, len(ex.get("students") or []) or n)              # extra sheets of the same pupil are not another pupil
     except Exception:
         return 1
 
@@ -1304,7 +1313,8 @@ class _ExhaustedCodeGateMW(_BHM):
         session = request.headers.get("x-nabil-code-session", "")
         path = request.url.path
         if (not session or path in ("/api/student/code/balance", "/api/student/code/activate")
-                or path in ("/health", "/api/wallet/balance") or path.startswith(("/static/", "/api/admin/", "/api/internal/"))):
+                or path in ("/health", "/api/wallet/balance", "/powerpoint") or path.startswith(("/static/", "/api/admin/", "/api/internal/"))
+                or (request.method == "GET" and path.startswith(("/api/batches/", "/api/student/code/powerpoint/")))):      # what he already paid for stays his
             return await call_next(request)
         try:
             row = openrouter_student_keys.row_by_session(session)
@@ -1627,6 +1637,8 @@ async def _video_job(jid: str, script: dict, lesson_id: str, lang: str, publish:
 
 @app.post("/api/lesson-video")
 async def lesson_video_make(payload: VideoRequest, request: Request = None):
+    if wallet.enabled() and not (request is not None and request.headers.get("x-nabil-admin")) and not class_device(request):
+        raise HTTPException(status_code=403, detail="عمل الفيديوهات للأستاذ نبيل بس.")       # it fills his YouTube channel and costs him: not a student's button
     await _student_or_admin(request)
     script = await run_in_threadpool(teacher().cached, payload.lesson_id, payload.board_lang)
     if not script:

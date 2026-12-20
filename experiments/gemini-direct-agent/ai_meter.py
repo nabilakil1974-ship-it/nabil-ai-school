@@ -37,6 +37,9 @@ class Meter:
         self.failed = False                      # the answer was an error although the HTTP status was 200 (streams)
         self.escalated = 0                       # grading: exercises sent on to the strong model
         self.exercises = 0
+        self.left_to_teacher = 0                 # grading: open exercises not sent up because the budget was used
+        self.budget: Optional[float] = None      # grading: what this whole class may cost at most (None = no limit)
+        self.copies = self.done = 0
 
     @property
     def key_usd(self) -> float:
