@@ -955,13 +955,22 @@ function toFigure(message){
  return true;
 }
 function wantsBoard(t){const s=String(t).replace(/[\u064B-\u0652]/g,'').trim();
- return /(^|\s)(و|ف)?(اشرح|إشرح|شرح|فسر|فسّر|علمني|فهمني|حل|حللي|حلل|ارسم|رسملي)(لي|لنا|ني|لي ياه)?(\s|$)/.test(s)&&s.split(/\s+/).length>=2||/\b(explain|teach me|solve|explique|résou?s|enseigne)\b/i.test(s)}
+ return /(^|\s)(و|ف)?(ت|ن)?(اشرح|إشرح|شرح|فسر|فسّر|علمني|فهمني|حل|حللي|حلل|ارسم|رسملي)(لي|لنا|ني|لي ياه)?(\s|$)/.test(s)&&s.split(/\s+/).length>=2||/\b(explain|teach me|solve|explique|résou?s|enseigne)\b/i.test(s)}
+// «فيك تشرح لي اياه عاللوح؟»: «اياه» is what he asked just before. The board gets that question, not the word «اياه».
+const IT_WORDS=new Set(('نبيل يا استاذ الاستاذ فيك فيكي بتقدر تقدر ممكن بدي بليز لو سمحت طيب اوكي منيح هلق اشرح تشرح اشرحلي تشرحلي شرح فسر تفسر فسرلي اكتب تكتب اكتبلي تكتبلي حط تحط حطلي فرجيني تفرجيني رجيني لي لنا الي اياه اياها ياه ياها هو هي هيدا هيدي هاد هاي هيك هالشي نفس الشي السوال الجواب مكتوب كتابه كمان مره ثانيه تانيه ع عا على عاللوح عل اللوح لوح باللوح والكتابه خطوه بخطوه please nabil can you could explain write show it this that me to on the board again peux tu peut explique expliquer moi ecris ecrire montre le la l m ca cela au sur tableau encore stp').split(' '));
+function norm0(t){return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064B-\u0655\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ؤ/g,'و').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[^\p{L}\p{N} ]/gu,' ').trim()}
+function onlyIt(t){const w=norm0(t).split(/\s+/).filter(Boolean);return w.length>0&&w.every(x=>IT_WORDS.has(x))}
+function namesBoard(t){const s=norm0(t);return /(لوح|\btableau\b|\bboard\b)/.test(s)&&!/(^| )(اللي|يلي|شو|ماذا|المكتوب|what|which|ce qui|qu est)( |$)/.test(s)&&(wantsBoard(t)||/(^| )(اكتب|تكتب|حط|تحط|فرج|تفرج|رجين|write|show|ecri|montre)/.test(s)||onlyIt(t))}
+window.nabilNamesBoard=namesBoard;
+function boardText(message){if(!onlyIt(message))return message;for(let i=history.length-1;i>=0;i--)if(history[i].role==='user'&&!onlyIt(history[i].text))return history[i].text;return ''}
 function toBoard(message){
- if(!EMBED||!PAGE.board||!PAGE.empty||!wantsBoard(message))return false;
+ if(!EMBED)return false;const named=namesBoard(message);
+ if(!named&&!(PAGE.board&&PAGE.empty&&wantsBoard(message)))return false;
+ const ask=boardText(message);if(!ask)return false;
  addMessage(message,'user');const l=langFor(message),say=l==='fr'?'Avec plaisir. Regarde le tableau, je l’explique maintenant.':l==='en'?'With pleasure. Look at the board, I am explaining it now.':'تكرم عينك. طلّع ع اللوح، عم بشرحلك ياه هلّق.';
  addMessage(say,'assistant');conversationActive=false;busy=false;const b=$('#start');if(b){b.disabled=false;b.textContent='🎙 اسأل'}
  setStatus('الشرح ع اللوح — اكبس 🎙 اسأل لما بدك تسأل');
- const epoch=turnEpoch;streamFinished=true;speakChunkWithNabil(say,l,epoch).then(()=>{try{parent.postMessage({nabil:'board',text:message},'*')}catch(_){}});
+ const epoch=turnEpoch;history.push({role:'user',text:message},{role:'assistant',text:say});history=history.slice(-8);streamFinished=true;speakChunkWithNabil(say,l,epoch).then(()=>{try{parent.postMessage({nabil:'board',text:ask},'*')}catch(_){}});
  return true;
 }
 function beginTurn(message,options={}){
@@ -1065,7 +1074,9 @@ const $=id=>document.getElementById(id);
 function showLogin(passwordStep){$('loginVeil').hidden=false;$('loginForm').hidden=!!passwordStep;$('pwForm').hidden=!passwordStep;$('regForm').hidden=true}
 function hideLogin(){$('loginVeil').hidden=true}
 function showQuota(q){
- if(!q)return;const box=$('quota');box.hidden=false;
+ if(!q)return;const box=$('quota');let own='';try{own=localStorage.getItem('nabilCodeSession')||''}catch(_){}
+ if(own){box.hidden=true;return}                 // on a code there is no daily number: only «الباقي من رصيدك»
+ box.hidden=false;
  box.classList.toggle('almost',q.warning==='almost');box.classList.toggle('empty',q.warning==='empty');
  $('quotaText').textContent='أسئلة اليوم: '+q.used+' من '+q.total+' — باقي '+q.remaining+' ('+q.percent+'%)';
  $('quotaFill').style.width=Math.min(100,q.percent)+'%';
