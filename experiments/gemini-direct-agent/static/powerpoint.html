@@ -38,11 +38,16 @@ async function save(id,title,b){const t=b.textContent;b.disabled=true;b.textCont
 async function lib(){try{const d=await api('/library'),L=$('lib');if(!d.items.length){L.innerHTML='<p class="m">ما في عروض بعد.</p>';return}L.replaceChildren(...d.items.map(j=>{const i=document.createElement('div'),s=document.createElement('span'),b=document.createElement('button');i.className='it';s.textContent=[j.title,j.grade,j.slides+' شريحة'].filter(Boolean).join(' — ');b.className='o';b.textContent='تنزيل';b.onclick=()=>save(j.job_id,j.title,b);i.append(s,b);return i}))}catch(e){$('lib').innerHTML='<p class="m">'+(S()?'ما قدرنا نفتح مكتبتك هلّق.':'فعّل كودك لتشوف عروضك.')+'</p>'}}
 function show(on,t){$('run').hidden=false;$('dot').hidden=!on;$('st').textContent=t}
 function clock(s){return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
-async function follow(id){$('go').disabled=true;$('dl').hidden=true;let miss=0;
+// The service sleeps when nobody asks it anything, so the screen is kept awake while a presentation is being made.
+let lock=null,busy=false;
+async function awake(){if(busy&&!document.hidden&&navigator.wakeLock)try{const l=await navigator.wakeLock.request('screen');if(!busy)l.release();else lock=l}catch(e){}}
+document.addEventListener('visibilitychange',awake);
+async function follow(id){busy=true;awake();try{await watch(id)}finally{busy=false;if(lock)lock.release().catch(()=>{});lock=null}}
+async function watch(id){$('go').disabled=true;$('dl').hidden=true;let miss=0;
  while(true){let d;try{d=await api('/jobs/'+encodeURIComponent(id));miss=0}catch(e){if(e.status===404||e.status===401){localStorage.removeItem(K);break}if(++miss>20){show(0,'ما في اتصال. افتح الصفحة كمان شوي؛ العرض محفوظ وما بينخصم مرتين.');break}await new Promise(r=>setTimeout(r,4000));continue}
   if(d.status==='completed'){localStorage.removeItem(K);show(0,'العرض جاهز: '+d.slides+' شريحة.');cur={id,title:d.title};$('dl').hidden=false;if(window.NabilWallet)NabilWallet.refresh();lib();break}
   if(d.status==='failed'){localStorage.removeItem(K);show(0,d.message);if(window.NabilWallet)NabilWallet.refresh();break}
-  show(1,d.message+' — '+clock(d.seconds||0)+'. العرض الكامل بياخد عدّة دقايق؛ فيك تسكّر الصفحة وترجع، بتلاقيه هون.');await new Promise(r=>setTimeout(r,3000))}
+  show(1,d.message+' — '+clock(d.seconds||0)+'. العرض الكامل بياخد عدّة دقايق؛ خلّي هالصفحة مفتوحة لينزل.');await new Promise(r=>setTimeout(r,3000))}
  $('go').disabled=false}
 $('f').onsubmit=async e=>{e.preventDefault();$('go').disabled=true;$('run').hidden=true;try{const d=await api('/generate',{title:$('title').value.trim(),subject:$('subject').value.trim(),grade:$('grade').value.trim(),language:$('language').value,instructions:$('instructions').value.trim(),pictures:$('pictures').checked});localStorage.setItem(K,d.job_id);follow(d.job_id)}catch(x){if(x.status!==409&&x.status!==402||x.message)show(0,x.message||'ما في اتصال. جرّب كمان مرة.');$('go').disabled=false}};
 $('dl').onclick=()=>cur&&save(cur.id,cur.title,$('dl'));

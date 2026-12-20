@@ -638,11 +638,13 @@ async def generate(o: Order, request: Request):
     _log(jid, 1, {"code": row.id, "op": op})
     _log(jid, 2, {"title": o.title, "subject": o.subject, "grade": o.grade, "language": o.language, "pictures": o.pictures, "public_url": bool(_public_url())}, ok=not o.pictures or bool(_public_url()))
     task = asyncio.get_running_loop().create_task(_run(jid, row, key, o, h))
-    _TASKS.add(task); task.add_done_callback(_TASKS.discard)
+    _TASKS.add(task); _LIVE.add(jid)
+    task.add_done_callback(lambda t: (_TASKS.discard(t), _LIVE.discard(jid)))
     return {"job_id": jid, "status": "queued"}
 
 
 _TASKS: set = set()
+_LIVE: set = set()             # the jobs this very process is working on; any other unfinished one was stopped by a restart or by the free plan's sleep
 
 
 @router.get("/api/student/code/powerpoint/jobs/{jid}")
@@ -652,7 +654,7 @@ async def status(jid: str, request: Request):
     if not j:
         raise HTTPException(status_code=404, detail="ما في عرض بهالرقم على كودك.")
     age = (_now() - (wallet._aware(j.updated_at) or _now())).total_seconds()
-    if age > STALE and j.status in ("queued", "running", "downloading", "download_pending"):
+    if (age > STALE or (jid not in _LIVE and age > 90)) and j.status in ("queued", "running", "downloading", "download_pending"):
         if wallet.enabled():                                           # the work stopped half-way: what it held goes back
             await wallet.settle(wallet.Hold(row.id, j.op_id, "powerpoint", 0.0), False, key_cost=float(j.actual_cost_usd or 0), provider="restart")
         _set(jid, status="failed", progress=100, message=SORRY, error="stopped before the file was ready")

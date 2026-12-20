@@ -202,3 +202,23 @@ def test_container_ids_and_faults():
     assert any("برّا" in f for f in powerpoint.check(pptx(outside=2))["faults"])
     assert any("مقطّعة" in f for f in powerpoint.check(pptx(text="\uFE8D\uFEDF\uFEAA\uFEAD\uFEB1"))["faults"])
     assert any("ما لازم" in f for f in powerpoint.check(pptx(text="made by Claude"))["faults"])
+
+
+def test_job_stopped_by_sleep_gives_the_money_back_at_once(p, monkeypatch):
+    c, say = p
+    _, s = phone(c, "PREMIUM", 5.0)
+
+    async def dies(*a):                                                # the process went away in the middle: nothing more is ever written
+        return None
+    monkeypatch.setattr(powerpoint, "_run", dies)
+    r = c.post("/api/student/code/powerpoint/generate", json=LESSON, headers=H(s, "sleep-op", ok=True)).json()
+    url = f"/api/student/code/powerpoint/jobs/{r['job_id']}"
+    assert c.get(url, headers=H(s)).json()["status"] == "queued" and bal(c, s)["held_usd"] > 0
+    from datetime import timedelta
+    powerpoint._set(r["job_id"], message="x")
+    with powerpoint._engine().begin() as db:
+        db.execute(powerpoint.update(powerpoint.jobs).where(powerpoint.jobs.c.id == r["job_id"]).values(updated_at=powerpoint._now() - timedelta(seconds=120)))
+    j = c.get(url, headers=H(s)).json()
+    assert j["status"] == "failed" and "ما انخصم" in j["message"]
+    b = bal(c, s)
+    assert b["held_usd"] == 0 and b["left_usd"] == 5.0
