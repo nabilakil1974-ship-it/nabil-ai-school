@@ -486,7 +486,8 @@ def test_an_expensive_preparation_is_still_twice_its_cost(w):
 
 
 def test_a_code_made_by_hand_opens_everything(w):
-    r = new(w, "ALL", 5.0)
+    c = next(x for x in (w if isinstance(w, tuple) else (w,)) if hasattr(x, "post"))
+    r = new(c, "ALL", 5.0)
     assert r.status_code == 200 and r.json()["package"] == "ALL"
     from openrouter_student_keys import PACKAGES
     assert {"ask", "voice", "exams", "images", "prep", "lessons"} <= set(PACKAGES["ALL"]["services"])
