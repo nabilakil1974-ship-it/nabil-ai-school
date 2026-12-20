@@ -32,8 +32,9 @@ import exam_sheets as S
 
 logger = logging.getLogger("nabil.exams")
 # "economy" | "strong" for one grading only (the before/after comparison); empty = the service's NABIL_GRADE_MODE.
-COPY_BUDGET = float(os.getenv("NABIL_GRADE_COPY_USD", "0.05"))          # real cost allowed per student copy (he pays 2 ×, never above 0.10 $)
-THIRD_USD = 0.04                                                     # the usual cost of one reading by the third marker
+COPY_BUDGET = float(os.getenv("NABIL_GRADE_COPY_USD", "0.04"))          # real cost allowed per student copy of up to 6 pages (he pays 2 ×, never above 0.08 $)
+TOGETHER = 6                                                           # copies marked at the same time
+THIRD_USD = 0.02                                                     # the usual cost of one reading by the third marker
 GRADE_MODE: "contextvars.ContextVar[str]" = contextvars.ContextVar("nabil_grade_mode", default="")
 
 exams_t = Table(
@@ -489,18 +490,15 @@ class Exams:
                 sh["read"]["boxes"].update(read["boxes"])
             results, red_pages = [], []
             qs = {q["id"]: q for q in exam["questions"]}
+            marks = await self._mark_class(bid, exam, sheets)
             for n, (key, sh) in enumerate(sorted(sheets.items(), key=lambda kv: (by_key.get(kv[0], {}).get("number") or 9999, kv[0])), 1):
                 st = by_key.get(key) or {"key": key, "name": "طالب غير معروف" + (f" (رقم {sh.get('number')})" if sh.get("number") is not None else ""), "number": sh.get("number")}
-                self._progress(bid, progress=f"عم صحّح ورقة {st['name']} ({n} من {len(sheets)})…")
-                meter = ai_meter.METER.get()
-                if meter is not None and self._economical():
-                    meter.copies, meter.done, meter.budget = len(sheets), n - 1, COPY_BUDGET * len(sheets)
                 mcq = {}
                 for qid, r in sh["read"]["mcq"].items():
                     q = qs[qid]
                     ok = r["status"] == "ok" and r["choice"] == q["key"]
                     mcq[qid] = {"choice": r["choice"], "status": r["status"], "key": q["key"], "correct": ok, "mark": q["marks"] if ok else 0.0, "out_of": q["marks"]}
-                written = await self._mark_written(exam, sh["read"]["boxes"])
+                written = marks[key]
                 total = q4(sum(v["mark"] for v in mcq.values()) + sum((v["mark"] or 0) for v in written.values()))
                 review = [qs[k]["label"] for k, v in written.items() if v.get("review")] + [qs[k]["label"] for k, v in mcq.items() if v["status"] == "multiple"]
                 missing = sorted(set(range(1, len(lay["pages"]) + 1)) - set(sh["pages"]))
@@ -517,6 +515,28 @@ class Exams:
                            results=json.dumps(results, ensure_ascii=False), graded_pdf=pdf)
         except Exception as exc:
             self._progress(bid, status="failed", progress=("تعذّر التصحيح: " + str(getattr(exc, "message", exc)))[:200])
+
+    async def _mark_class(self, bid: int, exam: Dict[str, Any], sheets: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+        """The handwriting of every copy, a few copies together (the cheaper, slower tier is used). One budget for the whole class; all
+        the pages of one student are one copy, whatever their number."""
+        import asyncio as _aio
+        top, gate = ai_meter.METER.get(), _aio.Semaphore(TOGETHER)
+        if top is not None and self._economical():
+            top.copies, top.done, top.budget = len(sheets), 0, sum(COPY_BUDGET * weight(len(sh["pages"])) for sh in sheets.values())
+            top.pages = [range(len(sh["pages"])) for sh in sheets.values()]
+        ready = []
+
+        async def one(key, sh):
+            async with gate:
+                if top is not None:
+                    ai_meter.METER.set(ai_meter.Meter(parent=top))            # this task's own context
+                out = await self._mark_written(exam, sh["read"]["boxes"])
+            ready.append(key)
+            if top is not None:
+                top.done = len(ready)
+            self._progress(bid, progress=f"عم صحّح… خلص {len(ready)} من {len(sheets)}")
+            return key, out
+        return dict(await _aio.gather(*[_aio.create_task(one(k, sh)) for k, sh in sheets.items()]))
 
     async def _mark_written(self, exam: Dict[str, Any], boxes: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         """Handwritten answers: Gemini reads each box against the marking scheme; empty boxes get 0 with no AI call."""
@@ -603,12 +623,13 @@ class Exams:
 
     @staticmethod
     def _may_go_up(n: int, light: float) -> bool:
-        """The class has ONE budget (COPY_BUDGET × its copies, 30 students = 1.5 $ of cost = 3 $ paid at most). An open exercise goes to
+        """The class has ONE budget (COPY_BUDGET × its copies, 30 students = 1.2 $ of cost = 2.4 $ paid at most). An open exercise goes to
         the third marker only while the copies still waiting keep enough for their own two readings; otherwise the teacher decides it."""
         m = ai_meter.METER.get()
+        m = m.parent if m is not None and m.parent is not None else m
         if m is None or m.budget is None:
             return True
-        each = max(light, m.total_usd / max(m.done + 1, 1) * 0.6, 0.01)                     # what the two readings of a copy cost here
+        each = max(light or m.total_usd / max(m.done + 1, 1) * 0.6, 0.01)                     # what the two readings of a copy cost here
         if m.total_usd + (m.copies - m.done - 1) * each + THIRD_USD <= m.budget:
             return True
         m.left_to_teacher += n
@@ -617,6 +638,7 @@ class Exams:
     @staticmethod
     def _count(total: int, hard: int) -> None:
         m = ai_meter.METER.get()
+        m = m.parent if m is not None and m.parent is not None else m
         if m is not None:
             m.exercises += total
             m.escalated += hard
@@ -660,14 +682,14 @@ class Exams:
         system = (READ_LIKE_A_TEACHER +
                   "You mark a Lebanese school exam like a strict, fair teacher with a red pen, point by point of each marking scheme. "
                   "The student wrote all exercises on ruled pages, with headings like «Exercise 2» / «تمرين 2». For EVERY scheme point of "
-                  "EVERY exercise: first copy exactly what the student wrote for that step (\"wrote\"), then compare it with the model "
+                  "EVERY exercise: first copy the decisive thing the student wrote for that step (\"wrote\": his result or property, 10 words at most), then compare it with the model "
                   "answer. A step whose result differs from the model answer is WRONG (0 for that point), even if the method looks close; "
                   "a justification point needs the property actually written; a correct result reached by a wrong step is not ok. Never "
                   "give a point for something not written. If you cannot read a step with confidence, verdict \"unclear\" (never guess). "
                   "Give where the step is written: the image number and the LINE number printed in its left margin. "
                   "Output ONLY JSON: {\"answers\": [{\"id\": str, \"found\": bool, \"points\": [{\"i\": int, \"verdict\": "
                   "\"ok\"|\"partial\"|\"wrong\"|\"missing\"|\"unclear\", \"earned\": number (quarters, 0..that point's marks), "
-                  "\"wrote\": str, \"img\": int, \"line\": int, \"note\": \"very short, in English, ASCII only, e.g. should be 2a/3b\"}]}]}")
+                  "\"wrote\": str, \"img\": int, \"line\": int, \"note\": \"empty when ok; else very short, in English, ASCII only, e.g. should be 2a/3b\"}]}]}")
         import asyncio as _aio
         if self._economical():
             t0 = self._spent()
@@ -765,6 +787,11 @@ def _scores(q: Dict[str, Any], a: Optional[Dict[str, Any]]) -> Optional[List[flo
         except (TypeError, ValueError):
             continue
     return [_point_score(by_i.get(i), float(sp["marks"])) for i, sp in enumerate(q["scheme"])]
+
+
+def weight(pages: int) -> float:
+    """A copy of up to 6 pages is one copy; each page more adds a tenth (its picture and its writing)."""
+    return 1.0 + 0.1 * max(0, int(pages) - 6)
 
 
 def _settled(q: Dict[str, Any], a: Optional[Dict[str, Any]], b: Optional[Dict[str, Any]]) -> bool:

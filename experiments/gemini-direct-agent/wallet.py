@@ -8,13 +8,14 @@
 * Before a request: the balance is checked here on the server; if it is not enough → 402 «اطلب كود جديد — 70114995».
 * The charge is silent: the student only sees «الباقي من رصيدك» go down from 100 %. A service that may take a tenth or more of what is
   left is confirmed first (409 need_approval), as a share of the balance. Money, tokens and models are shown to Ustaz Nabil only.
-* The money moves only after success: hold → settle(ok) charges once; a failure releases it (and what a failed call already
-  spent on the code's own key is given back on the platform's side); the same operation id can never be charged twice.
+* hold → settle(ok) charges once; the same operation id can never be charged twice. A failure has no profit in it, but what OpenRouter
+  really took for the attempt stays on the code that asked for it (20/12: «نحن ما نتكلف شيء»); nothing spent → nothing taken.
+* Things ready on the platform cost nothing to open: their price is 2 × what OpenRouter would take to make them (`real` below).
 * Ustaz Nabil's rule (20/12, it was ×3): every price = 2 × what OpenRouter really took. `multiplier` is that 2. What is
   reserved before a service starts is only a reservation: the price is exactly 2 × the measured cost, not less and not more (only a
   `cap`, or the end of the balance, can make it smaller). A cost that OpenRouter gives late (voice) is corrected when it comes.
-* `cap` is a hard price per unit whatever the cost was: grading never passes 0.10 $ a student (30 students = 3 $ at most).
-  Things that cost nothing to serve (saved lessons, ready exams) keep the small price he set.
+* `cap` is a hard price per unit whatever the cost was: grading never passes 0.08 $ a student (30 students = 2.4 $
+  at most), and never goes under the cost itself.
 * Prices and market rates are edited from the admin page (stored in the database, defaults below).
 """
 from __future__ import annotations
@@ -73,18 +74,18 @@ settings = Table(
 #   measured operations; price = multiplier × real unless a `price` is set by hand (then exactly that price).
 # kind "metered": multiplier × what the request really cost. `max` only limits how much is reserved while it runs.
 DEFAULT_PRICES: Dict[str, Dict[str, Any]] = {
-    "lesson_prep":    {"label": "تحضير درس", "kind": "fixed", "price": None, "per": 1, "unit": "تحضير", "need": "prep", "real": 0.016},
-    "ready_prep":     {"label": "تحضير جاهز", "kind": "fixed", "price": 0.05, "per": 1, "unit": "تحضير", "need": "lessons", "real": 0.0},
+    "lesson_prep":    {"label": "تحضير درس", "kind": "fixed", "price": None, "per": 1, "unit": "تحضير", "need": "prep", "real": 0.03},
+    "ready_prep":     {"label": "تحضير جاهز", "kind": "fixed", "price": None, "per": 1, "unit": "تحضير", "need": "lessons", "real": 0.03},
     "powerpoint":     {"label": "عرض PowerPoint", "kind": "fixed", "price": None, "per": 1, "unit": "عرض", "need": "prep", "real": 0.70},
     "powerpoint_pics": {"label": "عرض PowerPoint مع صور", "kind": "fixed", "price": None, "per": 1, "unit": "عرض", "need": "prep", "real": 0.86},
     "exam_make":      {"label": "مسابقة (أسئلة + أسس التصحيح)", "kind": "fixed", "price": None, "per": 1, "unit": "مسابقة", "need": "exams", "real": 0.025},
-    # one student's copy (about 6 pages): two light readings, the open exercises once more on a stronger model, inside a hard
-    # budget (exams.py). Token estimate, not yet measured live. `cap`: a class of 30 never pays more than 3 $.
-    "exam_grade":     {"label": "تصحيح المسابقات", "kind": "fixed", "price": None, "per": 1, "unit": "طالب", "need": "exams", "real": 0.045, "cap": 0.10},
+    # one student's copy, whatever he wrote up to 6 pages: two light readings, the open exercises once more on a stronger model, inside
+    # a hard budget (exams.py). Token estimate, not yet measured live. `cap`: a class of 30 never pays more than 2.4 $.
+    "exam_grade":     {"label": "تصحيح المسابقات", "kind": "fixed", "price": None, "per": 1, "unit": "طالب", "need": "exams", "real": 0.022, "cap": 0.08},
     "timetable":      {"label": "جدول المدارس للحصص", "kind": "fixed", "price": 5.00, "per": 1, "unit": "جدول", "need": "timetable", "real": 0.05},
-    "saved_lesson":   {"label": "درس محفوظ", "kind": "fixed", "price": 0.05, "per": 1, "unit": "درس", "need": "lessons", "real": 0.0},
-    "ready_exam":     {"label": "مسابقة جاهزة / دورة رسمية", "kind": "fixed", "price": 0.10, "per": 1, "unit": "مسابقة", "need": "lessons", "real": 0.0},
-    "question_model": {"label": "نموذج أسئلة", "kind": "fixed", "price": 0.05, "per": 1, "unit": "نموذج", "need": "lessons", "real": 0.0},
+    "saved_lesson":   {"label": "درس محفوظ", "kind": "fixed", "price": None, "per": 1, "unit": "درس", "need": "lessons", "real": 0.05},
+    "ready_exam":     {"label": "مسابقة جاهزة / دورة رسمية", "kind": "fixed", "price": None, "per": 1, "unit": "مسابقة", "need": "lessons", "real": 0.05},
+    "question_model": {"label": "نموذج أسئلة", "kind": "fixed", "price": None, "per": 1, "unit": "نموذج", "need": "lessons", "real": 0.025},
     "live":           {"label": "محادثة Live مع نبيل", "kind": "fixed", "price": None, "per": 1, "unit": "جلسة (حتى 10 دقايق)", "need": "live", "real": 0.37},
     "ask":            {"label": "شرح أو سؤال", "kind": "metered", "rate": "text", "max": 0.06, "need": "ask"},
     "read":           {"label": "قراءة صورة أو ملف", "kind": "metered", "rate": "text", "max": 0.15, "need": "ask"},
@@ -293,7 +294,7 @@ async def hold(row, service: str, units: float, op_id: str, approved: bool) -> H
 
 async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: float = 0, out_chars: float = 0,
                  real_cost: Optional[float] = None, key_cost: float = 0.0, provider: str = "", model: str = "") -> Dict[str, Any]:
-    """Success → multiplier × the real cost, once. Failure → nothing is taken.
+    """Success → multiplier × the real cost, once. Failure → only what OpenRouter really took, without any profit.
     real_cost: the whole measured cost (None = not measured: estimated from the text at the market price);
     key_cost: the part of it already spent on the code's own OpenRouter key."""
     if h is None or h.already:
@@ -311,8 +312,11 @@ async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: 
             if not ok or (units is not None and units <= 0):
                 c.execute(update(ops).where(ops.c.id == r.id).values(
                     status="refunded" if key_cost else "released", settled_at=_now(), provider=tag[:40], model=model[:80],
-                    price_usd=0.0, key_cost_usd=round(key_cost, 6), platform_usd=-round(key_cost, 6)))
-                return {"charged": 0.0, "released": True}
+                    price_usd=round(key_cost, 6), real_cost_usd=round(key_cost, 6), key_cost_usd=round(key_cost, 6), platform_usd=0.0))
+                row = c.execute(select(osk._codes).where(osk._codes.c.id == h.code_id)).first()
+                if row is not None and row.status == "active" and totals(row, c)["left_usd"] <= DUST:
+                    c.execute(update(osk._codes).where(osk._codes.c.id == row.id).values(status="exhausted"))
+                return {"charged": round(key_cost, 6), "released": True}
             n = r.units if units is None else units
             if p["kind"] == "fixed":
                 usual = expected(p, n, cfg["rates"])
@@ -324,7 +328,7 @@ async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: 
                 else:
                     price = min(price, r.held_usd)
                 if p.get("cap") and p.get("price") is None:
-                    price = min(price, _packs(p, n) * float(p["cap"]))
+                    price = max(min(price, _packs(p, n) * float(p["cap"])), real if measured else 0.0)
             else:
                 real = float(real_cost) if measured else metered_price(p["rate"], cfg["rates"], in_chars, out_chars, n)
                 row = c.execute(select(osk._codes).where(osk._codes.c.id == h.code_id)).first()
@@ -387,7 +391,7 @@ async def _exact(h: Hold, pending: list, waits=(4, 10, 25)) -> float:
                 return 0.0
             key = max(0.0, (r.key_cost_usd or 0.0) + diff)
             if r.status == "refunded":
-                c.execute(update(ops).where(ops.c.id == r.id).values(key_cost_usd=round(key, 6), platform_usd=-round(key, 6)))
+                c.execute(update(ops).where(ops.c.id == r.id).values(price_usd=round(key, 6), real_cost_usd=round(key, 6), key_cost_usd=round(key, 6), platform_usd=0.0))
                 return 0.0
             row = c.execute(select(osk._codes).where(osk._codes.c.id == h.code_id)).first()
             price = max(0.0, min((r.price_usd or 0.0) + mult * diff, (r.price_usd or 0.0) + totals(row, c)["available_usd"]))

@@ -125,26 +125,72 @@ def test_cost_is_taken_from_openrouter_and_runs_on_the_code_key(monkeypatch):
     assert m.key_usd == pytest.approx(0.0369) and m.free_usd == 0
 
 
-def test_a_class_of_thirty_never_costs_more_than_its_budget():
-    """Everything disagrees on every copy (the worst case): the third marker is asked only while the class's budget allows it."""
-    light, third, up = 0.033, 0.04, []
+def test_a_class_of_thirty_with_six_pages_each_inside_its_budget_and_together():
+    """Everything disagrees on every copy (the worst case). Each student wrote 6 pages: still one copy, a few copies at the same time."""
+    up, now, most = [], [0], [0]
 
     async def economy(system, parts, which):
-        ai_meter.record("m", on_key=True, usd=[light, 0.0105][which])
+        now[0] += 1; most[0] = max(most[0], now[0]); await asyncio.sleep(0.002); now[0] -= 1
+        assert sum(isinstance(p, tuple) for p in parts) == 6                  # the six pages are read together, in one request
+        ai_meter.record("m", on_key=True, usd=[0.012, 0.004][which])
         return (ans(q1="ok,ok", q2="ok"), ans(q1="ok,wrong", q2="wrong"))[which], 1, 1
 
     async def grader(system, parts):
-        up.append(1); ai_meter.record("s", on_key=True, usd=third)
+        up.append(1); ai_meter.record("s", on_key=True, usd=0.02)
         return ans(q1="ok,ok", q2="ok"), 1, 1
     E = exams.Exams(accounts.Store("sqlite:///" + tempfile.mktemp(suffix=".db")), None, None, "m", grader=grader, economy=economy)
-    boxes = {"__free1": {"empty": False, "crop": np.full((1600, 1100), 255, np.uint8)}}
+    E._progress = lambda *a, **k: None
+    boxes = {f"__free{i}": {"empty": False, "crop": np.full((160, 110), 255, np.uint8)} for i in range(1, 7)}
+    sheets = {f"s{n}": {"pages": {i: None for i in range(1, 7)}, "read": {"boxes": boxes}} for n in range(30)}
 
     async def go():
         m = ai_meter.Meter(); ai_meter.METER.set(m)
-        review = 0
-        for n in range(30):
-            m.copies, m.done, m.budget = 30, n, exams.COPY_BUDGET * 30
-            review += (await E._mark_free({"questions": Q}, boxes))["q2"]["review"]
-        return m, review
-    m, review = asyncio.run(go())
-    assert m.total_usd <= 1.5 and 0 < len(up) < 30 and review == 30 - len(up) and m.left_to_teacher == 2 * review
+        return m, await E._mark_class(1, {"questions": Q}, sheets)
+    m, out = asyncio.run(go())
+    assert len(out) == 30 and m.total_usd <= 1.2 and m.total_usd == pytest.approx(30 * 0.016 + len(up) * 0.02)
+    assert len(up) == 30 and m.left_to_teacher == 0 and m.escalated == 60                     # cheap enough for the third marker everywhere
+    assert 2 < most[0] <= 2 * exams.TOGETHER
+    assert exams.weight(2) == exams.weight(6) == 1 and exams.weight(8) == pytest.approx(1.2)
+
+
+def test_the_budget_still_stops_the_third_marker():
+    up = []
+
+    async def economy(system, parts, which):
+        ai_meter.record("m", on_key=True, usd=0.015)
+        return (ans(q1="ok,ok", q2="ok"), ans(q1="ok,wrong", q2="ok"))[which], 1, 1
+
+    async def grader(system, parts):
+        up.append(1); ai_meter.record("s", on_key=True, usd=0.02)
+        return ans(q1="ok,ok"), 1, 1
+    E = exams.Exams(accounts.Store("sqlite:///" + tempfile.mktemp(suffix=".db")), None, None, "m", grader=grader, economy=economy)
+    E._progress = lambda *a, **k: None
+    b = {"__free1": {"empty": False, "crop": np.full((160, 110), 255, np.uint8)}}
+
+    async def go():
+        m = ai_meter.Meter(); ai_meter.METER.set(m)
+        return m, await E._mark_class(1, {"questions": Q}, {str(n): {"pages": {1: None}, "read": {"boxes": b}} for n in range(30)})
+    m, out = asyncio.run(go())
+    assert 0 < len(up) < 30 and m.total_usd <= 1.2 and sum(x["q1"]["review"] for x in out.values()) == 30 - len(up)
+
+
+def test_half_price_tier_first_then_the_normal_one_then_the_older_model(monkeypatch):
+    import httpx
+    seen, plan = [], []
+
+    class C:
+        def __init__(self, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+
+        async def post(self, url, headers=None, json=None):
+            seen.append((json["model"].split("/")[1], json.get("service_tier")))
+            return httpx.Response(plan.pop(0) if plan else 200, json={"choices": [{"message": {"content": "{}"}}], "usage": {"cost": 0.001}})
+    monkeypatch.setattr(httpx, "AsyncClient", C)
+
+    async def go():
+        ai_meter.METER.set(ai_meter.Meter()); main._EXAM_CODE_KEY.set("sk-student")
+        await main._grade_economy("s", ["x"], 0)
+    asyncio.run(go()); assert seen == [("gemini-3.6-flash", "flex")]
+    seen.clear(); plan[:] = [429]; asyncio.run(go()); assert seen == [("gemini-3.6-flash", "flex"), ("gemini-3.6-flash", None)]
+    seen.clear(); plan[:] = [404, 404]; asyncio.run(go()); assert seen[-1] == ("gemini-3.5-flash", "flex")

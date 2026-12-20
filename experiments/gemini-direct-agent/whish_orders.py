@@ -104,7 +104,7 @@ async def _make_code(r) -> int:
             continue
         if old is not None:
             return old.id
-        view = await osk.issue_code(osk.CreateRequest.model_construct(package="ALL", amount=r.amount_usd, request_id=rid, student_name=r.name or r.email))
+        view = await osk.issue_code(osk.CreateRequest.model_construct(package="ALL", amount=r.amount_usd, request_id=rid, student_name=r.name or r.email, phone=r.phone))
         return view["id"]
     raise HTTPException(status_code=502, detail="ما قدرت أعمل الكود بعد عدة محاولات.")
 

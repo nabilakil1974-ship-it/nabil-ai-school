@@ -12,12 +12,15 @@ table{width:100%;border-collapse:collapse;font-size:.92em}td,th{border-bottom:1p
 .s-new{color:#1f6feb}.s-active{color:#1a7f37}.s-exhausted{color:#9a6700}.s-revoked{color:#cf222e}
 .small{font-size:.85em;padding:5px 8px;margin:2px}
 .note{color:#555;font-size:.92em}
+section table,#prices table{display:block;overflow-x:auto;max-width:100%}body{overflow-x:hidden}
+@media(max-width:700px){#codes thead{display:none}#codes,#codes tbody,#codes tr{display:block}#codes tr{border:1px solid #ddd;border-radius:12px;padding:8px 10px;margin:10px 0}#codes td{display:inline-block;border:0;padding:3px 6px;vertical-align:top}#codes td:nth-child(2),#codes td:nth-child(3),#codes td:nth-child(8),#codes td:nth-child(9){display:block}#codes td:nth-child(7){font-weight:800}#codes td:nth-child(7)::before{content:"الباقي ";font-weight:400}#codes td:nth-child(6)::before{content:"الرصيد "}}
 </style></head>
 <body>
 <main>
 <h2>🔑 كود جديد لطالب</h2>
 <label for="admin">رمز الإدارة (بتكتبو مرّة وحدة، بينحفظ على هالجهاز)</label><input id="admin" type="password" autocomplete="off">
 <label for="sname">اسم الطالب (لتلاقي كودو إذا نسيه)</label><input id="sname" autocomplete="off" maxlength="120">
+<label for="sphone">رقم هاتف الطالب (واتساب)</label><input id="sphone" type="tel" inputmode="tel" dir="ltr" autocomplete="off" maxlength="30" placeholder="70 123 456"><div id="has" role="status"></div>
 <div class="row">
  <div><label for="pkg">الباقة (شو بيفتح عند الطالب)</label><select id="pkg"><option value="PLUS">NABIL PLUS — 10$: الدروس</option><option value="PRO" selected>NABIL PRO — 20$: الدروس + أسئلة نبيل + الصوت</option><option value="PREMIUM">NABIL PREMIUM — 30$: كل شي</option><option value="TEACHER">NABIL TEACHER — للأستاذ: تحضير، مسابقات، تصحيح، جدول</option></select></div>
  <div><label for="amount">رصيد الطالب بالدولار (سقف المفتاح)</label><input id="amount" type="number" min="0.5" step="0.5" value="10" inputmode="decimal"></div>
@@ -28,8 +31,8 @@ table{width:100%;border-collapse:collapse;font-size:.92em}td,th{border-bottom:1p
 </main>
 <main>
 <h2>📋 الأكواد <button class="small" id="reload">تحديث</button> <button class="small" id="csv">تنزيل Excel</button></h2>
-<input id="find" placeholder="🔎 دوّر باسم الطالب أو الكود" autocomplete="off">
-<table><thead><tr><th>#</th><th>الطالب</th><th>الكود</th><th>مفتاح OpenRouter</th><th>الباقة</th><th>الرصيد</th><th>الباقي</th><th>الحالة</th><th></th></tr></thead><tbody id="list"></tbody></table>
+<input id="find" placeholder="🔎 دوّر برقم الهاتف أو الاسم أو الكود" autocomplete="off">
+<table id="codes"><thead><tr><th>#</th><th>الطالب والهاتف</th><th>الكود</th><th>مفتاح OpenRouter</th><th>الباقة</th><th>الرصيد</th><th>الباقي</th><th>الحالة وآخر استعمال</th><th></th></tr></thead><tbody id="list"></tbody></table>
 </main>
 <p class="note">مفتاح Ali التجريبي محفوظ متل ما هو.</p>
 <script>
@@ -40,22 +43,28 @@ async function api(path,opt={}){const r=await fetch(path,{...opt,headers:{'Conte
 let rows=[];
 async function load(){try{const d=await api('/api/admin/openrouter/codes');rows=d.codes;draw()}catch(e){$('list').innerHTML=`<tr><td colspan="9">${e.message}</td></tr>`}}
 function esc(x){return String(x??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]))}
-function draw(){const q=($('find').value||'').trim().toLowerCase();$('list').innerHTML=rows.filter(c=>!q||(c.student_name||'').toLowerCase().includes(q)||c.code.toLowerCase().includes(q)).map(c=>`<tr><td>${c.id}</td><td>${esc(c.student_name)||'—'} <button class="small" data-name="${c.id}">✎</button></td><td class="code">${c.code}</td><td dir="ltr">${esc(c.key_name)}</td><td>${c.package}</td><td>${c.amount}$</td><td>${c.percent_left==null?'—':c.percent_left+'%'}</td><td class="s-${c.status}">${ST[c.status]||c.status}</td><td><button class="small" data-copy="${c.code}">نسخ</button>${c.status==='active'?`<button class="small" data-unbind="${c.id}">تسجيل خروج كل الأجهزة (${c.devices||0})</button>`:''}${c.status!=='revoked'?`<button class="small" data-revoke="${c.id}">إلغاء</button>`:''}</td></tr>`).join('')}
+// 03 / 0096170… / +961 70 … and Arabic digits: the same number, as the server keeps it
+function tel(p){let d=String(p||'').replace(/[٠-٩]/g,x=>'٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('961')&&d.length>=10)d=d.slice(3);return d.replace(/^0+/,'')}
+function ago(t){if(!t)return'ما استعملو بعد';const m=Math.round((Date.now()-new Date(t))/60000);return m<60?'استعملو من '+Math.max(m,1)+' دقيقة':m<2880?'استعملو من '+Math.round(m/60)+' ساعة':'استعملو من '+Math.round(m/1440)+' يوم'}
+// This number already has a code: shown before a second one is made (and to give a lost code back).
+function known(){const t=tel($('sphone').value),L=t.length>5?rows.filter(c=>c.phone===t&&c.status!=='revoked'):[];$('has').innerHTML=L.map(c=>`<div style="margin:8px 0;padding:10px;border-radius:10px;background:${c.status==='exhausted'?'#fff4d6':'#e6f6ea'}">📞 هالرقم معو كود: <b>${esc(c.student_name)||'بلا اسم'}</b> <span class="code">${c.code}</span><br>${c.amount}$ — الباقي ${c.percent_left??'—'}% — ${ST[c.status]} — ${ago(c.last_used)} <button class="small" data-copy="${c.code}">نسخ الكود</button></div>`).join('');return L}
+function draw(){known();const q=($('find').value||'').trim().toLowerCase(),qt=/[\d٠-٩]/.test(q)&&!/[a-z]/.test(q)?tel(q):'';$('list').innerHTML=rows.filter(c=>!q||(qt.length>2&&(c.phone||'').includes(qt))||(c.student_name||'').toLowerCase().includes(q)||c.code.toLowerCase().includes(q)).map(c=>`<tr><td>${c.id}</td><td>${esc(c.student_name)||'—'} <button class="small" data-name="${c.id}" aria-label="تعديل الاسم والهاتف">✎</button>${c.phone?`<br><a dir="ltr" href="https://wa.me/${c.phone.length<=8?'961':''}${c.phone}" target="_blank" rel="noopener">${c.phone}</a>`:''}</td><td class="code">${c.code}</td><td dir="ltr">${esc(c.key_name)}</td><td>${c.package}</td><td>${c.amount}$</td><td>${c.percent_left==null?'—':c.percent_left+'%'}</td><td class="s-${c.status}">${ST[c.status]||c.status}<br><small>${ago(c.last_used)}</small></td><td><button class="small" data-copy="${c.code}">نسخ</button>${c.status==='active'?`<button class="small" data-unbind="${c.id}">تسجيل خروج كل الأجهزة (${c.devices||0})</button>`:''}${c.status!=='revoked'?`<button class="small" data-revoke="${c.id}">إلغاء</button>`:''}</td></tr>`).join('')}
 $('create').onclick=async()=>{
  const amount=+$('amount').value,pkg=$('pkg').value;if(!tok()){$('out').textContent='أدخل رمز الإدارة.';return}
  if(!(amount>0)){$('out').textContent='اكتب رصيد الطالب.';return}
- if(!confirm(`إنشاء كود ${pkg} برصيد ${amount}$؟`))return;
+ const alive=known().find(c=>c.status==='active'||c.status==='new');
+ if(!confirm((alive?`انتبه: هالرقم معو كود بعدو شغّال (${alive.code}، الباقي ${alive.percent_left??100}%).\n`:'')+`إنشاء كود ${pkg} برصيد ${amount}$؟`))return;
  $('create').disabled=true;$('out').textContent='عم يعمل المفتاح والكود…';
- try{const d=await api('/api/admin/openrouter/codes',{method:'POST',body:JSON.stringify({package:pkg,amount,request_id:crypto.randomUUID(),student_name:$('sname').value})});
+ try{const d=await api('/api/admin/openrouter/codes',{method:'POST',body:JSON.stringify({package:pkg,amount,request_id:crypto.randomUUID(),student_name:$('sname').value,phone:$('sphone').value})});
   $('out').innerHTML=`✅ الكود جاهز — ابعتو للطالب:<div class="code">${d.code}</div><button class="small" data-copy="${d.code}">نسخ الكود</button>`;load()}
  catch(e){$('out').textContent='❌ '+e.message}finally{$('create').disabled=false}};
 document.addEventListener('click',async e=>{const b=e.target;
  if(b.dataset.copy){try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='✓ انتسخ'}catch(_){prompt('انسخ الكود:',b.dataset.copy)}}
  if(b.dataset.revoke&&confirm('إلغاء هالكود؟ المفتاح بيتوقّف عند OpenRouter وما بيرجع.')){try{await api(`/api/admin/openrouter/codes/${b.dataset.revoke}/revoke`,{method:'POST'});load()}catch(x){alert(x.message)}}
- if(b.dataset.name){const v=prompt('اسم الطالب:',(rows.find(r=>r.id==b.dataset.name)||{}).student_name||'');if(v!==null){try{await api(`/api/admin/openrouter/codes/${b.dataset.name}/name`,{method:'POST',body:JSON.stringify({student_name:v})});load()}catch(x){alert(x.message)}}}
+ if(b.dataset.name){const v=prompt('اسم الطالب:',(rows.find(r=>r.id==b.dataset.name)||{}).student_name||'');const ph=v===null?null:prompt('رقم هاتفو:',(rows.find(r=>r.id==b.dataset.name)||{}).phone||'');if(v!==null){try{await api(`/api/admin/openrouter/codes/${b.dataset.name}/name`,{method:'POST',body:JSON.stringify({student_name:v,phone:ph})});load()}catch(x){alert(x.message)}}}
  if(b.dataset.unbind&&confirm('تسجيل خروج كل الأجهزة يلّي فاتت بهالكود؟ الرصيد بيضل متل ما هو، والطالب بيرجع يكتب كودو عجهازو.')){try{await api(`/api/admin/openrouter/codes/${b.dataset.unbind}/unbind`,{method:'POST'});load()}catch(x){alert(x.message)}}});
-$('reload').onclick=load;$('find').oninput=draw;
-$('csv').onclick=()=>{const h='id,student,key_name,code,package,amount_usd,percent_left,status,created_at,activated_at\n';const csv=h+rows.map(c=>['"'+String(c.student_name||'').replace(/"/g,'""')+'"',c.key_name].reduce((a,x)=>a.concat([x]),[c.id]).concat([c.code,c.package,c.amount,c.percent_left??'',c.status,c.created_at||'',c.activated_at||'']).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='nabil-codes.csv';a.click()};
+$('reload').onclick=load;$('find').oninput=draw;$('sphone').oninput=known;
+$('csv').onclick=()=>{const h='id,student,phone,key_name,code,package,amount_usd,percent_left,status,created_at,activated_at\n';const csv=h+rows.map(c=>['"'+String(c.student_name||'').replace(/"/g,'""')+'"',c.phone||'',c.key_name].reduce((a,x)=>a.concat([x]),[c.id]).concat([c.code,c.package,c.amount,c.percent_left??'',c.status,c.created_at||'',c.activated_at||'']).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='nabil-codes.csv';a.click()};
 $('admin').onchange=load;if(localStorage.nabilAdmin){$('admin').placeholder='محفوظ على هالجهاز ✓';load()}
 
 /* الأسعار: كل خدمة، كلفتها الحقيقية، سعرها، الهامش — قابلة للتعديل */

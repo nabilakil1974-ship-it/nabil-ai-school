@@ -209,7 +209,7 @@ def test_admin_edits_prices_and_table(w):
     r = c.put("/api/admin/wallet/prices", headers=ADMIN, json={"prices": {"lesson_prep": {"price": 0.6}}, "rates": {"text_out": 3.0}}).json()
     assert r["prices"]["lesson_prep"]["price"] == 0.6 and r["rates"]["text_out"] == 3.0
     row = [x for x in r["table"] if x["service"] == "lesson_prep"][0]
-    assert row["margin_paid"] == pytest.approx(0.6 - 0.016)
+    assert row["margin_paid"] == pytest.approx(0.6 - 0.03)
     assert c.put("/api/admin/wallet/prices", headers=ADMIN, json={"prices": {"exam_grade": {"price": -1}}}).status_code == 400
     assert "price" not in c.get("/api/wallet/prices").json()["services"]["lesson_prep"]             # no dollars in public
     _, s = phone(c, "TEACHER", 6.0)
@@ -255,9 +255,9 @@ def test_keys_numbered_in_order_and_a_failed_number_is_reused(w):
 def test_every_price_is_twice_the_real_cost(w):
     c, _, _ = w
     t = {x["service"]: x for x in c.get("/api/admin/wallet/prices", headers=ADMIN).json()["table"]}
-    for k in ("ask", "read", "voice", "images", "lesson_prep", "exam_make", "exam_grade", "live"):
+    for k in ("ask", "read", "voice", "images", "lesson_prep", "exam_make", "exam_grade", "live", "saved_lesson", "ready_prep", "ready_exam", "question_model"):
         assert t[k]["price"] == pytest.approx(2 * t[k]["real_paid"], abs=2e-4), k
-    assert t["saved_lesson"]["price"] == 0.05                                       # costs nothing: his own small price
+    assert t["saved_lesson"]["price"] == 0.10                                       # ready things too: 2 × what making it on OpenRouter would cost
     _, s = phone(c)
     sec = {"x-nabil-wallet-secret": "srv"}
 
@@ -288,20 +288,21 @@ def test_grading_price_follows_measured_cost_under_an_approved_ceiling(w):
     c, _, _ = w
     _, s = phone(c, "TEACHER", 20.0)
     sec = {"x-nabil-wallet-secret": "srv"}
-    r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_grade", "units": 25, "op": "x"})
+    r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_grade", "units": 40, "op": "x"})
     text = r.json()["detail"]["quote"]["text"]
-    assert r.status_code == 409 and "حوالي 12٪" in text and "يتخطّى 13٪" in text and "$" not in text      # 25 students × 2 × 0.045 of 20 $, never above 0.10 a student
+    assert r.status_code == 409 and "حوالي 9٪" in text and "يتخطّى 14٪" in text and "$" not in text       # 40 students × 2 × 0.022 of 20 $, never above 0.08 a student
     r = c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_grade", "units": 2, "op": "y"})
-    assert r.status_code == 200 and r.json()["held"] == pytest.approx(0.20)                              # a small one: silent
+    assert r.status_code == 200 and r.json()["held"] == pytest.approx(0.132)                              # a small one: silent
     c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "y", "service": "exam_grade", "ok": False})
 
     def grade(op, usd, units=1):
         assert c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "exam_grade", "units": units, "op": op, "approved": True}).status_code == 200
         return c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": op, "service": "exam_grade", "ok": True, "units": units, "real_cost": usd, "key_cost": usd}).json()["charged"]
     assert grade("g1", 0.03) == pytest.approx(0.06)
-    assert grade("g2", 0.30) == pytest.approx(0.10)                                                  # never above what was approved
+    assert grade("g2", 0.05) == pytest.approx(0.08)                                                  # the cap of one student
+    assert grade("g4", 0.30) == pytest.approx(0.30)                                                  # but never under what OpenRouter took
     assert grade("g3", 0.03, 1) == pytest.approx(0.06)
-    assert wallet.config()["prices"]["exam_grade"]["real"] == pytest.approx(0.36 / 3, abs=1e-5)         # the next quote uses the measured average
+    assert wallet.config()["prices"]["exam_grade"]["real"] == pytest.approx(0.41 / 4, abs=1e-5)         # the next quote uses the measured average
 
 
 def test_balance_checked_with_openrouter_before_every_request_and_stops_at_zero(w):
@@ -333,7 +334,7 @@ def test_spent_elsewhere_on_the_key_is_seen_before_the_request(w):
     assert r.status_code == 402
 
 
-def test_failed_request_gives_back_what_the_key_spent(w):
+def test_failed_request_costs_only_what_openrouter_took(w):
     c, fake, _ = w
     _, s = phone(c, "PREMIUM", 1.0)
     sec = {"x-nabil-wallet-secret": "srv"}
@@ -341,7 +342,22 @@ def test_failed_request_gives_back_what_the_key_spent(w):
     fake.usage[list(fake.keys.values())[0]["key"]] = 0.01
     c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "f", "service": "ask", "ok": False, "real_cost": 0.01, "key_cost": 0.01})
     c.get("/api/wallet/balance", headers={"x-nabil-code-session": s})
-    assert bal(c, s)["left_usd"] == pytest.approx(1.0)
+    assert bal(c, s)["left_usd"] == pytest.approx(0.99) and bal(c, s)["platform_usd"] == pytest.approx(0)      # 1 ×, no profit, and not on Ustaz Nabil
+
+
+def test_phone_number_finds_the_code(w):
+    c, _, _ = w
+    r = c.post("/api/admin/openrouter/codes", headers=ADMIN, json={"package": "PRO", "amount": 3, "request_id": uuid.uuid4().hex, "student_name": "سارة", "phone": "+961 70 123 456"}).json()
+    assert r["phone"] == "70123456" and r["last_used"] is None
+    rid = r["id"]
+    c.post(f"/api/admin/openrouter/codes/{rid}/name", headers=ADMIN, json={"student_name": "سارة"})                                  # the name alone leaves the number
+    c.post(f"/api/admin/openrouter/codes/{rid}/name", headers=ADMIN, json={"student_name": "سارة", "phone": "٠٣ ١١٢ ٢٣٣"})
+    s = c.post("/api/student/code/activate", json={"code": r["code"]}).json()["session"]
+    sec = {"x-nabil-wallet-secret": "srv"}
+    c.post("/api/wallet/hold", headers=sec, json={"session": s, "service": "ask", "op": "p"}); c.post("/api/wallet/settle", headers=sec, json={"session": s, "op": "p", "service": "ask", "ok": True, "real_cost": 0.01})
+    row = [x for x in c.get("/api/admin/openrouter/codes", headers=ADMIN).json()["codes"] if x["id"] == rid][0]
+    assert row["phone"] == "3112233" and row["last_used"] and row["percent_left"] < 100
+    assert "phone" not in c.get("/api/wallet/balance", headers={"x-nabil-code-session": s}).json()
 
 
 def test_internal_key_needs_the_server_secret(w):

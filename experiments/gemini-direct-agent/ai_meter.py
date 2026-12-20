@@ -14,6 +14,8 @@ from typing import Any, Dict, List, Optional, Tuple
 RATES: Dict[str, Tuple[float, float]] = {
     "gemini-3.5-flash-lite": (0.30, 2.50),
     "gemini-3.5-flash": (1.50, 9.00),
+    "gemini-3.6-flash": (0.75, 3.75),
+    "gemini-3.1-flash-lite": (0.25, 1.50),
     "gemini-4-carbon": (4.00, 20.00),           # doubled on 1 Dec 2026 (it was 2 / 10)
     "gemini-4-neon": (3.00, 15.00),
 }
@@ -32,7 +34,8 @@ def market_usd(model: str, tin: float, tout: float) -> float:
 
 
 class Meter:
-    def __init__(self) -> None:
+    def __init__(self, parent: Optional["Meter"] = None) -> None:
+        self.parent = parent                     # grading marks several copies at once: each has its own meter inside the class's
         self.calls: List[Dict[str, Any]] = []
         self.failed = False                      # the answer was an error although the HTTP status was 200 (streams)
         self.escalated = 0                       # grading: exercises sent on to the strong model
@@ -40,6 +43,7 @@ class Meter:
         self.left_to_teacher = 0                 # grading: open exercises not sent up because the budget was used
         self.budget: Optional[float] = None      # grading: what this whole class may cost at most (None = no limit)
         self.copies = self.done = 0
+        self.pages: List[range] = []             # grading: the pages of each copy
         self.pending: List[Dict[str, Any]] = []  # calls billed from an estimate whose exact cost OpenRouter gives a few seconds later
 
     @property
@@ -73,8 +77,9 @@ def record(model: str, usage: Optional[Dict[str, Any]] = None, *, on_key: bool, 
         cost = u.get("cost")
         usd = float(cost) if cost is not None else market_usd(model, tin, tout)
     m = METER.get()
-    if m is not None:
+    while m is not None:
         m.calls.append({"model": model, "on_key": on_key, "in": int(tin or 0), "out": int(tout or 0), "usd": float(usd)})
         if gen and key and on_key:
             m.pending.append({"gen": gen, "key": key, "usd": float(usd)})
+        m = m.parent
     return float(usd)

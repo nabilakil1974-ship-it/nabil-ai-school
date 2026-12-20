@@ -60,6 +60,7 @@ _codes = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("activated_at", DateTime(timezone=True), nullable=True),
     Column("student_name", String(120), nullable=True),                # who it was sent to: to find a forgotten code
+    Column("phone", String(20), nullable=True),                        # his number: the same, and to see that he already has a code
 )
 
 # One code may be typed on several phones (Ustaz Nabil, 15/12): every phone of that code spends from the SAME balance.
@@ -119,6 +120,9 @@ def _add_missing_columns(engine) -> None:
     if "student_name" not in cols:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE nabil_access_codes ADD COLUMN student_name VARCHAR(120)"))
+    if "phone" not in cols:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE nabil_access_codes ADD COLUMN phone VARCHAR(20)"))
     engine._nabil_name_column = True
 
 
@@ -201,6 +205,13 @@ class CreateRequest(BaseModel):
     amount: float = Field(gt=0, le=500)                                # the student's spending limit, typed by the admin
     request_id: str = Field(min_length=8, max_length=64)
     student_name: str = Field(default="", max_length=120)
+    phone: str = Field(default="", max_length=30)
+
+
+def phone_of(p: Any) -> Optional[str]:
+    """Digits only, as Whish payments store them (whish_orders.phone_key), so that the two can be compared."""
+    from whish_orders import phone_key
+    return phone_key(p)[:20] or None
 
 
 def _devices(code_id: int) -> int:
@@ -212,8 +223,10 @@ def _row_view(r, cipher: Fernet) -> Dict[str, Any]:
     import wallet                                                      # one ledger: OpenRouter + the platform's charges
     t = wallet.totals(r) if r.spent_usd is not None else {"percent_left": None, "spent_usd": None}
     n = _devices(r.id) + (1 if r.session_hash else 0)
+    with _engine().connect() as conn:
+        used = conn.execute(select(wallet.ops.c.settled_at).where(wallet.ops.c.code_id == r.id, wallet.ops.c.settled_at.isnot(None)).order_by(wallet.ops.c.id.desc()).limit(1)).first()
     return {"id": r.id, "package": r.package, "amount": r.limit_usd, "code": cipher.decrypt(r.code_encrypted.encode()).decode(),
-            "status": r.status, "bound": n > 0, "devices": n, "student_name": r.student_name or "", "key_name": r.key_name or "", "spent_usd": t["spent_usd"], "percent_left": t["percent_left"],
+            "status": r.status, "bound": n > 0, "devices": n, "student_name": r.student_name or "", "phone": r.phone or "", "last_used": used.settled_at.isoformat() if used else None, "key_name": r.key_name or "", "spent_usd": t["spent_usd"], "percent_left": t["percent_left"],
             "created_at": r.created_at.isoformat() if r.created_at else None,
             "activated_at": r.activated_at.isoformat() if r.activated_at else None}
 
@@ -254,7 +267,7 @@ async def issue_code(payload: CreateRequest) -> Dict[str, Any]:
         try:
             with engine.begin() as conn:
                 rid = conn.execute(insert(_codes).values(
-                    request_id=payload.request_id, package=payload.package, limit_usd=amount, student_name=payload.student_name.strip()[:120] or None,
+                    request_id=payload.request_id, package=payload.package, limit_usd=amount, student_name=payload.student_name.strip()[:120] or None, phone=phone_of(payload.phone),
                     code_hash=_sha(_norm(code)), code_encrypted=cipher.encrypt(code.encode()).decode("ascii"),
                     status="creating", created_at=_now())).inserted_primary_key[0]
             break
@@ -341,13 +354,15 @@ async def unbind_code(cid: int, request: Request):
 
 class NameRequest(BaseModel):
     student_name: str = Field(default="", max_length=120)
+    phone: Optional[str] = Field(default=None, max_length=30)
 
 
 @router.post("/api/admin/openrouter/codes/{cid}/name")
 async def name_code(cid: int, payload: NameRequest, request: Request):
     auth_routes.require_admin(request)
     with _engine().begin() as conn:
-        n = conn.execute(update(_codes).where(_codes.c.id == cid).values(student_name=payload.student_name.strip()[:120] or None)).rowcount
+        n = conn.execute(update(_codes).where(_codes.c.id == cid).values(student_name=payload.student_name.strip()[:120] or None,
+                                                                           **({} if payload.phone is None else {"phone": phone_of(payload.phone)}))).rowcount
     if not n:
         raise HTTPException(status_code=404, detail="ما في هالكود.")
     return {"ok": True}

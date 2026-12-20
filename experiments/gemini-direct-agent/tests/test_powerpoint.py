@@ -166,9 +166,9 @@ def test_no_valid_file_no_money(p, turns, files):
     _, s = phone(c, "PREMIUM", 5.0)
     say["turns"], say["files"] = turns, files
     j = make(c, s)
-    assert j["status"] == "failed" and "ما انخصم" in j["message"]
+    assert j["status"] == "failed" and "كلفة المحاولة" in j["message"]
     b = bal(c, s)
-    assert b["spent_usd"] == pytest.approx(0) and b["held_usd"] == 0 and b["left_usd"] == 5.0
+    assert b["platform_usd"] == pytest.approx(0) and b["held_usd"] == 0 and b["spent_usd"] == b["openrouter_usd"]      # no profit on a failure, and no loss
     assert c.get(f"/api/student/code/powerpoint/jobs/{j['job_id']}/download", headers=H(s)).status_code == 409
     last = steps(c, j)[-1]
     assert last["stage"] == 13 and not last["ok"] and "فشل" in last["detail"]
@@ -219,6 +219,6 @@ def test_job_stopped_by_sleep_gives_the_money_back_at_once(p, monkeypatch):
     with powerpoint._engine().begin() as db:
         db.execute(powerpoint.update(powerpoint.jobs).where(powerpoint.jobs.c.id == r["job_id"]).values(updated_at=powerpoint._now() - timedelta(seconds=120)))
     j = c.get(url, headers=H(s)).json()
-    assert j["status"] == "failed" and "ما انخصم" in j["message"]
+    assert j["status"] == "failed"
     b = bal(c, s)
     assert b["held_usd"] == 0 and b["left_usd"] == 5.0

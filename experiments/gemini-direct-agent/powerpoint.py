@@ -3,7 +3,7 @@
 This service never draws a slide. It sends the order to OpenRouter's Responses API with the hosted shell (openrouter:shell); the model
 writes a PptxGenJS program there, runs it, and leaves the file in the container. We then list the container's files, download the .pptx,
 open it and check it. HTTP 200 from OpenRouter is not success: success is a valid .pptx stored in the database, and only then is the
-price taken. Anything else → nothing is taken, and what the attempt already spent on the key is given back on the ledger.
+price taken. Anything else → no price; only what the attempt really spent on the code's own key stays on it (Ustaz Nabil, 20/12).
 
 Why the older shell version never delivered (Render logs, 17–19 Dec): one answer had to hold the whole program (12 000 tokens for 16–24
 slides), the request was cut after 4 minutes, the file was looked for only in the last 10 files of the last command, and
@@ -54,7 +54,7 @@ MIN_SLIDES = 10
 FILE_NAME = "NABIL_AI_Lesson.pptx"
 MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 STALE = 12 * 60                                                        # seconds without news: the service was restarted in the middle
-SORRY = "ما كمل العرض، وما انخصم شي من رصيدك. جرّب كمان مرة."
+SORRY = "ما كمل العرض. انخصمت بس كلفة المحاولة اللي صارت. جرّب كمان مرة."
 
 # The same table as the first PowerPoint version, so the presentations already paid for stay in their owners' library.
 _meta = MetaData()
@@ -589,7 +589,7 @@ async def _run(jid: str, row, key: str, o: Order, hold: Optional[wallet.Hold]) -
         logger.exception("powerpoint job %s failed", jid)
         if hold:
             await wallet.settle(hold, False, key_cost=meter.key_usd, provider="openrouter", model=meter.models())
-        _log(jid, 13, {"result": "فشل", "error": str(exc)[:800], "real_cost_usd": round(meter.key_usd, 5), "charged_usd": 0}, ok=False)
+        _log(jid, 13, {"result": "فشل", "error": str(exc)[:800], "real_cost_usd": round(meter.key_usd, 5), "charged_usd": round(meter.key_usd, 5)}, ok=False)
         _set(jid, status="failed", progress=100, message=SORRY, error=str(exc)[:500], result=None, actual_cost_usd=round(meter.key_usd, 6))
         return
     finally:

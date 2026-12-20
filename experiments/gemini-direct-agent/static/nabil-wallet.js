@@ -55,7 +55,7 @@
     var q = d.quote || {};
     return new Promise(function (res) {
       var g = box('<h3 style="margin:0 0 8px">قبل ما نبلّش</h3><p style="font-size:1.1em;line-height:1.7;margin:0 0 6px">' + esc(q.text) + '</p>' +
-        '<p style="color:#555;margin:0 0 14px">' + 'بينخصم بس إذا نجحت الخدمة.</p>' +
+        '<p style="color:#555;margin:0 0 14px">' + 'بينخصم حسب الشغل اللي بيصير فعلياً.</p>' +
         '<button data-a="1" style="width:100%;font:inherit;padding:12px;border:0;border-radius:10px;background:#1a7f37;color:#fff;cursor:pointer">موافق</button>' +
         '<button data-a="0" style="margin-top:8px;width:100%;font:inherit;padding:10px;border:1px solid #aaa;border-radius:10px;background:#fff;color:#171717;cursor:pointer">إلغاء</button>');
       g.addEventListener('click', function (e) {

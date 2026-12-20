@@ -466,20 +466,27 @@ GRADE_PAID_ON = os.getenv("NABIL_GRADE_PAID", "on").strip().lower() not in ("off
 # not settle together goes to a third one (ARBITERS) while the class's budget allows it (exams.COPY_BUDGET), else to the teacher.
 # NABIL_GRADE_MODE=strong brings back the strong model twice on every sheet (dear: only for the before/after comparison).
 GRADE_ARBITERS = [x.strip() for x in os.getenv("NABIL_GRADE_ARBITER_MODEL", "google/gemini-4-neon").split(",") if x.strip()]
-GRADE_ECO_MODELS = [x.strip() for x in os.getenv("NABIL_GRADE_ECONOMY_MODELS", "google/gemini-3.5-flash,google/gemini-3.5-flash-lite").split(",") if x.strip()]
+GRADE_ECO_MODELS = [x.strip() for x in os.getenv("NABIL_GRADE_ECONOMY_MODELS", "google/gemini-3.6-flash,google/gemini-3.1-flash-lite").split(",") if x.strip()]
+GRADE_ECO_BACKUP = ["google/gemini-3.5-flash", "google/gemini-3.5-flash-lite"]          # when OpenRouter refuses the first names
+GRADE_FLEX = os.getenv("NABIL_GRADE_FLEX", "on").strip().lower() not in ("off", "0", "no", "false")
 
 
 async def _openrouter_grade(key: str, model: str, system: str, parts, light: bool = False):
     import base64 as _b, httpx
     content = [{"type": "image_url", "image_url": {"url": f"data:{p[0]};base64,{_b.b64encode(p[1]).decode()}"}} if isinstance(p, tuple)
                else {"type": "text", "text": p} for p in parts]
-    async with httpx.AsyncClient(timeout=240) as c:
-        r = await c.post("https://openrouter.ai/api/v1/chat/completions",
-                         headers={"Authorization": f"Bearer {key}", "X-Title": "NABIL AI grading"},
-                         json={"model": model, "temperature": 0.1, "max_tokens": 9000 if light else 20000, "usage": {"include": True},
-                               **({"reasoning": {"effort": "low"}} if light else {}),
-                               "messages": [{"role": "system", "content": system + " Output ONLY the JSON object."},
-                                            {"role": "user", "content": content}]})
+    # The «flex» tier: the same model and the same answer for about half the price, a little slower. Grading waits in the background
+    # anyway. When flex is busy or not offered, the normal tier answers: a copy is never left unmarked to save a cent.
+    for tier in (["flex", None] if light and GRADE_FLEX else [None]):
+        async with httpx.AsyncClient(timeout=400 if tier else 240) as c:
+            r = await c.post("https://openrouter.ai/api/v1/chat/completions",
+                             headers={"Authorization": f"Bearer {key}", "X-Title": "NABIL AI grading"},
+                             json={"model": model, "temperature": 0.1, "max_tokens": 9000 if light else 20000, "usage": {"include": True},
+                                   **({"reasoning": {"effort": "low"}} if light else {}), **({"service_tier": tier} if tier else {}),
+                                   "messages": [{"role": "system", "content": system + " Output ONLY the JSON object."},
+                                                {"role": "user", "content": content}]})
+        if r.status_code == 200 or r.status_code in (401, 402, 403):
+            break
     if r.status_code != 200:
         raise RuntimeError(f"grading on {model}: {r.status_code} {r.text[:200]}")
     j = r.json(); u = j.get("usage") or {}
@@ -503,7 +510,15 @@ async def _grade_economy(system: str, parts, which: int):
     key = _grade_key()
     if not key or not GRADE_ECO_MODELS:
         raise RuntimeError("no key for the economical grader")
-    return await _openrouter_grade(key, GRADE_ECO_MODELS[which % len(GRADE_ECO_MODELS)], system, parts, light=True)
+    model = GRADE_ECO_MODELS[which % len(GRADE_ECO_MODELS)]
+    try:
+        return await _openrouter_grade(key, model, system, parts, light=True)
+    except RuntimeError as exc:
+        backup = GRADE_ECO_BACKUP[which % 2]
+        if not re.search(r": (400|404) ", str(exc)) or model == backup:
+            raise
+        logger.warning("economical marker %s refused: %s — %s instead", model, str(exc)[:160], backup)
+        return await _openrouter_grade(key, backup, system, parts, light=True)
 
 
 async def _grade_vision(system: str, parts):
@@ -840,7 +855,7 @@ async def exam_grade(eid: int, request: Request):
     hold = None
     if not wallet.bypass(request) and not class_device(request):
         sheets = await run_in_threadpool(_sheets_in_file, eid, data, name)       # the full price before starting
-        hold = await wallet.begin(request, "exam_grade", sheets)
+        hold = await wallet.begin(request, "exam_grade", sheets)                  # reserved only: what is taken is 2 × the real cost
     try:
         bid = await run_in_threadpool(exam_store().start_grading, eid, data, name)
     except exams_mod.ExamError as exc:
@@ -857,7 +872,8 @@ async def exam_grade(eid: int, request: Request):
             ok, n = b["status"] == "done", len(b.get("results") or [])            # unread sheets are not counted
         finally:
             logger.info("grading batch %s: %s sheets, %.4f $, %s of %s exercises open after two readings, %s of them left to the teacher (budget)", bid, n, meter.total_usd, meter.escalated, meter.exercises, meter.left_to_teacher)
-            await wallet.settle_meter(hold, ok and n > 0, meter, units=n, provider="grading")
+            extra = sum(exams_mod.weight(len(sh)) - 1 for sh in meter.pages)             # copies of more than 6 pages
+            await wallet.settle_meter(hold, ok and n > 0, meter, units=n + extra if n else 0, provider="grading")
     asyncio.get_running_loop().create_task(grade_then_charge())
     return {"batch": bid}
 
