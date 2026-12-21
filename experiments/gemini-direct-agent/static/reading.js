@@ -165,7 +165,7 @@ function dictPhoto(){afterPhoto=async b64=>{afterPhoto=null;say('نبيل عم �
  try{const r=await fetch('/api/reading/dictation',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({image_b64:b64,image_type:'image/jpeg',original:TEXT,lang:LANG})});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof j.detail==='string'?j.detail:'ما زبط التصحيح');
   stopAll();WORDS.forEach(w=>w.st='');paint();
-  $('#rdRep').innerHTML=(j.score!=null?`<div><b>العلامة: ${j.score} / 10</b></div>`:'')+(j.mistakes.length?j.mistakes.map(m=>`<div>❌ كتبت «${esc(m.written||'—')}» والصح <b>«${esc(m.expected)}»</b> <span style="color:#9ecbff">(${esc(m.kind)})</span><br>💡 ${esc(m.tip)}</div>`).join('<hr style="border-color:#22476b">'):'<div>🎉 ولا غلطة!</div>')
+  $('#rdRep').innerHTML=(j.score!=null?`<div><b>العلامة: ${j.score} / 10</b></div>`:'')+(j.mistakes.length?j.mistakes.map(m=>`<div>❌ كتبت «<bdi>${esc(m.written||'—')}</bdi>» والصح <b>«<bdi>${esc(m.expected)}</bdi>»</b> <span style="color:#9ecbff">(<bdi>${esc(m.kind)}</bdi>)</span><br><span dir="auto" style="display:block">💡 ${esc(m.tip)}</span></div>`).join('<hr style="border-color:#22476b">'):'<div>🎉 ولا غلطة!</div>')
    +(j.unclear&&j.unclear.length?`<div style="color:#ffd54f">ما قدرت إقرا: ${j.unclear.map(esc).join('، ')}</div>`:'');
   $('#rdRep').style.display='block';const fb=j.feedback||(j.mistakes.length?'في كم غلطة، شوفهن تحت وجرّب تكتبهن مرة تانية.':'ممتاز! ولا غلطة.');say(fb);await speak(fb,'ar')}
  catch(err){say(String(err.message||err)+' — صوّر مرة تانية.');afterPhoto=null;$('#rdRun').hidden=false}};
