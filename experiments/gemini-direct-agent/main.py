@@ -157,7 +157,8 @@ from fastapi.responses import JSONResponse as _JR
 
 _BILLED = {("POST", "/api/exams"): "exam_make", ("POST", "/api/exams/import"): "read", ("POST", "/api/chat/stream"): "ask",
            ("POST", "/api/teach/start"): "ask", ("POST", "/api/teach/reexplain"): "ask", ("POST", "/api/teach/check"): "ask",
-           ("POST", "/api/images/illustrate"): "images", ("GET", "/api/tts"): "voice"}
+           ("POST", "/api/images/illustrate"): "images", ("GET", "/api/tts"): "voice",
+           ("POST", "/api/reading/read"): "read", ("POST", "/api/reading/dictation"): "read"}
 
 
 class _WalletMW(_BHM):
@@ -1371,7 +1372,7 @@ class _ExamCodeKeyMW(_BHM):
     """Bind each exam request to its own activated code key; ContextVar is safe across concurrent users."""
     async def dispatch(self, request, call_next):
         path = request.url.path
-        is_teach = path.startswith("/api/teach/")
+        is_teach = path.startswith("/api/teach/") or path.startswith("/api/reading/")      # reading: the code's key when there is one
         is_exam_ai = (is_teach or path in ("/api/exams", "/api/exams/import") or
                       (path.startswith("/api/exams/") and path.endswith("/grade")))
         session = request.headers.get("x-nabil-code-session", "")
@@ -1495,6 +1496,92 @@ class TeachStep(TeachStart):
 
 class FigureRequest(_BM):
     spec: dict
+
+
+# ---- «نص من صورة»: read a page aloud, listen to the student reading or reciting it, and dictation (same key and wallet as the rest) ----
+class ReadingRequest(_BM):
+    image_b64: str = Field(min_length=100, max_length=14_000_000)
+    image_type: str = Field(default="image/jpeg", pattern="^image/(jpeg|png|webp|heic|heif)$")
+    original: str = Field(default="", max_length=8000)
+    lang: str = Field(default="ar", pattern="^(ar|en|fr)$")
+
+
+READ_SYS = """أنت تقرأ صورة صفحة من كتاب مدرسي أو دفتر أو ورقة (تاريخ، جغرافيا، تربية، نص عربي أو إنكليزي أو فرنسي، شعر، محفوظة...).
+انسخ النص المكتوب في الصورة حرفياً كما هو، بالترتيب الطبيعي للقراءة، مع الحركات إن وُجدت، ومع فقراته وأسطر الشعر (سطر لكل بيت أو شطر).
+لا تلخّص ولا تشرح ولا تصحّح ولا تضف شيئاً. تجاهل أرقام الصفحات والعناوين الجانبية والصور والتمارين إن لم تكن جزءاً من النص الرئيسي.
+إن كانت الصورة غير مقروءة أو بلا نص، فقل ذلك.
+أعد JSON فقط: {"ok": true, "lang": "ar|en|fr", "title": "عنوان النص إن وُجد", "text": "النص"} أو {"ok": false, "why": "السبب بجملة قصيرة"}"""
+
+DICT_SYS = """أنت معلّم يصحّح إملاء تلميذ. في الصورة ما كتبه التلميذ بخط يده، ومعك النص الأصلي الذي أُملي عليه.
+1) اقرأ خط التلميذ كما هو بدقة (حتى لو كان سيئاً)، من دون تصحيحه.
+2) قارنه بالنص الأصلي كلمة كلمة وسجّل كل خطأ: كلمة مكتوبة خطأ (همزة، تاء مربوطة/مفتوحة، ألف لينة، تنوين، حرف ناقص أو زائد، spelling, accent...)، أو كلمة ناقصة، أو زائدة.
+3) لا تحسب جمال الخط ولا علامات الترقيم البسيطة خطأ. إن لم تستطع قراءة كلمة فاذكرها في unclear ولا تعتبرها خطأ.
+4) لكل خطأ: الصواب، ما كتبه، ونوع الخطأ، ونصيحة قصيرة تساعده يتذكّر القاعدة.
+5) score من 10 (10 بلا أخطاء)، وfeedback: جملتان مشجّعتان بالعربية اللبنانية البسيطة.
+أعد JSON فقط: {"written": "...", "mistakes": [{"expected": "...", "written": "...", "kind": "...", "tip": "..."}], "unclear": ["..."], "score": 0, "feedback": "..."}"""
+
+
+def _reading_json(text: str) -> dict:
+    t = re.sub(r"^```(?:json)?|```$", "", (text or "").strip(), flags=re.M).strip()
+    try:
+        return json.loads(t)
+    except Exception:
+        m = re.search(r"\{[\s\S]*\}", t)
+        return json.loads(m.group(0)) if m else {}
+
+
+def _reading_image(payload: ReadingRequest) -> tuple:
+    import base64 as _b64
+    try:
+        return (payload.image_type, _b64.b64decode(payload.image_b64.split(",")[-1]))
+    except Exception:
+        raise HTTPException(status_code=400, detail="ما قدرت إفتح الصورة.")
+
+
+@app.post("/api/reading/read")
+async def reading_read(payload: ReadingRequest, request: Request):
+    """A photo of a text → the text itself, word for word (for «اقرالي», «سمّعلي», «استظهار», «إملاء»)."""
+    await _student(request)
+    if not (API_KEY or CLASS_OR_KEY or _EXAM_CODE_KEY.get()):
+        raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
+    try:
+        out, _, _ = await _gemini_vision(READ_SYS, [_reading_image(payload), "انسخ النص الذي في الصورة."])
+        d = _reading_json(out)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("reading read failed: %s %s", type(exc).__name__, str(exc)[:200])
+        raise HTTPException(status_code=503, detail="ما قدرت إقرا الصورة هلّق. جرّب كمان مرة.")
+    text = str(d.get("text") or "").strip()
+    if not d.get("ok", True) or len(text) < 3:
+        raise HTTPException(status_code=422, detail=str(d.get("why") or "ما في نص واضح بالصورة. صوّر الصفحة من قريب وبضو منيح."))
+    lang = d.get("lang") if d.get("lang") in ("ar", "en", "fr") else ("ar" if re.search(r"[\u0600-\u06FF]", text) else "en")
+    return {"ok": True, "lang": lang, "title": str(d.get("title") or "")[:200], "text": text[:8000]}
+
+
+@app.post("/api/reading/dictation")
+async def reading_dictation(payload: ReadingRequest, request: Request):
+    """The photo of what the student wrote during «إملاء» → his mistakes against the original, with a tip for each."""
+    await _student(request)
+    if not payload.original.strip():
+        raise HTTPException(status_code=400, detail="ما في نص أصلي للمقارنة.")
+    if not (API_KEY or CLASS_OR_KEY or _EXAM_CODE_KEY.get()):
+        raise HTTPException(status_code=503, detail="مفتاح الذكاء الاصطناعي مش مضبوط على الخدمة.")
+    try:
+        out, _, _ = await _gemini_vision(DICT_SYS, [_reading_image(payload), "النص الأصلي الذي أُملي:\n" + payload.original.strip()])
+        d = _reading_json(out)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("reading dictation failed: %s %s", type(exc).__name__, str(exc)[:200])
+        raise HTTPException(status_code=503, detail="ما قدرت صحّح هلّق. جرّب كمان مرة.")
+    mistakes = [{k: str(m.get(k) or "")[:300] for k in ("expected", "written", "kind", "tip")} for m in (d.get("mistakes") or []) if isinstance(m, dict)][:60]
+    try:
+        score = max(0, min(10, float(d.get("score"))))
+    except Exception:
+        score = None
+    return {"ok": True, "written": str(d.get("written") or "")[:8000], "mistakes": mistakes, "unclear": [str(x)[:100] for x in (d.get("unclear") or [])][:20],
+            "score": score, "feedback": str(d.get("feedback") or "")[:600]}
 
 
 @app.get("/api/library")

@@ -984,6 +984,7 @@ function beginTurn(message,options={}){
  pendingSpeech=0;streamFinished=false;sentenceBuffer='';spokenPieces=0;
  if(toFigure(message))return true;
  if(toBoard(message))return true;
+ if(window.nabilReadingIntent&&window.nabilReadingIntent(message))return true;      // «سمّعلي / اقرالي / إملاء»: the text panel
  let boardHint=EMBED&&PAGE.board&&wantsBoard(message);
  busy=true;setStatus('الأستاذ نبيل يفكر في سؤالك…');
  addMessage(message,'user');activeAssistant=addMessage('','assistant');chat.scrollTop=chat.scrollHeight;
@@ -1124,4 +1125,5 @@ $('pwForm').addEventListener('submit',async e=>{
  $('pwOld').value=$('pwNew').value='';refreshAccount();
 });
 refreshAccount();
-</script></body></html>
+</script><script src="/static/reading.js?v=1"></script>
+</body></html>
