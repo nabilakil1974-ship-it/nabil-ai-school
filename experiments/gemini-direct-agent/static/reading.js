@@ -139,7 +139,9 @@ async function finish(){if(mode!=='listen'&&mode!=='recite')return;const m=mode,
   +'<div style="color:#9ecbff;margin-top:6px">🟢 صح · 🔴 غلط · 🟠 ناقصة · 💡 بتذكير. ملاحظة: نبيل بيسمع عبر المايك، فإذا الكلمة صح وطلعت غلط، يمكن ما سمعها منيح.</div>';
  $('#rdRep').style.display='block';
  const top=[...bad,...miss].slice(0,4).map(w=>w.raw).join('، ');
- const msg=pct>=95?(m==='recite'?'برافو! سمّعت النص كلّه تقريباً بلا غلط. عن جد ممتاز!':'برافو! قريت النص كلّه صح. عن جد ممتاز!')
+ const errs=bad.length+miss.length,hw=hint.slice(0,4).map(w=>w.raw).join(' ');
+ const msg=!errs&&!hint.length?(m==='recite'?'برافو! سمّعت النص كلّه بلا ولا غلطة. عن جد ممتاز!':'برافو! قريت النص كلّه صح. عن جد ممتاز!')
+  :!errs?`ممتاز! سمّعت النص كلّه، بس ذكّرتك بـ: ${hw}. سمّعو مرة تانية لحالك وبتصير كاملة.`
   :pct>=75?`منيح كتير! انتبه بس لهالكلمات: ${top}. جرّب مرة تانية وبتصير كاملة.`
   :`لا بأس، منكمّل تمرين. ركّز على: ${top}. ${m==='recite'?'اقرا النص مرّتين، وبعدين سمّع من جديد.':'خلّينا نقراه سوا: اكبس «اقرالي» وبعدين «سمّعلي».'}`;
  say(msg);run++;await speak(msg,'ar')}
