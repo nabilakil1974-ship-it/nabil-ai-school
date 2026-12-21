@@ -9,6 +9,7 @@ The platform's server talks to Whish; this service keeps every order, and makes 
 from __future__ import annotations
 
 import asyncio
+import os
 import hmac
 import re
 from datetime import timedelta
@@ -25,7 +26,19 @@ import wallet
 router = APIRouter()
 _meta = MetaData()
 _lock = asyncio.Lock()
-MIN_USD, MAX_USD = 5.0, 500.0
+MAX_USD = 500.0
+
+
+def _min_usd() -> float:
+    """5 $ unless WHISH_MIN_USD says otherwise (1 $ for a live test; Whish itself takes 1 $ at least)."""
+    try:
+        m = float(os.getenv("WHISH_MIN_USD", "5"))
+    except ValueError:
+        return 5.0
+    return m if 1.0 <= m <= MAX_USD else 5.0
+
+
+MIN_USD = _min_usd()
 TEST_CODE = "NBL-TEST-TEST"
 MAIL_TRIES = 6
 
