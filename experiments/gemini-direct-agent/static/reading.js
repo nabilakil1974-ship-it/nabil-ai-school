@@ -39,6 +39,8 @@ const say=t=>$('#rdSay').textContent=t;
 function open(){try{$('#stop')&&$('#stop').click()}catch(_){}$('#rd').classList.add('on');paint();}
 function close(){stopAll();$('#rd').classList.remove('on')}
 $('#rdX').onclick=close;
+// opened from the platform's «📖 قراءة وإملاء» button (?read=1): straight to the text screen; ✕ closes the platform's window too
+if(new URLSearchParams(location.search).get('read')==='1'){open();$('#rdX').onclick=()=>{close();try{parent.postMessage({nabil:'readclose'},'*')}catch(_){}}}
 
 // ---------- words ----------
 const AR=/[\u0600-\u06FF]/;
