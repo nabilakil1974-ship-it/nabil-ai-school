@@ -41,7 +41,7 @@ def _min_usd() -> float:
 
 MIN_USD = _min_usd()
 TEST_CODE = "NBL-TEST-TEST"
-MAIL_TRIES = 6
+MAIL_TRIES = 12
 
 orders = Table(
     "nabil_whish_orders", _meta,
