@@ -88,6 +88,8 @@ DEFAULT_PRICES: Dict[str, Dict[str, Any]] = {
     "saved_lesson":   {"label": "درس محفوظ", "kind": "fixed", "price": None, "per": 1, "unit": "درس", "need": "lessons", "real": 0.05},
     "ready_exam":     {"label": "مسابقة جاهزة / دورة رسمية", "kind": "fixed", "price": None, "per": 1, "unit": "مسابقة", "need": "lessons", "real": 0.05},
     "question_model": {"label": "نموذج أسئلة", "kind": "fixed", "price": None, "per": 1, "unit": "نموذج", "need": "lessons", "real": 0.025},
+    # «🖼️ بطاقة الدرس» (22/12): an illustrated summary poster; made once per lesson and then shown free to everyone
+    "lesson_card":    {"label": "بطاقة درس مصوّرة", "kind": "fixed", "price": None, "per": 1, "unit": "بطاقة", "need": "lessons", "real": 0.15, "cap": 0.6, "hold": 0.6},
     # the games hall (22/12): a round costs 2 cents, whatever the game; no AI runs, so «real» is almost nothing
     "game_round":     {"label": "جولة بصالة الألعاب", "kind": "fixed", "price": 0.02, "per": 1, "unit": "جولة", "need": "lessons", "real": 0.001},
     "live":           {"label": "محادثة Live مع نبيل", "kind": "fixed", "price": None, "per": 1, "unit": "جلسة (حتى 10 دقايق)", "need": "live", "real": 0.37},
