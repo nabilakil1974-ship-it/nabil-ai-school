@@ -73,14 +73,16 @@ _sessions = Table(
 )
 
 # Which services each package opens (checked on the server for every request).
+# Ustaz Nabil (24/12/2026): no student/teacher split and no package limits — every code opens the whole platform;
+# the only limit is the code's balance («رصيدك لا يسمح»).
+FULL_SERVICES = ["lessons", "ask", "voice", "exams", "images", "live", "prep", "timetable"]
 PACKAGES: Dict[str, Dict[str, Any]] = {
-    "PLUS": {"price": 10, "label": "NABIL PLUS", "services": ["lessons"]},
-    "PRO": {"price": 20, "label": "NABIL PRO", "services": ["lessons", "ask", "voice"]},
-    "PREMIUM": {"price": 30, "label": "NABIL PREMIUM", "services": ["lessons", "ask", "voice", "exams", "images", "live", "prep"]},
-    # bought on the platform with Whish: no packages, the student chose the amount and spends it on any service
-    "ALL": {"price": 0, "label": "NABIL AI", "services": ["lessons", "ask", "voice", "exams", "images", "live", "prep", "timetable"]},
-    # a teacher's wallet: lesson preparation, exams and grading, the school timetable, plus everything a student has
-    "TEACHER": {"price": 0, "label": "NABIL TEACHER", "services": ["lessons", "ask", "voice", "exams", "images", "live", "prep", "timetable"]},
+    "PLUS": {"price": 10, "label": "NABIL PLUS", "services": FULL_SERVICES},
+    "PRO": {"price": 20, "label": "NABIL PRO", "services": FULL_SERVICES},
+    "PREMIUM": {"price": 30, "label": "NABIL PREMIUM", "services": FULL_SERVICES},
+    # bought on the platform with Whish: the student chose the amount and spends it on any service
+    "ALL": {"price": 0, "label": "NABIL AI", "services": FULL_SERVICES},
+    "TEACHER": {"price": 0, "label": "NABIL TEACHER", "services": FULL_SERVICES},
 }
 STATIONS = [80, 50, 30, 10, 0]                                         # % left at which the student is told
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"                           # no 0/O, 1/I/L

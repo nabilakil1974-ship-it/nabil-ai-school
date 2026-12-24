@@ -170,7 +170,8 @@ def test_package_and_admin_and_off(w, monkeypatch):
     _, s = phone(c, "PLUS", 1.0)
     monkeypatch.setattr(main, "API_KEY", "fake")
     r = c.post("/api/exams", json={"grade": 9, "subject": "math", "custom_lessons": "x"}, headers={**TEACHER, **H(s, ok=True)})
-    assert r.status_code == 403 and r.json()["detail"]["wallet"] == "package"
+    # 24/12/2026: no package limits any more — a PLUS code reaches every service, only its balance limits it
+    assert not (r.status_code == 403 and isinstance(r.json().get("detail"), dict) and r.json()["detail"].get("wallet") == "package")
     calls = []
 
     async def fake_synth(t, v):
