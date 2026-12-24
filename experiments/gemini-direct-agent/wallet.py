@@ -97,7 +97,17 @@ DEFAULT_PRICES: Dict[str, Dict[str, Any]] = {
     "read":           {"label": "قراءة صورة أو ملف", "kind": "metered", "rate": "text", "max": 0.15, "need": "ask"},
     "voice":          {"label": "صوت نبيل", "kind": "metered", "rate": "voice", "max": 0.30, "need": "voice"},
     "images":         {"label": "صورة توضيحية", "kind": "metered", "rate": "image", "max": 0.20, "need": "images"},
+    # «📁 شغلك جاهز» (Ustaz Nabil 25/12): his own multiplier per job, not the ×2 — simple files ×3, research / questionnaires /
+    # photos ×4. `real` is an estimate until measured; the measured OpenRouter cost × mult is what is taken.
+    "job_file":       {"label": "ملف Word / Excel / PDF", "kind": "fixed", "price": None, "per": 1, "unit": "ملف", "need": "prep", "real": 0.10, "cap": 2.0, "hold": 2.0, "mult": 3.0},
+    "job_heavy":      {"label": "بحث أو استبيان", "kind": "fixed", "price": None, "per": 1, "unit": "شغلة", "need": "prep", "real": 0.45, "cap": 6.0, "hold": 6.0, "mult": 4.0},
+    "job_photo":      {"label": "تلوين أو تصليح صورة", "kind": "fixed", "price": None, "per": 1, "unit": "صورة", "need": "prep", "real": 0.06, "cap": 0.8, "hold": 0.8, "mult": 4.0},
 }
+
+
+def _mult(p: Dict[str, Any], rates: Dict[str, float]) -> float:
+    """A job's own multiplier (×3 / ×4) when it has one, else the platform's ×2."""
+    return float(p.get("mult") or rates["multiplier"])
 # Paid market rates (USD), only for calls that report no cost of their own. Text: gemini-3.5-flash-lite per 1M tokens.
 # Voice: Gemini 3.8 Flash TTS from 1 Jan 2027, 18 $/1M audio tokens × 25 tokens/s = 0.027 $ a minute.
 # Image: gemini-nano-banana-3 2K, 0.0504 $ an image. Tokens are estimated from characters when the provider gives none.
@@ -162,7 +172,7 @@ def _packs(p: Dict[str, Any], units: float) -> int:
 
 def expected(p: Dict[str, Any], units: float, rates: Dict[str, float]) -> float:
     """The usual price of a fixed service: the one set by hand, else multiplier × its real cost."""
-    one = rates["multiplier"] * float(p.get("real") or 0)
+    one = _mult(p, rates) * float(p.get("real") or 0)
     one = float(p["price"]) if p.get("price") is not None else min(one, float(p.get("cap") or one))
     return round(_packs(p, units) * one, 6)
 
@@ -308,7 +318,8 @@ async def settle(h: Hold, ok: bool, *, units: Optional[float] = None, in_chars: 
     if h is None or h.already:
         return {"charged": 0.0, "already": bool(h and h.already)}
     cfg = config()
-    p, mult = cfg["prices"][h.service], cfg["rates"]["multiplier"]
+    p = cfg["prices"][h.service]
+    mult = _mult(p, cfg["rates"])
     key_cost = max(0.0, float(key_cost or 0))
     measured = real_cost is not None and real_cost > 0
     async with _lock:
@@ -391,7 +402,8 @@ async def _exact(h: Hold, pending: list, waits=(4, 10, 25)) -> float:
                 break
     if abs(diff) < 1e-7:
         return 0.0
-    mult = config()["rates"]["multiplier"]
+    cfg = config()
+    mult = _mult(cfg["prices"].get(h.service) or {}, cfg["rates"])
     async with _lock:
         with _engine().begin() as c:
             r = c.execute(select(ops).where(ops.c.code_id == h.code_id, ops.c.op_id == h.op_id)).first()

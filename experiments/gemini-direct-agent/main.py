@@ -132,6 +132,7 @@ app.include_router(local_voice_router)
 
 import nabil_tools
 import powerpoint
+import jobs as nabil_jobs
 import ai_course
 import platform_help
 import lesson_audio
@@ -150,6 +151,7 @@ app.include_router(openrouter_student_keys.router)
 app.include_router(wallet.router)
 app.include_router(whish_orders.router)
 app.include_router(powerpoint.router)
+app.include_router(nabil_jobs.router)
 
 # ---- the wallet on this service's own AI endpoints (NABIL_WALLET=on): price first, balance checked, charged after success ----
 from starlette.middleware.base import BaseHTTPMiddleware as _BHM
@@ -1399,8 +1401,8 @@ class _ExhaustedCodeGateMW(_BHM):
         session = request.headers.get("x-nabil-code-session", "")
         path = request.url.path
         if (not session or path in ("/api/student/code/balance", "/api/student/code/activate")
-                or path in ("/health", "/api/wallet/balance", "/powerpoint") or path.startswith(("/static/", "/api/admin/", "/api/internal/"))
-                or (request.method == "GET" and path.startswith(("/api/batches/", "/api/student/code/powerpoint/")))):      # what he already paid for stays his
+                or path in ("/health", "/api/wallet/balance", "/powerpoint", "/jobs") or path.startswith(("/static/", "/api/admin/", "/api/internal/"))
+                or (request.method == "GET" and path.startswith(("/api/batches/", "/api/student/code/powerpoint/", "/api/student/code/jobs/")))):      # what he already paid for stays his
             return await call_next(request)
         try:
             row = openrouter_student_keys.row_by_session(session)

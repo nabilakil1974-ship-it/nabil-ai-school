@@ -118,12 +118,12 @@ def test_students_never_share_keys(env):
     assert c.get("/api/student/code/balance", headers={"x-nabil-code-session": "made-up"}).status_code == 401
 
 
-def test_package_opens_only_its_services(env):
+def test_every_code_opens_the_whole_platform(env):
+    """Ustaz Nabil 24/12: no package limits any more — every code opens everything; only the balance limits it."""
     c, _, _ = env
     s = c.post("/api/student/code/activate", json={"code": new(c, "PLUS", 5).json()["code"]}).json()["session"]
-    r = c.post("/api/student/code/ask", headers={"x-nabil-code-session": s}, json={"question": "a"})
-    assert r.status_code == 403 and "NABIL PLUS" in r.json()["detail"]
-    assert "ask" not in c.get("/api/student/code/balance", headers={"x-nabil-code-session": s}).json()["services"]
+    services = c.get("/api/student/code/balance", headers={"x-nabil-code-session": s}).json()["services"]
+    assert {"ask", "prep", "exams", "voice"} <= set(services)
 
 
 def test_revoke_and_unbind(env):
