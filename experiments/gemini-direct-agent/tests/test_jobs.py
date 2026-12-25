@@ -135,3 +135,25 @@ def test_fast_road_in_seconds(w, monkeypatch, text, mult, cited):
     assert st["status"] == "completed" and st["file"].endswith(".xlsx" if mult == 3 else ".docx"), st
     assert ("Olweus" in seen["prompt"]) == cited
     assert bal(c, s)["spent_usd"] == pytest.approx(0.01 * mult, rel=0.02)
+
+
+def test_photo_studio_merges_two_photos(w, monkeypatch):
+    c, _, _ = w
+    _, s = phone(c, amount=5.0)
+    img = io.BytesIO()
+    from PIL import Image
+    Image.new("RGB", (30, 30), (200, 10, 10)).save(img, "PNG")
+    b64 = base64.b64encode(img.getvalue()).decode()
+    seen = {}
+
+    async def chat(key, body, timeout):
+        content = body["messages"][0]["content"]
+        seen["images"] = sum(1 for p in content if p["type"] == "image_url"); seen["ask"] = content[0]["text"]
+        return {"usage": {"cost": 0.05}, "choices": [{"message": {"images": [{"image_url": {"url": "data:image/png;base64," + b64}}]}}]}
+    monkeypatch.setattr(pp, "_chat", chat)
+    r = c.post("/api/student/code/jobs", headers=H(s, ok=True), json={"request": "ادمج الصورتين بصورة وحدة", "mode": "photo", "file_name": "a.png", "file_mime": "image/png",
+                                                                        "file_b64": b64, "file2_mime": "image/png", "file2_b64": b64})
+    assert r.status_code == 200 and r.json()["kind"] == "photo"
+    st = _wait(c, s, r.json()["job_id"])
+    assert st["status"] == "completed" and seen["images"] == 2 and "Edit the attached photo" in seen["ask"]
+    assert bal(c, s)["spent_usd"] == pytest.approx(0.20, rel=0.02)

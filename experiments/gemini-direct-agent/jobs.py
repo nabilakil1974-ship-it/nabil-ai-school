@@ -124,12 +124,16 @@ def _safe(name: str) -> str:
 PHOTO_ASK = ("Restore this photograph: {wish}. Keep every face, person, pose, clothing and place exactly as they are (same identity, "
              "same people, nothing added or removed); remove scratches, dust and noise; sharpen it; if it is black-and-white or faded, colour it "
              "naturally and realistically as if taken today with a modern camera. Return only the finished image.")
+# «🖼️ تجميل الصور» (25/12): any edit the person chose (merge two photos, new background, cartoon, painting, CV portrait, remove…)
+EDIT_ASK = ("Edit the attached photo(s) exactly as asked: {wish}. Keep every real person's face and identity recognizable and natural; "
+            "high quality, realistic lighting; no text, watermark or logo unless asked. Return only the finished image.")
 
 
-async def _photo(key: str, data: bytes, mime: str, wish: str) -> bytes:
-    url = f"data:{mime or 'image/jpeg'};base64," + base64.b64encode(data).decode()
-    j = await pp._chat(key, {"model": IMAGE_MODEL, "modalities": ["image", "text"], "messages": [{"role": "user", "content": [
-        {"type": "text", "text": PHOTO_ASK.format(wish=(wish or "restore and colour it")[:600])}, {"type": "image_url", "image_url": {"url": url}}]}]}, 150)
+async def _photo(key: str, data: bytes, mime: str, wish: str, more: Optional[List[Tuple[bytes, str]]] = None, edit: bool = False) -> bytes:
+    imgs = [(data, mime)] + list(more or [])
+    ask = (EDIT_ASK if edit else PHOTO_ASK).format(wish=(wish or "restore and colour it")[:900])
+    content = [{"type": "text", "text": ask}] + [{"type": "image_url", "image_url": {"url": f"data:{m or 'image/jpeg'};base64," + base64.b64encode(b).decode()}} for b, m in imgs[:3]]
+    j = await pp._chat(key, {"model": IMAGE_MODEL, "modalities": ["image", "text"], "messages": [{"role": "user", "content": content}]}, 150)
     ai_meter.record(IMAGE_MODEL, j.get("usage") or {}, on_key=True, usd=None if (j.get("usage") or {}).get("cost") is not None else 0.0504)
     for im in (((j.get("choices") or [{}])[0].get("message") or {}).get("images") or []):
         m = re.match(r"data:image/(?:png|jpeg|webp);base64,(.+)$", str((im.get("image_url") or {}).get("url") or ""), re.S)
@@ -339,7 +343,8 @@ async def _fast(key: str, text: str, kind: str, fname: str, fdata: bytes, fmime:
     return data, name
 
 
-async def _run(jid: str, key: str, text: str, kind: str, fname: str, fdata: bytes, fmime: str, hold: Optional[wallet.Hold]) -> None:
+async def _run(jid: str, key: str, text: str, kind: str, fname: str, fdata: bytes, fmime: str, hold: Optional[wallet.Hold],
+               more: Optional[List[Tuple[bytes, str]]] = None, edit: bool = False) -> None:
     meter = ai_meter.Meter()
     ai_meter.METER.set(meter)
     token = secrets.token_urlsafe(24)
@@ -349,7 +354,7 @@ async def _run(jid: str, key: str, text: str, kind: str, fname: str, fdata: byte
     try:
         if kind == "photo":
             _set(jid, status="running", message="نبيل عم يلوّن ويصلّح الصورة")
-            data, name = await _photo(key, fdata, fmime, text), "NABIL_AI_" + os.path.splitext(_safe(fname))[0] + "_restored.jpg"
+            data, name = await _photo(key, fdata, fmime, text, more, edit), "NABIL_AI_" + os.path.splitext(_safe(fname))[0] + ("_edit.jpg" if edit else "_restored.jpg")
         else:
             given_file = None
             if fdata:
@@ -401,6 +406,9 @@ class Order(BaseModel):
     file_name: str = Field(default="", max_length=200)
     file_mime: str = Field(default="", max_length=120)
     file_b64: str = Field(default="", max_length=17_000_000)
+    file2_mime: str = Field(default="", max_length=120)           # a second photo (merging two photos)
+    file2_b64: str = Field(default="", max_length=17_000_000)
+    mode: str = Field(default="", max_length=20)                  # "photo": the photo studio (any edit), else decided from the words
 
 
 _TASKS: set = set()
@@ -428,6 +436,18 @@ async def start(o: Order, request: Request):
         if len(data) > MAX_IN:
             raise HTTPException(status_code=413, detail="الملف أكبر من 12 ميغا.")
     kind = kind_of(o.request, o.file_mime if data else "")
+    more: List[Tuple[bytes, str]] = []
+    if o.mode == "photo":
+        if not data or not (o.file_mime or "").startswith("image/"):
+            raise HTTPException(status_code=400, detail="ارفع الصورة أول شي.")
+        kind = "photo"
+        if o.file2_b64:
+            try:
+                more = [(base64.b64decode(o.file2_b64.split(",", 1)[-1], validate=False), o.file2_mime or "image/jpeg")]
+            except ValueError:
+                raise HTTPException(status_code=400, detail="الصورة التانية ما انقرت.")
+            if len(more[0][0]) > MAX_IN:
+                raise HTTPException(status_code=413, detail="الصورة التانية أكبر من 12 ميغا.")
     if kind == "photo" and not data:
         kind = "file"
     op = (request.headers.get("x-nabil-op", "") or secrets.token_hex(12))[:120]
@@ -443,7 +463,7 @@ async def start(o: Order, request: Request):
     with _engine().begin() as c:
         c.execute(insert(jobs).values(id=jid, code_id=row.id, op_id=op, kind=kind, status="queued", message="وصل طلبك", request=o.request.strip()[:6000],
                                       in_name=(o.file_name or "")[:200] or None, created_at=_now(), updated_at=_now()))
-    await _spawn(jid, _run(jid, key, o.request, kind, o.file_name, data, o.file_mime, h))
+    await _spawn(jid, _run(jid, key, o.request, kind, o.file_name, data, o.file_mime, h, more, o.mode == "photo"))
     return {"job_id": jid, "status": "queued", "kind": kind}
 
 
