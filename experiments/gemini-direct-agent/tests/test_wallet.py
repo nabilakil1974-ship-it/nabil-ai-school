@@ -216,7 +216,8 @@ def test_admin_edits_prices_and_table(w):
     _, s = phone(c, "TEACHER", 6.0)
     assert c.get("/api/wallet/my-prices", headers={"x-nabil-code-session": s}).status_code == 404            # no price list any more
     b = c.get("/api/wallet/balance", headers={"x-nabil-code-session": s}).json()
-    assert b["percent_left"] == 100 and not any("usd" in k for k in b) and not any("price" in x for x in b["recent"])      # the student sees a percentage, nothing else
+    # Ustaz Nabil 25/12: the student sees what is left in dollars (of what he paid); still no price list
+    assert b["percent_left"] == 100 and b["left_usd"] == pytest.approx(6.0) and not any("price" in x for x in b["recent"])
 
 
 def test_admin_sees_student_name_and_key_name(w):
