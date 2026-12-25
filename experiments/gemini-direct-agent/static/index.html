@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<script src="/static/nabil-wallet.js?v=7"></script>
+<script src="/static/nabil-wallet.js?v=8"></script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101d2b"><title>NABIL — محادثة صوتية</title>
 <style>
@@ -739,7 +739,7 @@ let currentRecognition=null,currentRecognitionSession=0,recognitionActive=false,
 // questions are over (the lesson goes on). With no word at all for 25 s, or «كمّل الدرس / خلص», the lesson goes on.
 let idleTimer=null;
 function talk(on){if(!EMBED)return;try{parent.postMessage({nabil:'talk',on:!!on},'*')}catch(_){}}
-function armIdle(){if(!EMBED||idleTimer)return;idleTimer=setTimeout(()=>{idleTimer=null;if(conversationActive&&!busy&&!heard.trim())backToLesson()},25000)}
+function armIdle(){if(!EMBED||idleTimer||!PAGE.board)return;idleTimer=setTimeout(()=>{idleTimer=null;if(conversationActive&&!busy&&!heard.trim())backToLesson()},25000)}
 function backToLesson(){clearTimeout(idleTimer);idleTimer=null;conversationActive=false;try{stopAll()}catch(_){}
  const b=$('#start');if(b){b.disabled=false;b.textContent=EMBED?'🎙 اسأل':'🎙 تكلّم'}setStatus('رجعنا للدرس — اضغط 🎙 اسأل لسؤال جديد');talk(false)}
 window.addEventListener('message',e=>{const d=e.data||{};if(d.nabil==='listen'){const b=$('#start');if(b&&!conversationActive)b.click()}else if(d.nabil==='stop'){backToLesson()}else if(d.nabil==='ask'&&d.text&&e.source===window.parent&&(e.origin==='https://nabil-ai-tutor-preview.onrender.com'||e.origin===location.origin)){ask(String(d.text).slice(0,1500))}});

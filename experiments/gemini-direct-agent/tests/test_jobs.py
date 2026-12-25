@@ -80,7 +80,7 @@ def _wait(c, s, jid):
     return st
 
 
-@pytest.mark.parametrize("text,service_mult,cited", [("رتّبلي هالملف Word", 3, False), ("اكتبلي الإطار النظري لرسالة ماجستير عن التنمر المدرسي", 4, True)])
+@pytest.mark.parametrize("text,service_mult,cited", [("اعمللي ملف PDF مرتب عن الكسور", 3, False), ("اعمللي PDF بالإطار النظري لرسالة ماجستير عن التنمر المدرسي", 4, True)])
 def test_file_and_research_jobs(w, monkeypatch, text, service_mult, cited):
     c, _, _ = w
     _, s = phone(c, amount=10.0)
@@ -108,3 +108,30 @@ def test_file_and_research_jobs(w, monkeypatch, text, service_mult, cited):
     assert st["status"] == "completed" and st["file"] == "NABIL_result.docx", st
     assert ("Olweus" in seen["order"]) == cited                       # research cites only the real sources found
     assert bal(c, s)["spent_usd"] == pytest.approx(0.10 * service_mult, rel=0.02)
+
+
+@pytest.mark.parametrize("text,mult,cited", [("اعمللي جدول اكسل لعلامات 3 تلاميذ مع المعدل", 3, False), ("اكتبلي الإطار النظري لرسالة ماجستير عن التنمر المدرسي", 4, True)])
+def test_fast_road_in_seconds(w, monkeypatch, text, mult, cited):
+    """Word and Excel: one OpenRouter answer, the file drawn here; the shell is never asked."""
+    c, _, _ = w
+    _, s = phone(c, amount=10.0)
+    seen = {}
+
+    async def chat(key, body, timeout):
+        seen["prompt"] = body["messages"][1]["content"]
+        spec = ({"kind": "xlsx", "file": "علامات", "sheets": [{"name": "علامات", "rows": [["التلميذ", "رياضيات", "علوم", "المعدل"], ["تلميذ 1", 15, 12, "=AVERAGE(B2:C2)"]]}]}
+                if mult == 3 else {"kind": "docx", "file": "اطار", "blocks": [{"t": "h1", "x": "الإطار النظري"}, {"t": "p", "x": "نص " * 60}]})
+        import json as J
+        return {"usage": {"cost": 0.01}, "choices": [{"message": {"content": J.dumps(spec, ensure_ascii=False)}}]}
+
+    async def never(*a, **k):
+        raise AssertionError("the shell is not needed for Word / Excel")
+
+    async def sources(key, t):
+        return [{"cite": "Olweus, D. (1993). Bullying at school. Blackwell.", "url": "https://example.org/olweus"}]
+    monkeypatch.setattr(pp, "_chat", chat); monkeypatch.setattr(pp, "_ask", never); monkeypatch.setattr(jobs, "_sources", sources)
+    r = c.post("/api/student/code/jobs", headers=H(s, ok=True), json={"request": text})
+    st = _wait(c, s, r.json()["job_id"])
+    assert st["status"] == "completed" and st["file"].endswith(".xlsx" if mult == 3 else ".docx"), st
+    assert ("Olweus" in seen["prompt"]) == cited
+    assert bal(c, s)["spent_usd"] == pytest.approx(0.01 * mult, rel=0.02)

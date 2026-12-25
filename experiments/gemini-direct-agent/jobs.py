@@ -34,6 +34,7 @@ from starlette.concurrency import run_in_threadpool
 import ai_meter
 import openrouter_student_keys as osk
 import powerpoint as pp
+import jobs_fast as fast
 import wallet
 from jsonfix import loads as _loads
 
@@ -41,6 +42,7 @@ router = APIRouter()
 logger = logging.getLogger("nabil.jobs")
 SHELL_MODEL = os.getenv("NABIL_JOBS_MODEL", pp.MODEL).strip()                       # builds simple files
 HEAVY_MODEL = os.getenv("NABIL_JOBS_HEAVY_MODEL", pp.FIXER).strip()                 # writes research, and repairs
+FAST_MODEL = os.getenv("NABIL_JOBS_FAST_MODEL", "google/gemini-3.5-flash").strip()     # simple files in seconds
 SEARCH_MODEL = os.getenv("NABIL_JOBS_SEARCH_MODEL", "google/gemini-3.5-flash").strip()
 IMAGE_MODEL = os.getenv("NABIL_JOBS_IMAGE_MODEL", pp.IMAGE_MODEL).strip()
 MAX_IN = 12 * 1024 * 1024
@@ -310,6 +312,33 @@ async def _build(jid: str, key: str, text: str, kind: str, given_file, sources, 
     raise RuntimeError(problem or "ما وصل ملف صالح")
 
 
+class Ask(Exception):
+    """The request is not clear: the question goes back to the person (only what OpenRouter took is charged)."""
+
+
+async def _fast(key: str, text: str, kind: str, fname: str, fdata: bytes, fmime: str, sources: List[Dict[str, str]]) -> Tuple[bytes, str]:
+    model = HEAVY_MODEL if kind == "heavy" else FAST_MODEL
+    parts = ["طلب المستخدم:\n" + text.strip()]
+    got = fast.text_of(fdata, fname, fmime) if fdata else ""
+    if got:
+        parts.append(f"محتوى الملف الذي أرسله ({fname}):\n" + got)
+    if kind == "heavy":
+        parts.append("المصادر الحقيقية الوحيدة المسموح الاستشهاد بها (APA، وقائمة مراجع في الآخر):\n" + ("\n".join(f"- {x['cite']} {x['url']}" for x in sources) if sources else "(لا توجد: لا تستشهد بأي مرجع، واكتب أن المراجع يضيفها الباحث)"))
+    j = await pp._chat(key, {"model": model, "temperature": 0.2, "max_tokens": 16000 if kind == "heavy" else 8000, "response_format": {"type": "json_object"},
+                             "messages": [{"role": "system", "content": fast.SPEC}, {"role": "user", "content": "\n\n".join(parts)}]}, 170)
+    ai_meter.record(model, j.get("usage") or {}, on_key=True)
+    spec = _loads(str(((j.get("choices") or [{}])[0].get("message") or {}).get("content") or ""))
+    if not isinstance(spec, dict):
+        raise RuntimeError("الجواب مش JSON")
+    if spec.get("question") and not (spec.get("sheets") or spec.get("blocks")):
+        raise Ask(str(spec["question"])[:300])
+    data, name = await run_in_threadpool(fast.build, spec)
+    bad = await run_in_threadpool(check, data, name)
+    if bad:
+        raise RuntimeError(bad)
+    return data, name
+
+
 async def _run(jid: str, key: str, text: str, kind: str, fname: str, fdata: bytes, fmime: str, hold: Optional[wallet.Hold]) -> None:
     meter = ai_meter.Meter()
     ai_meter.METER.set(meter)
@@ -336,10 +365,24 @@ async def _run(jid: str, key: str, text: str, kind: str, fname: str, fdata: byte
                 except Exception as exc:
                     logger.warning("jobs sources: %s", str(exc)[:200])
             _set(jid, status="running", message="نبيل عم يكتب ويبني الملف")
-            data, name = await _build(jid, key, text, kind, given_file, sources, budget, meter)
+            data = b""
+            if fast.fits(text, fname, fmime):                  # seconds: one answer, the file drawn here
+                try:
+                    data, name = await _fast(key, text, kind, fname, fdata, fmime, sources)
+                except Ask:
+                    raise
+                except Exception as exc:
+                    logger.warning("jobs fast road: %s", str(exc)[:200])
+            if not data:                                       # PowerPoint, PDF, or the fast road failed: the shell
+                data, name = await _build(jid, key, text, kind, given_file, sources, budget, meter)
         ext = os.path.splitext(name.lower())[1]
         _set(jid, status="finalizing", message="الملف وصل وانحفظ", result=data, out_name=name[:200], out_mime=OUT_EXT.get(ext, "application/octet-stream"),
              actual_cost_usd=round(meter.total_usd, 6))
+    except Ask as q:
+        if hold:
+            await wallet.settle(hold, False, key_cost=meter.key_usd, provider="openrouter", model=meter.models())
+        _set(jid, status="failed", message="نبيل بدّو يعرف: " + str(q), error="question", actual_cost_usd=round(meter.total_usd, 6))
+        return
     except Exception as exc:
         logger.exception("job %s failed", jid)
         if hold:
@@ -411,7 +454,7 @@ async def status(jid: str, request: Request):
     if not j:
         raise HTTPException(status_code=404, detail="ما في شغل بهالرقم على كودك.")
     age = (_now() - (wallet._aware(j.updated_at) or _now())).total_seconds()
-    if j.status in ("queued", "running") and (age > 12 * 60 or (jid not in _LIVE and age > 90)):
+    if j.status in ("queued", "running") and (age > TOTAL_SECONDS + 180 or (jid not in _LIVE and age > 90)):   # a long shell answer is silent for minutes: only a restart or the whole time limit stops it
         if wallet.enabled():
             await wallet.settle(wallet.Hold(row.id, j.op_id, SERVICE[j.kind], 0.0), False, key_cost=float(j.actual_cost_usd or 0), provider="restart")
         _set(jid, status="failed", message=SORRY, error="stopped before the file was ready")

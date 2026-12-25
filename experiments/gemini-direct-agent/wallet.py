@@ -500,7 +500,8 @@ async def balance(request: Request):
                            .order_by(ops.c.id.desc()).limit(20)).fetchall()
     labels = config()["prices"]
     t = totals(row)
-    return {"percent_left": t["percent_left"], "status": row.status, "package": row.package, "stations": osk.STATIONS,
+    # Ustaz Nabil 25/12 (supersedes the % only rule of 20/12): the student sees what is left in dollars, of what he paid
+    return {"percent_left": t["percent_left"], "left_usd": round(max(0.0, float(t["left_usd"])), 2), "status": row.status, "package": row.package, "stations": osk.STATIONS,
             "recent": [{"service": labels.get(r.service, {}).get("label", r.service), "at": r.settled_at.isoformat() if r.settled_at else None} for r in recent]}
 
 

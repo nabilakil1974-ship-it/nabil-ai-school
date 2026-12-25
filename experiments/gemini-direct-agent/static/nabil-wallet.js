@@ -120,12 +120,14 @@
     if (badge.parentNode !== p.at) p.first ? p.at.insertBefore(badge, p.at.firstChild) : p.at.appendChild(badge);
     var big = p.cls !== 'line' && screen.width < 700 && innerWidth > 900 ? ' big' : '';      // a phone showing the page at desktop width: everything is shrunk, the balance must stay readable
     badge.className = p.cls + big + (pct <= 10 ? ' low' : pct <= 30 ? ' mid' : '');
-    badge.querySelector('b').textContent = share(pct);
+    var usd = typeof d.left_usd === 'number' ? d.left_usd : null;      // 25/12: dollars, what is left of what he paid
+    var shown = usd !== null ? '$' + usd.toFixed(2) : share(pct);
+    badge.querySelector('b').textContent = shown;
     badge.querySelector('.nbf').style.width = pct + '%';
-    badge.setAttribute('aria-label', 'الباقي من رصيدك ' + share(pct)); badge.title = 'الباقي من رصيدك';
+    badge.setAttribute('aria-label', 'الباقي من رصيدك ' + shown); badge.title = 'الباقي من رصيدك';
     var last = +(ls('nabilLastAlert') || 101), st = [30, 10];
-    for (var i = st.length - 1; i >= 0; i--) if (last > st[i] && pct <= st[i] && pct > 0) { note('الباقي من رصيدك ' + share(pct)); break; }
-    ls('nabilLastBal', JSON.stringify({percent_left: pct})); ls('nabilLastPctSession', session || ls(KEY) || ''); ls('nabilLastAlert', String(pct));
+    for (var i = st.length - 1; i >= 0; i--) if (last > st[i] && pct <= st[i] && pct > 0) { note('الباقي من رصيدك ' + shown); break; }
+    ls('nabilLastBal', JSON.stringify(usd !== null ? {percent_left: pct, left_usd: usd} : {percent_left: pct})); ls('nabilLastPctSession', session || ls(KEY) || ''); ls('nabilLastAlert', String(pct));
   }
   function lastKnown() { try { return ls('nabilLastPctSession') === ls(KEY) ? JSON.parse(ls('nabilLastBal')) : null; } catch (e) { return null; } }
   // The balance reached 0: the platform stops here, at once, with the same «اكتب كودك / اطلب كود جديد» card, on any page.
@@ -133,7 +135,7 @@
     if (document.getElementById('nabil-wallet-empty')) return;
     ls('nabilGateOk', null);
     try { window.speechSynthesis.cancel(); document.querySelectorAll('audio,video').forEach(function (m) { m.pause(); }); } catch (e) {}
-    showBadge({percent_left: 0});
+    showBadge({percent_left: 0, left_usd: 0});
     empty({wallet: 'empty', message: msg || 'خلص رصيدك. اكتب كود جديد أو تواصل مع الأستاذ نبيل على واتساب.'});
     tell('wallet-empty');
   }
