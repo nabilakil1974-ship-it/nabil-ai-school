@@ -513,4 +513,4 @@ async def mine(request: Request):
 
 @router.get("/jobs")
 async def page():
-    return FileResponse(Path(__file__).resolve().parent / "static" / "jobs.html")
+    return FileResponse(Path(__file__).resolve().parent / "static" / "jobs.html", headers={"Cache-Control": "no-store"})   # a phone never keeps an old copy
