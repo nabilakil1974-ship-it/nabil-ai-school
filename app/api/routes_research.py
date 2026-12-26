@@ -247,6 +247,27 @@ class GoogleFormScriptRequest(BaseModel):
     title: str = Field(min_length=8, max_length=500)
     language: Literal["ar", "en", "fr"] = "ar"
     questions: list[dict[str, str]] = Field(min_length=1, max_length=120)
+    # A first page about the participant (name optional; gender, age, university, major, year), as university research asks.
+    participant_info: bool = True
+
+
+PARTICIPANT_PAGE = {
+    "ar": {"page": "معلومات عن المشارك", "help": "الإجابات سرّية وتُستعمل لأغراض البحث العلمي فقط.",
+           "name": "الاسم (اختياري)", "gender": "الجنس", "genders": ["ذكر", "أنثى"],
+           "age": "العمر", "ages": ["أقل من 20 سنة", "20 – 24 سنة", "25 – 29 سنة", "30 سنة وما فوق"],
+           "university": "الجامعة", "major": "الاختصاص",
+           "year": "السنة الدراسية", "years": ["سنة أولى", "سنة ثانية", "سنة ثالثة", "سنة رابعة أو أكثر", "ماستر", "دكتوراه"]},
+    "en": {"page": "About the participant", "help": "Answers are confidential and used for research purposes only.",
+           "name": "Name (optional)", "gender": "Gender", "genders": ["Male", "Female"],
+           "age": "Age", "ages": ["Under 20", "20 – 24", "25 – 29", "30 or over"],
+           "university": "University", "major": "Major",
+           "year": "Year of study", "years": ["First year", "Second year", "Third year", "Fourth year or more", "Master's", "Doctorate"]},
+    "fr": {"page": "Informations sur le participant", "help": "Les réponses sont confidentielles et servent uniquement à la recherche.",
+           "name": "Nom (facultatif)", "gender": "Sexe", "genders": ["Masculin", "Féminin"],
+           "age": "Âge", "ages": ["Moins de 20 ans", "20 – 24 ans", "25 – 29 ans", "30 ans et plus"],
+           "university": "Université", "major": "Spécialité",
+           "year": "Année d’études", "years": ["Première année", "Deuxième année", "Troisième année", "Quatrième année ou plus", "Master", "Doctorat"]},
+}
 
 
 def build_google_form_script(request: GoogleFormScriptRequest) -> str:
@@ -271,7 +292,8 @@ def build_google_form_script(request: GoogleFormScriptRequest) -> str:
     # JSON string literals are valid Google Apps Script (JavaScript). Escape HTML
     # metacharacters to ensure pasted user research titles cannot break the code.
     payload = json.dumps(
-        {"title": request.title, "items": cleaned, "scale": scales[request.language]},
+        {"title": request.title, "items": cleaned, "scale": scales[request.language],
+         "about": PARTICIPANT_PAGE[request.language] if getattr(request, "participant_info", True) else None},
         ensure_ascii=True,
     ).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     return (
@@ -282,10 +304,21 @@ def build_google_form_script(request: GoogleFormScriptRequest) -> str:
         "  const form = FormApp.create(spec.title);\n"
         "  // Divide long research questionnaires into mobile-friendly axis pages.\n"
         "  form.setProgressBar(true);\n"
+        "  // First page: about the participant (the name is optional, the rest required).\n"
+        "  if (spec.about) {\n"
+        "    const a = spec.about;\n"
+        "    form.addSectionHeaderItem().setTitle(a.page).setHelpText(a.help);\n"
+        "    form.addTextItem().setTitle(a.name).setRequired(false);\n"
+        "    form.addMultipleChoiceItem().setTitle(a.gender).setChoiceValues(a.genders).setRequired(true);\n"
+        "    form.addMultipleChoiceItem().setTitle(a.age).setChoiceValues(a.ages).setRequired(true);\n"
+        "    form.addTextItem().setTitle(a.university).setRequired(true);\n"
+        "    form.addTextItem().setTitle(a.major).setRequired(true);\n"
+        "    form.addListItem().setTitle(a.year).setChoiceValues(a.years).setRequired(true);\n"
+        "  }\n"
         "  let currentAxis = null;\n"
         "  for (const entry of spec.items) {\n"
         "    if (entry.axis !== currentAxis) {\n"
-        "      if (currentAxis !== null) {\n"
+        "      if (currentAxis !== null || spec.about) {\n"
         "        form.addPageBreakItem().setTitle(entry.axis);\n"
         "      } else {\n"
         "        form.addSectionHeaderItem().setTitle(entry.axis);\n"

@@ -110,8 +110,11 @@ class ResearchContract(unittest.TestCase):
         import json
         node = next(n for n in TREE.body if isinstance(n, ast.FunctionDef)
                     and n.name == "build_google_form_script")
+        page = next(n for n in TREE.body if isinstance(n, ast.Assign)
+                    and getattr(n.targets[0], "id", "") == "PARTICIPANT_PAGE")
         namespace = {"json": json, "GoogleFormScriptRequest": object,
                      "HTTPException": ValueError}
+        exec(ast.unparse(page), namespace)
         exec("from __future__ import annotations\n" + ast.unparse(node), namespace)
         req = type("Request", (), {
             "title": "Doctoral research questionnaire",
@@ -129,6 +132,12 @@ class ResearchContract(unittest.TestCase):
         self.assertIn("getEditUrl()", script)
         self.assertIn("function createNabilResearchForm() {", script)
         self.assertNotIn("created automatically", script)
+        # the participant page comes first: name optional; gender, age, university, major and year required
+        self.assertIn("About the participant", script)
+        for field in ("Name (optional)", "Gender", "Age", "University", "Major", "Year of study"):
+            self.assertIn(field, script)
+        self.assertIn("form.addTextItem().setTitle(a.name).setRequired(false)", script)
+        self.assertIn("form.addPageBreakItem()", script)
 
     def test_real_sample_statistics_missing_values_and_item_frequencies(self):
         from app.services.research_survey_analysis import (
