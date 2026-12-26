@@ -64,7 +64,7 @@ The default provider is now OpenRouter Video Generation. The user submits one na
 Set these server-side secrets (never put them in browser code or Git):
 - NABIL_VIDEO_OPENROUTER_API_KEY: a dedicated project key with its own spending limit. It must not be a student key.
 - NABIL_VIDEO_OPENROUTER_API_ORIGIN: optional; defaults to https://openrouter.ai.
-- NABIL_VIDEO_STORY_MODEL: optional; defaults to openrouter/auto.
+- NABIL_VIDEO_STORY_MODEL: optional; defaults to openrouter/free (the story-writing request is therefore routed to a $0 model; free routing is rate-limited). Selecting a paid story model can add a separate charge.
 - NABIL_VIDEO_MODEL: optional; pin a model ID from GET /api/provider/openrouter/models. If omitted, the engine selects the lowest published per-second price among portrait-capable models, preferring models with native audio.
 - NABIL_VIDEO_PROVIDER: defaults to openrouter; set to local only to use the previous local prototype.
 
