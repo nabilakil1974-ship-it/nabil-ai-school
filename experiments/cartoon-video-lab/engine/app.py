@@ -16,6 +16,7 @@ DEFAULTS = {
     "comfyui_prompt_node": "6", "comfyui_seed_node": "3", "comfyui_save_node": "",
     "tts_enabled": True, "tts_voice": "ar-LB-LaylaNeural", "output_dir": "outputs",
     "comfyui_video_workflow": "", "comfyui_video_image_node": "", "comfyui_video_prompt_node": "", "comfyui_video_seed_node": "",
+    "comfyui_reference_workflow": "", "comfyui_reference_node": "", "comfyui_reference_input": "image",
     "music_file": "", "sfx_dir": "", "music_volume": 0.14, "sfx_volume": 0.55
 }
 def config():
@@ -80,8 +81,8 @@ async def make_story(prompt: str, seconds: int, audience: str, cfg: dict):
                 {"duration":seconds*.28,"location":"مكان المواجهة","action":"يحاول البطل إيجاد حل","camera":"dynamic close-up","dialogue":[],"narration":"فكر بطلنا جيدًا، ثم قرر أن يساعد ويبحث عن الحل.","visual_prompt":f"{cfg.get('active_style', 'cinematic 3D cartoon')}, heroic close up, {prompt}, no text, vertical composition","sound":"hopeful orchestral rise"},
                 {"duration":seconds*.22,"location":"نهاية سعيدة","action":"تنتهي القصة برسالة إيجابية","camera":"slow pull back","dialogue":[],"narration":"وهكذا انتهت الحكاية، وتعلمنا أن التعاون يصنع الفرق.","visual_prompt":f"{cfg.get('active_style', 'cinematic 3D cartoon')}, joyful cinematic ending, {prompt}, no text, vertical composition","sound":"warm happy resolve"}]}
 
-async def comfy_image(scene: dict, character_bible: str, dest: Path, cfg: dict, seed: int):
-    wf_path = cfg.get("comfyui_workflow")
+async def comfy_image(scene: dict, character_bible: str, dest: Path, cfg: dict, seed: int, reference_image: Path | None = None):
+    wf_path = cfg.get("comfyui_reference_workflow") if reference_image else cfg.get("comfyui_workflow")
     if not wf_path: return False
     path = Path(wf_path).expanduser()
     if not path.is_absolute(): path = ROOT / path
@@ -91,7 +92,19 @@ async def comfy_image(scene: dict, character_bible: str, dest: Path, cfg: dict, 
     if not pnode or pnode not in workflow: return False
     workflow[pnode]["inputs"]["text"] = cfg.get("active_style", "cinematic 3D cartoon, warm expressive characters, rich lighting") + ", " + character_bible + ", " + scene["visual_prompt"] + ", no subtitles, no watermark"
     if snode and snode in workflow: workflow[snode]["inputs"]["seed"] = seed
+    reference_node = str(cfg.get("comfyui_reference_node") or "")
     async with httpx.AsyncClient(timeout=300) as client:
+        if reference_image and reference_node and reference_node in workflow:
+            with reference_image.open("rb") as handle:
+                uploaded = await client.post(
+                    cfg["comfyui_url"].rstrip("/") + "/upload/image",
+                    data={"type": "input", "overwrite": "true"},
+                    files={"image": (reference_image.name, handle, "image/png")},
+                )
+            uploaded.raise_for_status()
+            image_name = uploaded.json().get("name", reference_image.name)
+            image_input = str(cfg.get("comfyui_reference_input") or "image")
+            workflow[reference_node]["inputs"][image_input] = image_name
         q = (await client.post(cfg["comfyui_url"].rstrip("/")+"/prompt", json={"prompt":workflow})).json()
         pid = q.get("prompt_id")
         if not pid: return False
@@ -154,11 +167,23 @@ async def build(job_id: str, req: GenerateRequest):
     render_warnings=[]
     if story.get("_generation") != "ollama":
         render_warnings.append("Ollama story director unavailable; deterministic fallback story used")
+    character_reference=None
+    if cfg.get("comfyui_reference_workflow") and story.get("characters"):
+        reference_prompt="character design reference sheet, full body, neutral light background, distinct readable silhouettes, " + bible + ", consistent cinematic 3D cartoon style, no text"
+        reference_scene={"visual_prompt":reference_prompt}
+        candidate=out/"character_reference.png"
+        try:
+            if await comfy_image(reference_scene,bible,candidate,cfg,20261226):
+                character_reference=candidate
+            else:
+                render_warnings.append("Character reference sheet could not be generated")
+        except Exception as exc:
+            render_warnings.append("Character reference generation failed: "+str(exc)[:180])
     for i,scene in enumerate(scenes):
         JOBS[job_id].update(status="creating scenes",progress=10+int(55*(i+1)/len(scenes)))
         img=out/f"scene_{i:02d}.png"
         try:
-            ok=await comfy_image(scene,bible,img,cfg,20261226+i)
+            ok=await comfy_image(scene,bible,img,cfg,20261226+i,character_reference)
         except Exception as exc:
             ok=False
             render_warnings.append("ComfyUI image generation failed for scene "+str(i+1)+": "+str(exc)[:180])
