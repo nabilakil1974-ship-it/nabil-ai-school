@@ -203,10 +203,10 @@ def find_sound_effect(sound_cue: str, cfg: dict[str, Any]) -> Path | None:
     if not sound_cue.strip() or not directory.is_dir():
         return None
     files = [p for p in directory.rglob("*") if p.is_file() and p.suffix.lower() in {".wav", ".mp3", ".ogg", ".flac"}]
-    cue = set(re.findall(r"[\\w]+", sound_cue.lower()))
+    cue = set(re.findall(r"[\w]+", sound_cue.lower()))
     ranked: list[tuple[float, Path]] = []
     for path in files:
-        tokens = set(re.findall(r"[\\w]+", path.stem.lower().replace("_", " ").replace("-", " ")))
+        tokens = set(re.findall(r"[\w]+", path.stem.lower().replace("_", " ").replace("-", " ")))
         if tokens:
             score = len(cue & tokens) / max(1, len(cue | tokens))
             if score > 0:
