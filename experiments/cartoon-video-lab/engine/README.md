@@ -21,7 +21,7 @@ The engine creates a job folder under `outputs/` and returns its status. When Co
 
 ## Important limits
 - "Free" means free/open-source software and local execution; a capable GPU/computer and electricity are still needed for high-quality image generation.
-- edge-tts requires internet access and uses an external speech service; it is not guaranteed permanent or offline. Disable it to use a silent render.
+- edge-tts requires internet access and uses an external speech service; it is not guaranteed permanent or offline. The final quality gate requires a speech/audio track, so disabling TTS is for debugging only and will not produce a passing final render.
 - Without a configured ComfyUI image-to-video workflow, scenes still use camera motion on generated still images; that is not character animation. Actual motion requires a compatible local ComfyUI I2V workflow/model and GPU.
 - Narrator and character dialogue are synthesized as separate Arabic voice segments. Edge TTS remains online, not offline, and voice availability can change.
 - Frame-accurate lip-sync, automatic music/SFX generation, and full soundtrack direction are not yet complete.
