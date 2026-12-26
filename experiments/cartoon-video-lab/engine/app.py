@@ -115,7 +115,7 @@ def vector_scene(scene: dict, title: str, dest: Path, idx: int):
         font_path="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
         f1=ImageFont.truetype(font_path,54); f2=ImageFont.truetype(font_path,38)
     except Exception: f1=f2=ImageFont.load_default()
-    d.text((W//2,1130),title,font=f2,fill=(25,48,70),anchor="mm",direction="rtl")
+    d.text((W//2,1130),title,font=f2,fill=(25,48,70),anchor="mm")
     d.text((W//2,1260),scene.get("action",""),font=f1,fill=(25,48,70),anchor="mm",direction="rtl")
     d.text((W//2,1380),scene.get("narration","")[:100],font=f2,fill=(25,48,70),anchor="mm",direction="rtl")
     im.save(dest,quality=92)
@@ -176,12 +176,13 @@ async def build(job_id: str, req: GenerateRequest):
     for a,b,t in subtitles: lines.append(f"Dialogue: 0,{ts(a)},{ts(b)},Default,,0,0,0,,{ass_escape(t)}")
     ass.write_text("\n".join(lines),"utf-8")
     final=out/"nabil-cinematic-story.mp4"
+    ass_filter_path=ass.resolve().as_posix().replace(":","\\:")
     cmd=["ffmpeg","-y","-i",str(silent)]
     if audio:
         # Concatenate the scene voice tracks; pad gaps are not needed because each voice is narration-led.
         alist=out/"audio.txt"; alist.write_text("\n".join("file '"+str(p)+"'" for p in audio),"utf-8")
         merged=out/"voice.mp3"; run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(alist),"-c","copy",str(merged)])
-        cmd += ["-i",str(merged),"-vf",f"ass={ass.as_posix()}","-map","0:v:0","-map","1:a:0","-af","apad","-t",str(req.seconds),"-c:v","libx264","-preset","medium","-crf","20","-c:a","aac","-b:a","192k",str(final)]
+        cmd += ["-i",str(merged),"-vf",f"ass={ass_filter_path}","-map","0:v:0","-map","1:a:0","-af","apad","-t",str(req.seconds),"-c:v","libx264","-preset","medium","-crf","20","-c:a","aac","-b:a","192k",str(final)]
     else:
         cmd += ["-vf",f"ass={ass.as_posix()}","-c:v","libx264","-preset","medium","-crf","20",str(final)]
     run(cmd)
