@@ -73,7 +73,7 @@ async def render_scene_voice(
             continue
         generated.append(path)
         captions.append((cursor, cursor + duration, speaker, text))
-        cursor += duration + 0.18
+        cursor += duration
 
     if not generated:
         silent = out / f"voice_{index:02d}.mp3"
