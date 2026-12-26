@@ -37,3 +37,8 @@ The ComfyUI image-to-video workflow is intentionally configurable because Wan, L
 - Edge TTS is an online Microsoft speech endpoint, not offline TTS. Arabic voice availability and service terms may change.
 - Background music/SFX selection and lip-sync are not yet integrated as a complete authored soundtrack pipeline.
 - No end-to-end render has been executed in this GitHub-only edit session; this branch must not be described as production-ready until run on a configured machine and the generated MP4 is inspected.
+
+
+## Character reference consistency
+
+An optional reference-sheet stage can create a single character sheet with the base image workflow. Scene generation can then switch to a separate ComfyUI workflow whose LoadImage node is wired into IP-Adapter or another reference-conditioning chain. This is configurable because node graphs and model files vary; the engine does not claim that a fixed seed or text-only prompt guarantees identity consistency.
