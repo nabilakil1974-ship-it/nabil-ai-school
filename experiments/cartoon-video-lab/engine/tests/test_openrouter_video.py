@@ -1,6 +1,8 @@
+import os
 import unittest
+from unittest.mock import patch
 
-from openrouter_video import choose_model, estimate_video_request, _duration
+from openrouter_video import choose_model, estimate_video_request, _duration, settings
 
 
 class OpenRouterVideoTests(unittest.TestCase):
@@ -43,6 +45,13 @@ class OpenRouterVideoTests(unittest.TestCase):
     def test_requested_landscape_only_model_is_rejected(self):
         with self.assertRaisesRegex(RuntimeError, "does not support 9:16"):
             choose_model(self.models, "test/video-landscape")
+
+    def test_story_director_defaults_to_free_router(self):
+        with patch.dict(os.environ, {"NABIL_VIDEO_OPENROUTER_API_KEY": "test-key"}, clear=True):
+            key, origin, story_model = settings()
+        self.assertEqual(key, "test-key")
+        self.assertEqual(origin, "https://openrouter.ai")
+        self.assertEqual(story_model, "openrouter/free")
 
 
 if __name__ == "__main__":
