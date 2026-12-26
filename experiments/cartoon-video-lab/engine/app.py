@@ -6,6 +6,7 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
+from media_pipeline import make_voice_map, render_scene_voice, render_comfy_video, verify_video
 
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / "config.json"
@@ -13,7 +14,8 @@ DEFAULTS = {
     "ollama_url": "http://127.0.0.1:11434", "ollama_model": "qwen2.5:7b",
     "comfyui_url": "http://127.0.0.1:8188", "comfyui_workflow": "workflow.sdxl-api.json",
     "comfyui_prompt_node": "6", "comfyui_seed_node": "3", "comfyui_save_node": "",
-    "tts_enabled": True, "tts_voice": "ar-LB-LaylaNeural", "output_dir": "outputs"
+    "tts_enabled": True, "tts_voice": "ar-LB-LaylaNeural", "output_dir": "outputs",
+    "comfyui_video_workflow": "", "comfyui_video_image_node": "", "comfyui_video_prompt_node": "", "comfyui_video_seed_node": ""
 }
 def config():
     data = DEFAULTS.copy()
@@ -71,9 +73,9 @@ async def make_story(prompt: str, seconds: int, audience: str, cfg: dict):
               "characters":[{"name":"البطل","description":"friendly expressive stylized 3D cartoon character, consistent costume and face","voice":"narrator"}],
               "scenes":[
                 {"duration":seconds*.22,"location":"مكان القصة","action":"يظهر البطل ويقدم عالم القصة","camera":"slow cinematic push in","dialogue":[],"narration":"في يوم جميل، بدأت حكايتنا. "+prompt,"visual_prompt":f"{cfg.get('active_style', 'cinematic 3D cartoon, warm expressive characters, rich lighting')}, establishing shot, {prompt}, no text, vertical composition","sound":"soft magical ambience"},
-                {"duration":seconds*.28,"location":"المكان نفسه","action":"تظهر المشكلة أو التحدي","camera":"gentle tracking shot","dialogue":[],"narration":"لكن سرعان ما ظهر تحدٍّ يحتاج إلى شجاعة وتفكير.","visual_prompt":f"{cfg['style']}, emotional story conflict, {prompt}, no text, vertical composition","sound":"subtle suspense"},
-                {"duration":seconds*.28,"location":"مكان المواجهة","action":"يحاول البطل إيجاد حل","camera":"dynamic close-up","dialogue":[],"narration":"فكر بطلنا جيدًا، ثم قرر أن يساعد ويبحث عن الحل.","visual_prompt":f"{cfg['style']}, heroic close up, {prompt}, no text, vertical composition","sound":"hopeful orchestral rise"},
-                {"duration":seconds*.22,"location":"نهاية سعيدة","action":"تنتهي القصة برسالة إيجابية","camera":"slow pull back","dialogue":[],"narration":"وهكذا انتهت الحكاية، وتعلمنا أن التعاون يصنع الفرق.","visual_prompt":f"{cfg['style']}, joyful cinematic ending, {prompt}, no text, vertical composition","sound":"warm happy resolve"}]}
+                {"duration":seconds*.28,"location":"المكان نفسه","action":"تظهر المشكلة أو التحدي","camera":"gentle tracking shot","dialogue":[],"narration":"لكن سرعان ما ظهر تحدٍّ يحتاج إلى شجاعة وتفكير.","visual_prompt":f"{cfg.get('active_style', DEFAULTS['style'] if 'style' in DEFAULTS else 'cinematic 3D cartoon')}, emotional story conflict, {prompt}, no text, vertical composition","sound":"subtle suspense"},
+                {"duration":seconds*.28,"location":"مكان المواجهة","action":"يحاول البطل إيجاد حل","camera":"dynamic close-up","dialogue":[],"narration":"فكر بطلنا جيدًا، ثم قرر أن يساعد ويبحث عن الحل.","visual_prompt":f"{cfg.get('active_style', 'cinematic 3D cartoon')}, heroic close up, {prompt}, no text, vertical composition","sound":"hopeful orchestral rise"},
+                {"duration":seconds*.22,"location":"نهاية سعيدة","action":"تنتهي القصة برسالة إيجابية","camera":"slow pull back","dialogue":[],"narration":"وهكذا انتهت الحكاية، وتعلمنا أن التعاون يصنع الفرق.","visual_prompt":f"{cfg.get('active_style', 'cinematic 3D cartoon')}, joyful cinematic ending, {prompt}, no text, vertical composition","sound":"warm happy resolve"}]}
 
 async def comfy_image(scene: dict, character_bible: str, dest: Path, cfg: dict, seed: int):
     wf_path = cfg.get("comfyui_workflow")
@@ -144,25 +146,36 @@ async def build(job_id: str, req: GenerateRequest):
     durations=[max(2,float(s.get("duration",1))*req.seconds/total) for s in scenes]
     total=sum(durations); durations=[x*req.seconds/total for x in durations]
     concat=[]; audio=[]; subtitles=[]; elapsed=0.0
+    voice_map=make_voice_map(story.get("characters",[]))
+    narrator_voice=req.voice or cfg.get("tts_voice","ar-LB-LaylaNeural")
+    render_warnings=[]
     for i,scene in enumerate(scenes):
         JOBS[job_id].update(status="creating scenes",progress=10+int(55*(i+1)/len(scenes)))
         img=out/f"scene_{i:02d}.png"
-        ok=await comfy_image(scene,bible,img,cfg,20261226)
-        if not ok: vector_scene(scene,story.get("title","حكاية"),img,i)
-        # Create gentle camera movement and consistent 9:16 scene clip.
-        clip=out/f"clip_{i:02d}.mp4"; dur=durations[i]
-        zoom="min(zoom+0.0007,1.12)"
-        vf=f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='{zoom}':d=1:s=1080x1920:fps=25,format=yuv420p"
-        run(["ffmpeg","-y","-loop","1","-i",str(img),"-t",f"{dur:.3f}","-vf",vf,"-r","25","-an","-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p",str(clip)])
+        ok=await comfy_image(scene,bible,img,cfg,20261226+i)
+        if not ok:
+            vector_scene(scene,story.get("title","حكاية"),img,i)
+            render_warnings.append("AI image workflow unavailable for scene "+str(i+1)+"; vector fallback used")
+        dur=durations[i]
+        generated_video=await render_comfy_video(img,scene,out,i,cfg)
+        clip=out/f"clip_{i:02d}.mp4"
+        if generated_video:
+            run(["ffmpeg","-y","-stream_loop","-1","-i",str(generated_video),"-t",f"{dur:.3f}",
+                 "-vf","scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=25,format=yuv420p",
+                 "-an","-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p",str(clip)])
+        else:
+            if cfg.get("comfyui_video_workflow"):
+                render_warnings.append("ComfyUI video workflow did not return a clip for scene "+str(i+1)+"; camera motion fallback used")
+            zoom="min(zoom+0.0007,1.12)"
+            vf=f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='{zoom}':d=1:s=1080x1920:fps=25,format=yuv420p"
+            run(["ffmpeg","-y","-loop","1","-i",str(img),"-t",f"{dur:.3f}","-vf",vf,"-r","25","-an","-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p",str(clip)])
         concat.append(clip)
-        narration=scene.get("narration","")
-        for dlg in scene.get("dialogue",[]): narration += " "+dlg.get("text","")
-        ap=out/f"voice_{i:02d}.mp3"
-        if cfg.get("tts_enabled",True) and await tts(narration,ap,req.voice or cfg.get("tts_voice","ar-LB-LaylaNeural")):
-            audio.append(ap)
-        if narration:
-            subtitles.append((elapsed,elapsed+dur,narration))
+        scene_audio,captions=await render_scene_voice(scene,out,i,voice_map,narrator_voice,cfg.get("tts_enabled",True),dur)
+        if scene_audio: audio.append(scene_audio)
+        for start,end,speaker,line in captions:
+            subtitles.append((elapsed+start,min(elapsed+end,elapsed+dur),speaker+": "+line))
         elapsed += dur
+    JOBS[job_id]["render_warnings"]=render_warnings
     JOBS[job_id].update(status="assembling film",progress=75)
     listfile=out/"concat.txt"
     listfile.write_text("\n".join("file '"+str(p).replace("'","'\\''")+"'" for p in concat),"utf-8")
@@ -186,7 +199,10 @@ async def build(job_id: str, req: GenerateRequest):
     else:
         cmd += ["-vf",f"ass={ass.as_posix()}","-c:v","libx264","-preset","medium","-crf","20",str(final)]
     run(cmd)
-    JOBS[job_id].update(status="complete",progress=100,video_url=f"/api/jobs/{job_id}/video",title=story.get("title","NABIL Story"))
+    qa=verify_video(final,req.seconds)
+    (out/"quality-report.json").write_text(json.dumps(qa,ensure_ascii=False,indent=2),"utf-8")
+    JOBS[job_id].update(status="complete",progress=100,video_url=f"/api/jobs/{job_id}/video",
+        title=story.get("title","NABIL Story"),quality=qa,voice_map=voice_map)
 @app.get("/", response_class=HTMLResponse)
 def home():
     page = ROOT.parent / "studio.html"
