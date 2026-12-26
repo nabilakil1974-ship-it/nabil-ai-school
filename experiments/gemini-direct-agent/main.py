@@ -153,6 +153,8 @@ app.include_router(openrouter_student_keys.router)
 app.include_router(wallet.router)
 app.include_router(whish_orders.router)
 app.include_router(powerpoint.router)
+import gform
+app.include_router(gform.router)
 app.include_router(nabil_jobs.router)
 
 # ---- the wallet on this service's own AI endpoints (NABIL_WALLET=on): price first, balance checked, charged after success ----

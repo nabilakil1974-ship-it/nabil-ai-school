@@ -57,6 +57,17 @@ img.pv{max-width:100%;border-radius:12px;margin-top:10px}
 <div class="file"><label for="fi">📎 ارفع ملف أو صورة</label><input id="fi" type="file" accept=".doc,.docx,.xls,.xlsx,.csv,.pdf,.ppt,.pptx,.txt,image/*"><span id="fn" class="m">ما في ملف (اختياري)</span></div>
 <button class="w" id="go">ابعت الطلب</button></form>
 <div id="run" hidden><div class="live"><i class="dot" id="dot"></i><p id="st" role="status"></p></div><img id="pv" class="pv" hidden alt="النتيجة"><button id="dl" class="w" hidden>تنزيل الملف</button></div></section>
+<section class="c" id="gfBox"><h2>🟣 Google Form جاهز بحسابك</h2>
+<p class="m">اكتب عنوان الاستبيان وأسئلته، كل سطر: <b>المحور | نص السؤال</b>. بدّك نبيل يقترحلك الأسئلة؟ اطلب فوق «📋 استبيان»، وانسخ الأسئلة لهون. فيك تعدّل أو تزيد أو تمحي أي سؤال قبل ما تكبس الزر، وبعد ما ينعمل الفورم بتعدّله من رابط Edit URL على Google. مجاني.</p>
+<input id="gfT" maxlength="500" placeholder="عنوان الاستبيان، مثلاً: واقع استخدام طلاب الجامعات لأدوات الذكاء الاصطناعي" style="width:100%;margin:6px 0">
+<select id="gfL" style="margin:6px 0"><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>
+<textarea id="gfQ" rows="6" maxlength="40000" placeholder="استخدام الأدوات | أستخدم أدوات الذكاء الاصطناعي في البحث عن المراجع.&#10;التحديات | أتحقق من صحة المعلومات قبل استعمالها."></textarea>
+<p class="m">أول صفحة بالفورم: معلومات عن المشارك (الاسم اختياري، الجنس، العمر، الجامعة، الاختصاص، السنة الدراسية). بعدها كل محور بصفحة، ومقياس من خمس درجات.</p>
+<button class="w" id="gfGo" type="button">⬇ اعمل سكربت Google Form</button>
+<p id="gfSt" class="m" role="status"></p>
+<div id="gfHelp" hidden style="border:2px dashed #7b61ff;border-radius:12px;padding:12px;margin-top:8px;line-height:1.9">
+<b>كمّل على Google (بحسابك إنت):</b><ol style="margin:6px 0;padding-right:20px"><li>اكبس <b>📋 انسخ السكربت</b>.</li><li>اكبس <b>🚀 ضع السكربت هنا: افتح Google</b>، بتفتحلك صفحة Google Apps Script بحسابك.</li><li>امحِ الموجود، والصق السكربت (Ctrl+V أو كبسة طويلة ← لصق)، واكبس 💾.</li><li>اختار <code>createNabilResearchForm</code> واكبس <b>▶ Run</b>، ووافق على إذن Google.</li><li>تحت بيطلعلك رابطين: <b>Edit URL</b> لتعدّل الفورم، و<b>Response URL</b> تبعته للمشاركين.</li></ol>
+<button class="w" id="gfCopy" type="button">📋 انسخ السكربت</button> <button class="w" id="gfOpen" type="button" style="background:#1a73e8">🚀 ضع السكربت هنا: افتح Google</button></div></section>
 <section class="c"><h2>شغلك المحفوظ</h2><p class="m">تنزيله من جديد مجاني.</p><div id="lib"><p class="m">…</p></div></section>
 </main>
 <script>
@@ -106,5 +117,16 @@ $('pgo').onclick=async()=>{if(!opt){pshow(0,'اختار شو بدّك نعمل �
  if(opt.dataset.k==='merge'&&ph2){body.file2_mime=ph2.mime;body.file2_b64=ph2.b64}
  $('pgo').disabled=true;try{const d=await api('',body);localStorage.setItem(K,d.job_id);pfollow(d.job_id)}catch(x){if(x.status!==409&&x.status!==402||x.message)pshow(0,x.message||'ما في اتصال. جرّب كمان مرة.');$('pgo').disabled=false}};
 lib();if(localStorage.getItem(K))(PHOTO?pfollow:follow)(localStorage.getItem(K));
+})();
+<script>
+(function(){const $=i=>document.getElementById(i);let script='';
+$('gfGo').onclick=async()=>{const st=$('gfSt');st.textContent='عم حضّر السكربت…';
+ try{const r=await fetch('/api/jobs/google-form-script',{method:'POST',headers:{'Content-Type':'application/json','x-nabil-code-session':localStorage.nabilCodeSession||''},body:JSON.stringify({title:$('gfT').value,language:$('gfL').value,questions:$('gfQ').value})});
+  const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok){st.textContent='❌ '+(d.detail||'ما زبط، جرّب كمان مرة.');return}
+  script=d.script;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([script],{type:'text/plain'}));a.download='nabil-create-google-form.gs';document.body.append(a);a.click();a.remove();
+  st.textContent='✅ السكربت جاهز ('+d.questions+' سؤال) ونزل عندك. كمّل بالخطوات تحت.';$('gfHelp').hidden=false;$('gfHelp').scrollIntoView({behavior:'smooth',block:'nearest'});
+ }catch(e){st.textContent='❌ ما زبط، جرّب كمان مرة.'}};
+$('gfCopy').onclick=async()=>{try{await navigator.clipboard.writeText(script);$('gfCopy').textContent='✅ انتسخ';setTimeout(()=>{$('gfCopy').textContent='📋 انسخ السكربت'},2500)}catch(e){$('gfSt').textContent='ما قدرت انسخ لحالي: افتح الملف اللي نزل (nabil-create-google-form.gs) وانسخ كل اللي فيه.'}};
+$('gfOpen').onclick=()=>window.open('https://script.google.com/create','_blank','noopener');
 })();
 </script></body></html>
