@@ -21,6 +21,7 @@ jobs:
         run: |
           python -m py_compile experiments/cartoon-video-lab/engine/app.py
           python -m py_compile experiments/cartoon-video-lab/engine/media_pipeline.py
+          python -m py_compile experiments/cartoon-video-lab/engine/openrouter_video.py
       - name: Validate JSON configuration and workflow
         run: |
           python -m json.tool experiments/cartoon-video-lab/engine/config.example.json > /dev/null
