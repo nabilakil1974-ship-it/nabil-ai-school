@@ -76,7 +76,13 @@ async def render_scene_voice(
         cursor += duration + 0.18
 
     if not generated:
-        return None, []
+        silent = out / f"voice_{index:02d}.mp3"
+        subprocess.run(
+            ["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono",
+             "-t", f"{target_duration:.3f}", "-c:a", "libmp3lame", "-q:a", "5", str(silent)],
+            capture_output=True, text=True, check=True,
+        )
+        return silent, []
     concat_list = out / f"voice_{index:02d}_concat.txt"
     concat_list.write_text(
         "\n".join("file '" + p.as_posix().replace("'", "'\\''") + "'" for p in generated),
@@ -175,6 +181,8 @@ def verify_video(path: Path, expected_seconds: float) -> dict[str, Any]:
     duration = float(data.get("format", {}).get("duration") or 0)
     if not video or int(video.get("width", 0)) < 720 or int(video.get("height", 0)) < 1280:
         raise RuntimeError("QA failed: expected a vertical video of at least 720x1280")
+    if not audio:
+        raise RuntimeError("QA failed: an audio stream is required")
     if abs(duration - expected_seconds) > max(3.0, expected_seconds * 0.12):
         raise RuntimeError(f"QA failed: output duration {duration:.1f}s differs from target {expected_seconds}s")
     if not path.is_file() or path.stat().st_size < 100_000:
