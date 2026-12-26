@@ -1,77 +1,64 @@
-<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NABIL AI — Story to Cinema</title>
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NABIL AI — استوديو الفيديو التعليمي</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#071322;color:#f4f7fb;font-family:system-ui,Tahoma,sans-serif;background-image:radial-gradient(ellipse at 50% 0,#183e5b,transparent 60%)}main{max-width:900px;margin:auto;padding:28px 16px}header{text-align:center;padding:22px}header b{color:#76dfff;letter-spacing:2px}h1{font-size:clamp(25px,5vw,42px);margin:12px 0}.sub{color:#afc5d7;line-height:1.8}.panel{background:#102238;border:1px solid #294a67;border-radius:22px;padding:20px;margin:16px 0;box-shadow:0 18px 55px #0004}textarea{width:100%;min-height:140px;border:1px solid #45647d;border-radius:14px;background:#071727;color:white;padding:16px;font:inherit;font-size:18px;line-height:1.8}button{border:0;border-radius:13px;background:linear-gradient(120deg,#0786b4,#26b9ae);color:#031725;font-weight:800;font-size:18px;padding:15px 22px;width:100%;margin-top:14px}button:disabled{opacity:.45}#status{padding:14px;background:#081827;border-radius:12px;margin-top:14px;color:#c9e7f5;white-space:pre-wrap}progress{width:100%;height:12px;margin-top:12px}video{width:100%;border-radius:14px;background:#000;margin-top:16px}a{color:#77e4ff;display:block;margin:14px 0}.small{font-size:13px;color:#91aabd;line-height:1.8}.tag{display:inline-block;padding:5px 10px;border:1px solid #45647d;border-radius:99px;color:#b8e9ff;font-size:12px;margin:4px}
-</style><main><header><b>NABIL AI · CINEMATIC STORY STUDIO</b><h1>من فكرة بسيطة… إلى حكاية سينمائية</h1><div class="sub">اكتب الفكرة كما تخطر في بالك. يتولى نبيل كتابة القصة، اختيار نموذج فيديو عمودي متاح، توليد المشاهد عبر OpenRouter، ثم جمعها في فيلم. يعرض الكلفة قبل التنفيذ ويطلب موافقتك.</div><span class="tag">9:16 عمودي</span><span class="tag">MP4</span><span class="tag">عربي</span><span class="tag">OpenRouter Video API</span></header>
-<section class="panel"><label for="idea">ما القصة التي تريدها؟</label><textarea id="idea" placeholder="مثلاً: قصة عن ذئب يساعد خروفاً صغيراً على العودة إلى أمه…"></textarea><button id="go">اصنع الفيلم من الفكرة</button><progress id="progress" max="100" value="0" hidden></progress><div id="status">اكتب فكرة عامة ثم اضغط زر صناعة الفيلم.</div><video id="movie" controls playsinline hidden></video><a id="download" hidden download="nabil-cinematic-story.mp4">تنزيل الفيلم MP4</a></section>
-<div class="small">يتطلب مفتاح OpenRouter مستقلًا للمشروع مع سقف إنفاق تحدده أنت. لا يستخدم مفاتيح الطلاب.</div></main>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#071322;color:#f4f7fb;font-family:system-ui,Tahoma,sans-serif;background-image:radial-gradient(ellipse at 50% 0,#183e5b,transparent 60%)}main{max-width:820px;margin:auto;padding:22px 15px 48px}header{text-align:center;padding:18px 8px 24px}header b{color:#76dfff;letter-spacing:2px}h1{font-size:clamp(25px,5vw,39px);margin:12px 0}.sub{color:#afc5d7;line-height:1.9}.panel{background:#102238;border:1px solid #294a67;border-radius:20px;padding:18px;margin:14px 0;box-shadow:0 18px 55px #0004}label{display:block;margin:12px 0 7px;font-weight:700;color:#d9f3ff}textarea,select,input{width:100%;border:1px solid #45647d;border-radius:12px;background:#071727;color:white;padding:13px;font:inherit;font-size:16px}textarea{min-height:190px;line-height:1.8;resize:vertical}select{min-height:48px}button{border:0;border-radius:13px;background:linear-gradient(120deg,#0786b4,#26b9ae);color:#031725;font-weight:800;font-size:17px;padding:15px 20px;width:100%;margin-top:16px}button:disabled{opacity:.45}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.hint,.small{font-size:13px;color:#91aabd;line-height:1.8}.tag{display:inline-block;padding:5px 10px;border:1px solid #45647d;border-radius:99px;color:#b8e9ff;font-size:12px;margin:4px}.estimate{background:#081827;border:1px solid #24445e;padding:12px;border-radius:12px;margin-top:12px;line-height:1.8}#status{padding:14px;background:#081827;border-radius:12px;margin-top:14px;color:#c9e7f5;white-space:pre-wrap;line-height:1.8}progress{width:100%;height:12px;margin-top:12px}video{width:100%;border-radius:14px;background:#000;margin-top:16px}a{color:#77e4ff;display:block;margin:14px 0}.warning{color:#ffd28a}.ok{color:#9ce8bd}@media(max-width:560px){.grid{grid-template-columns:1fr}main{padding-top:10px}}
+</style>
+</head>
+<body><main>
+<header><b>NABIL AI · EDUCATIONAL STORY STUDIO</b><h1>حوّل الدرس إلى قصة مصوّرة</h1><div class="sub">أدخل الدرس، ودع نبيل يحوّله إلى قصة تعليمية بمشاهد متتابعة، ثم يولّد الفيديو العمودي ويعرض الكلفة قبل أي عملية مدفوعة.</div><span class="tag">فيديو 9:16</span><span class="tag">MP4</span><span class="tag">محتوى عربي</span><span class="tag">مدة مرنة</span></header>
+<section class="panel">
+<label for="lesson">محتوى الدرس أو الفكرة التعليمية</label>
+<textarea id="lesson" maxlength="1900" placeholder="الصق هنا نص الدرس أو أهم المعلومات والأمثلة والأهداف التعليمية..."></textarea>
+<div class="hint">لأفضل نتيجة: أرسل نص الدرس كاملًا أو أهم فقراته، وحدّد المصطلحات التي يجب ألا تُحذف.</div>
+<div class="grid">
+<div><label for="subject">المادة والصف (اختياري)</label><input id="subject" maxlength="100" placeholder="مثلاً: علوم — الصف السادس"></div>
+<div><label for="duration">مدة الفيديو</label><select id="duration"><option value="auto">تلقائي بحسب طول الدرس</option><option value="30">30 ثانية</option><option value="45">45 ثانية</option><option value="60">دقيقة</option><option value="90">دقيقة ونصف</option><option value="120">دقيقتان</option><option value="180">3 دقائق</option></select></div>
+</div>
+<div class="estimate" id="durationInfo">المدة المقترحة: تُحدّد بعد إدخال الدرس.</div>
+<button id="go">حلّل الدرس وقدّر الكلفة</button>
+<progress id="progress" max="100" value="0" hidden></progress>
+<div id="status">اكتب الدرس واضغط الزر لعرض المدة والكلفة قبل بدء التوليد.</div>
+<video id="movie" controls playsinline hidden></video><a id="download" hidden download="nabil-educational-story.mp4">تنزيل الفيديو MP4</a>
+</section>
+<div class="small">الحماية المالية: لا يبدأ التوليد المدفوع دون موافقتك الصريحة. سقف هذا الاستوديو 2 دولار للفيديو. يحتاج التشغيل السحابي إلى مفتاح OpenRouter مستقل للمشروع؛ لا يستخدم مفاتيح الطلاب أو محفظتهم. لا يتم تغيير إعدادات منصة الطلاب.</div>
+</main>
 <script>
-const $=id=>document.getElementById(id);
-let timer=null;
+const $=id=>document.getElementById(id);let pollTimer=null;
+function suggestedSeconds(text){const words=(text.trim().match(/\S+/g)||[]).length;if(words<=55)return 30;if(words<=95)return 45;if(words<=145)return 60;if(words<=220)return 90;if(words<=300)return 120;return 180}
+function selectedSeconds(){const v=$('duration').value;return v==='auto'?suggestedSeconds($('lesson').value):Number(v)}
+function updateDuration(){const n=selectedSeconds();$('durationInfo').textContent='المدة المستهدفة: '+n+' ثانية'+($('duration').value==='auto'?' (اختيرت تلقائيًا بحسب عدد كلمات الدرس)':' (اختيار يدوي)')}
+$('lesson').addEventListener('input',updateDuration);$('duration').addEventListener('change',updateDuration);
 $('go').onclick=async()=>{
-  const prompt=$('idea').value.trim();
-  if(prompt.length<4){$('status').textContent='اكتب فكرة القصة أولاً.';return;}
-  $('go').disabled=true;
-  $('movie').hidden=true;
-  $('download').hidden=true;
-  $('progress').hidden=false;
-  $('progress').value=2;
-  $('status').textContent='يتحقق نبيل من النماذج والكلفة أولاً…';
-  try{
-    const payload={prompt,seconds:45};
-    const pre=await fetch('/api/estimate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    if(!pre.ok)throw new Error(await pre.text());
-    const estimate=await pre.json();
-    const ceiling=Number((estimate.estimated_cost_usd*1.15).toFixed(2));
-    const approved=window.confirm(
-      'النموذج: '+estimate.model+
-      '\nعدد المقاطع: '+estimate.clip_count+
-      '\nالمدة الناتجة التقريبية: '+estimate.estimated_output_seconds+' ثانية'+
-      '\nالكلفة التقديرية: $'+estimate.estimated_cost_usd+
-      '\nسقف الإنفاق الذي ستوافق عليه: $'+ceiling+
-      '\nهل توافق على بدء التوليد؟'
-    );
-    if(!approved){
-      $('status').textContent='أُلغي الطلب قبل إرسال أي مهمة مدفوعة.';
-      $('go').disabled=false;
-      return;
-    }
-    $('status').textContent='تمت الموافقة. يكتب نبيل القصة ويرسل المشاهد إلى مولّد الفيديو…';
-    const r=await fetch('/api/generate',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({...payload,confirm_cost:true,max_cost_usd:ceiling})
-    });
-    if(!r.ok)throw new Error(await r.text());
-    const data=await r.json();
-    clearInterval(timer);
-    timer=setInterval(async()=>{
-      try{
-        const response=await fetch(data.status_url);
-        const s=await response.json();
-        $('progress').value=s.progress||0;
-        $('status').textContent=s.status==='complete'
-          ?'اكتمل إخراج MP4. النموذج: '+(s.video_model||'OpenRouter')+'، عدد المقاطع: '+(s.clip_count||'—')
-          :s.status==='failed'
-            ?'تعذّر إنتاج الفيلم: '+s.error
-            :'جارٍ العمل: '+s.status+' — '+(s.progress||0)+'%';
-        if(s.status==='complete'){
-          clearInterval(timer);
-          $('movie').src=s.video_url;
-          $('movie').hidden=false;
-          $('download').href=s.video_url;
-          $('download').hidden=false;
-          $('go').disabled=false;
-        }else if(s.status==='failed'){
-          clearInterval(timer);
-          $('go').disabled=false;
-        }
-      }catch(e){}
-    },5000);
-  }catch(e){
-    $('status').textContent='تعذّر بدء العمل: '+e.message;
-    $('go').disabled=false;
-  }
+ const lesson=$('lesson').value.trim();if(lesson.length<20){$('status').textContent='أدخل محتوى الدرس (20 حرفًا على الأقل) حتى لا نخترع معلومات غير موجودة.';return}
+ const subject=$('subject').value.trim(),seconds=selectedSeconds();
+ const prompt='حوّل محتوى الدرس التالي إلى قصة تعليمية كرتونية مترابطة. حافظ على الحقائق والمصطلحات العلمية والتواريخ والأرقام، ولا تضف معلومة غير موجودة في الدرس. اشرح الفكرة من خلال مشكلة وشخصيات وحوار وأمثلة، واختم بخلاصة تعليمية واضحة. اجعل السرد والحوار بالعربية الفصحى السهلة. المادة والصف: '+(subject||'غير محدد')+'. محتوى الدرس: '+lesson;
+ $('go').disabled=true;$('movie').hidden=true;$('download').hidden=true;$('progress').hidden=false;$('progress').value=2;
+ $('status').textContent='يفحص نبيل النماذج والأسعار المتاحة...';
+ try{
+  const pre=await fetch('/api/estimate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,seconds})});
+  if(!pre.ok)throw new Error(await pre.text());const estimate=await pre.json();
+  const cost=Number(estimate.estimated_cost_usd);if(!Number.isFinite(cost))throw new Error('تعذّر التحقق من السعر الحالي؛ أوقفنا الطلب دون إرسال توليد مدفوع.');
+  if(cost>2){$('status').innerHTML='';$('status').textContent='الكلفة التقديرية $'+cost.toFixed(2)+' وتتجاوز سقف 2 دولار. لم نبدأ التوليد ولم نرسل أي مهمة مدفوعة. جرّب مدة أقصر أو انتظر نموذجًا أقل كلفة.';$('go').disabled=false;$('progress').hidden=true;return}
+  const ceiling=Math.min(2,Number((cost*1.15).toFixed(2)));
+  const details='النموذج: '+estimate.model+'\nالمدة المطلوبة: '+seconds+' ثانية\nعدد المقاطع المدفوعة: '+estimate.clip_count+'\nالمدة الناتجة التقريبية: '+estimate.estimated_output_seconds+' ثانية\nالكلفة المقدّرة: $'+cost.toFixed(2)+'\nسقف الموافقة: $'+ceiling.toFixed(2);
+  $('status').textContent='تقدير الكلفة جاهز.\n'+details+'\n\nلم يبدأ التوليد بعد.';
+  if(!window.confirm(details+'\n\nهل توافق على بدء التوليد ضمن هذا السقف؟')){$('status').textContent='أُلغي الطلب قبل إرسال أي مهمة مدفوعة.';$('go').disabled=false;$('progress').hidden=true;return}
+  $('status').textContent='تمت الموافقة. يجري إنشاء القصة والمشاهد...';
+  const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,seconds,confirm_cost:true,max_cost_usd:ceiling})});
+  if(!response.ok)throw new Error(await response.text());const job=await response.json();
+  clearInterval(pollTimer);pollTimer=setInterval(async()=>{
+   try{const r=await fetch(job.status_url);if(!r.ok)throw new Error('تعذّر قراءة حالة المهمة');const s=await r.json();$('progress').value=s.progress||0;
+    $('status').textContent=s.status==='complete'?'اكتمل الفيديو. النموذج: '+(s.video_model||s.provider||'—')+'، المقاطع: '+(s.clip_count||'—')+'، الجودة: '+(s.quality?.width||'—')+'×'+(s.quality?.height||'—')+'، المدة: '+(s.quality?.duration_seconds||'—')+' ثانية.'
+    :s.status==='failed'?'فشل التوليد: '+(s.error||'سبب غير محدد'):'حالة العمل: '+s.status+' — '+(s.progress||0)+'%';
+    if(s.status==='complete'){clearInterval(pollTimer);$('movie').src=s.video_url;$('movie').hidden=false;$('download').href=s.video_url;$('download').hidden=false;$('go').disabled=false}
+    if(s.status==='failed'){clearInterval(pollTimer);$('go').disabled=false}
+   }catch(e){clearInterval(pollTimer);$('status').textContent='انقطع تتبّع المهمة: '+e.message;$('go').disabled=false}
+  },2500);
+ }catch(e){$('status').textContent='تعذّر تنفيذ الطلب: '+e.message;$('go').disabled=false;$('progress').hidden=true}
 };
-</script></html>+estimate.estimated_cost_usd+'\nسقف الإنفاق الذي ستوافق عليه: clearInterval(timer);timer=setInterval(async()=>{try{const s=await fetch(data.status_url).then(x=>x.json());$('progress').value=s.progress||0;$('status').textContent=s.status==='complete'?'اكتمل إخراج MP4. '+((s.render_warnings||[]).length?'تنبيه جودة: '+s.render_warnings.join(' | '):'لم تُسجل تحذيرات في مسارات التوليد.') :s.status==='failed'?'تعذّر إنتاج الفيلم: '+s.error:'جارٍ العمل: '+s.status+' — '+(s.progress||0)+'%';if(s.status==='complete'){clearInterval(timer);$('movie').src=s.video_url;$('movie').hidden=false;$('download').href=s.video_url;$('download').hidden=false;$('go').disabled=false}else if(s.status==='failed'){clearInterval(timer);$('go').disabled=false}}catch(e){}},1800)}catch(e){$('status').textContent='تعذّر بدء العمل: '+e.message;$('go').disabled=false}}
-</script></html>+ceiling+'\nهل توافق على بدء التوليد؟');if(!approved){$('status').textContent='أُلغي الطلب قبل إرسال أي مهمة مدفوعة.';$('go').disabled=false;return}const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,confirm_cost:true,max_cost_usd:ceiling})});if(!r.ok)throw new Error(await r.text());const data=await r.json();clearInterval(timer);timer=setInterval(async()=>{try{const s=await fetch(data.status_url).then(x=>x.json());$('progress').value=s.progress||0;$('status').textContent=s.status==='complete'?'اكتمل إخراج MP4. '+((s.render_warnings||[]).length?'تنبيه جودة: '+s.render_warnings.join(' | '):'لم تُسجل تحذيرات في مسارات التوليد.') :s.status==='failed'?'تعذّر إنتاج الفيلم: '+s.error:'جارٍ العمل: '+s.status+' — '+(s.progress||0)+'%';if(s.status==='complete'){clearInterval(timer);$('movie').src=s.video_url;$('movie').hidden=false;$('download').href=s.video_url;$('download').hidden=false;$('go').disabled=false}else if(s.status==='failed'){clearInterval(timer);$('go').disabled=false}}catch(e){}},1800)}catch(e){$('status').textContent='تعذّر بدء العمل: '+e.message;$('go').disabled=false}}
-</script></html>
+updateDuration();
+</script>
+</body></html>
