@@ -64,6 +64,7 @@ async def make_story(prompt: str, seconds: int, audience: str, cfg: dict):
             data = r.json()
             story = clean_json(data.get("response",""))
             if not story.get("scenes"): raise ValueError("Ollama returned no scenes")
+            story["_generation"] = "ollama"
             return story
         except Exception as e:
             # Explicitly deterministic fallback; never pretend it was AI-written.
@@ -71,6 +72,7 @@ async def make_story(prompt: str, seconds: int, audience: str, cfg: dict):
             subject = words[0] if words else prompt
             return {"title":"حكاية " + subject[:45], "logline":prompt,
               "characters":[{"name":"البطل","description":"friendly expressive stylized 3D cartoon character, consistent costume and face","voice":"narrator"}],
+              "_generation":"fallback", "_fallback_reason":str(e)[:300],
               "scenes":[
                 {"duration":seconds*.22,"location":"مكان القصة","action":"يظهر البطل ويقدم عالم القصة","camera":"slow cinematic push in","dialogue":[],"narration":"في يوم جميل، بدأت حكايتنا. "+prompt,"visual_prompt":f"{cfg.get('active_style', 'cinematic 3D cartoon, warm expressive characters, rich lighting')}, establishing shot, {prompt}, no text, vertical composition","sound":"soft magical ambience"},
                 {"duration":seconds*.28,"location":"المكان نفسه","action":"تظهر المشكلة أو التحدي","camera":"gentle tracking shot","dialogue":[],"narration":"لكن سرعان ما ظهر تحدٍّ يحتاج إلى شجاعة وتفكير.","visual_prompt":f"{cfg.get('active_style', DEFAULTS['style'] if 'style' in DEFAULTS else 'cinematic 3D cartoon')}, emotional story conflict, {prompt}, no text, vertical composition","sound":"subtle suspense"},
@@ -149,15 +151,25 @@ async def build(job_id: str, req: GenerateRequest):
     voice_map=make_voice_map(story.get("characters",[]))
     narrator_voice=req.voice or cfg.get("tts_voice","ar-LB-LaylaNeural")
     render_warnings=[]
+    if story.get("_generation") != "ollama":
+        render_warnings.append("Ollama story director unavailable; deterministic fallback story used")
     for i,scene in enumerate(scenes):
         JOBS[job_id].update(status="creating scenes",progress=10+int(55*(i+1)/len(scenes)))
         img=out/f"scene_{i:02d}.png"
-        ok=await comfy_image(scene,bible,img,cfg,20261226+i)
+        try:
+            ok=await comfy_image(scene,bible,img,cfg,20261226+i)
+        except Exception as exc:
+            ok=False
+            render_warnings.append("ComfyUI image generation failed for scene "+str(i+1)+": "+str(exc)[:180])
         if not ok:
             vector_scene(scene,story.get("title","حكاية"),img,i)
             render_warnings.append("AI image workflow unavailable for scene "+str(i+1)+"; vector fallback used")
         dur=durations[i]
-        generated_video=await render_comfy_video(img,scene,out,i,cfg)
+        try:
+            generated_video=await render_comfy_video(img,scene,out,i,cfg)
+        except Exception as exc:
+            generated_video=None
+            render_warnings.append("ComfyUI video generation failed for scene "+str(i+1)+": "+str(exc)[:180])
         clip=out/f"clip_{i:02d}.mp4"
         if generated_video:
             run(["ffmpeg","-y","-stream_loop","-1","-i",str(generated_video),"-t",f"{dur:.3f}",
