@@ -866,28 +866,32 @@ class VideoRequest(BaseModel):
 
 
 async def _video_job(jid: str, script: dict, lesson_id: str, lang: str) -> None:
-    la = laudio()
+    """Build the lesson video with the exact default voice implementation used by /api/tts (Rami)."""
     try:
-        st = la.status(script, lesson_id, lang)
-        if st["done"] < st["total"]:                     # steps not voiced yet: voice them once (the same saved lesson audio)
-            lesson_video._set(jid, status="voicing", progress=1, message="عم ولّد صوت Gemini للخطوات يلّي ما إلها صوت محفوظ…")
-            if not API_KEY:
-                return lesson_video.fail(jid, "GEMINI_API_KEY غير مضبوط على الخدمة.")
-            r = await la.generate(script, lesson_id, lang)
-            if r == "limit":
-                return lesson_video.fail(jid, "خلص حدّ Google المجاني لصوت اليوم. الصوت يلّي انعمل محفوظ؛ جرّب الفيديو بكرا.")
+        steps = lesson_video.plan(script)
         audio = []
-        for s in lesson_video.plan(script):
-            mp3 = await run_in_threadpool(la.get, script, lesson_id, lang, s["sec"], s["step"])
-            if not mp3 and lesson_audio.spoken(s["say"]):
-                return lesson_video.fail(jid, "في خطوة ما إلها صوت محفوظ بعد. جرّب كمان مرة.")
-            audio.append(mp3 or b"")
+        total = len(steps)
+        for index, step in enumerate(steps, 1):
+            spoken_text = lesson_audio.spoken(step.get("say", ""))
+            if not spoken_text:
+                return lesson_video.fail(jid, f"الخطوة {index} لا تحتوي نصاً صوتياً.")
+            lesson_video._set(
+                jid, status="voicing",
+                progress=round(1 + 18 * index / max(1, total), 1),
+                message=f"عم سجّل بصوت المنصة الحالي… {index} من {total}",
+            )
+            # /api/tts defaults to v=rami; call its same synthesis function internally,
+            # without making an HTTP request or borrowing a student's login/session.
+            mp3 = await tts.synth(spoken_text, "rami")
+            if not mp3:
+                return lesson_video.fail(jid, f"تعذّر توليد صوت الخطوة {index} بصوت المنصة.")
+            audio.append(mp3)
+
         lesson_video.launch(jid, script, audio)
-        item = library.lesson(lesson_id)
-        if item:
-            asyncio.get_running_loop().create_task(_publish_after(jid, item, script, lang))
+        # Deliberately do not auto-publish to YouTube in this isolated video test.
     except Exception as exc:
-        lesson_video.fail(jid, "ما قدرت إعمل الفيديو: " + type(exc).__name__)
+        logger.exception("Lesson video failed while using platform TTS")
+        lesson_video.fail(jid, "ما قدرت إعمل الفيديو بصوت المنصة: " + type(exc).__name__)
 
 
 @app.post("/api/lesson-video")
