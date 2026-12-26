@@ -78,3 +78,8 @@ Useful endpoints:
 - GET /api/jobs/{job_id}/video
 
 This is an integration path, not proof of successful live generation: it still requires a dedicated funded API key and a real end-to-end provider test. Student keys, student wallet, and student billing are not used.
+
+
+## Spending approval is mandatory
+
+The browser first calls POST /api/estimate to discover the current portrait-capable model and calculate a published-price estimate. Before any billable video job is submitted, the caller must explicitly approve the estimate and pass confirm_cost=true plus max_cost_usd to POST /api/generate. The server refuses generation when price is missing or exceeds that ceiling. Configure an independent hard spending limit on the dedicated OpenRouter key as an additional safeguard; a provider's published estimate is not a substitute for that key-level limit.
