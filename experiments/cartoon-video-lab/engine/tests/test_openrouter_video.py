@@ -1,0 +1,45 @@
+import unittest
+
+from openrouter_video import choose_model, estimate_video_request, _duration
+
+
+class OpenRouterVideoTests(unittest.TestCase):
+    def setUp(self):
+        self.models = [
+            {
+                "id": "test/video-audio",
+                "name": "Test video audio",
+                "supported_durations": [4, 6, 8],
+                "supported_resolutions": ["720p"],
+                "supported_aspect_ratios": ["9:16", "16:9"],
+                "generate_audio": True,
+                "pricing_skus": {"duration_seconds_with_audio": "0.04", "duration_seconds_without_audio": "0.02"},
+            },
+            {
+                "id": "test/video-landscape",
+                "supported_durations": [5, 10],
+                "supported_aspect_ratios": ["16:9"],
+                "pricing_skus": {"duration_seconds_without_audio": "0.001"},
+            },
+        ]
+
+    def test_model_selection_requires_portrait_and_prefers_audio(self):
+        self.assertEqual(choose_model(self.models)["id"], "test/video-audio")
+
+    def test_cost_estimate_counts_billable_clips(self):
+        estimate = estimate_video_request(self.models, 45)
+        self.assertEqual(estimate["clip_count"], 6)
+        self.assertEqual(estimate["estimated_output_seconds"], 48)
+        self.assertEqual(estimate["estimated_cost_usd"], 1.92)
+
+    def test_duration_uses_supported_values(self):
+        model = self.models[0]
+        self.assertEqual(_duration(model, 7.2), 8)
+
+    def test_requested_landscape_only_model_is_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "does not support 9:16"):
+            choose_model(self.models, "test/video-landscape")
+
+
+if __name__ == "__main__":
+    unittest.main()
