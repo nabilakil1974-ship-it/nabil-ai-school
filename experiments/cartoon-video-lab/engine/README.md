@@ -24,7 +24,7 @@ The engine creates a job folder under `outputs/` and returns its status. When Co
 - edge-tts requires internet access and uses an external speech service; it is not guaranteed permanent or offline. The final quality gate requires a speech/audio track, so disabling TTS is for debugging only and will not produce a passing final render.
 - Without a configured ComfyUI image-to-video workflow, scenes still use camera motion on generated still images; that is not character animation. Actual motion requires a compatible local ComfyUI I2V workflow/model and GPU.
 - Narrator and character dialogue are synthesized as separate Arabic voice segments. Edge TTS remains online, not offline, and voice availability can change.
-- Frame-accurate lip-sync, automatic music/SFX generation, and full soundtrack direction are not yet complete.
+- Frame-accurate lip-sync and automatic music/SFX generation are not complete. Optional background music and sound effects can be mixed from local files that the operator has rights to use.
 - Never put student API keys or paid platform credentials here.
 
 
@@ -38,3 +38,10 @@ The default workflow only creates scene images. To generate actual moving clips,
 - comfyui_video_seed_node: optional seed node ID
 
 Node graphs differ between Wan, LTX, and other video models, so no incompatible workflow is assumed or bundled. See INTEGRATION_NOTES.md for the upstream project evaluation and exact limitations.
+
+
+## Optional local soundtrack
+
+- Set music_file to a locally licensed music file (WAV/MP3/OGG/FLAC).
+- Set sfx_dir to a folder of locally licensed effects. Effect filenames should include simple English keywords matching the scene sound cue (for example: wind.wav, footsteps.wav, birds.wav).
+- music_volume and sfx_volume control the mix. No copyrighted audio is downloaded automatically.
