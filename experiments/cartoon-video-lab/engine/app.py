@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 from media_pipeline import make_voice_map, render_scene_voice, render_comfy_video, verify_video, find_sound_effect, mix_soundtrack
-from openrouter_video import build_openrouter_film, list_public_models
+from openrouter_video import build_openrouter_film, list_public_models, estimate_from_api
 
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / "config.json"
@@ -42,6 +42,8 @@ class GenerateRequest(BaseModel):
     style: str = "cinematic 3D cartoon, warm expressive characters, rich lighting"
     audience: str = "العائلة والأطفال"
     voice: str | None = None
+    confirm_cost: bool = False
+    max_cost_usd: float | None = Field(default=None, gt=0)
 
 def run(cmd: list[str]):
     p = subprocess.run(cmd, capture_output=True, text=True)
@@ -156,7 +158,7 @@ def ass_escape(s: str):
 
 async def build(job_id: str, req: GenerateRequest):
     if os.getenv("NABIL_VIDEO_PROVIDER", "openrouter").lower() == "openrouter":
-        await build_openrouter_film(job_id, req, JOBS, ROOT, config()["output_dir"])
+        await build_openrouter_film(job_id, req, JOBS, ROOT, config()["output_dir"], float(req.max_cost_usd or 0))
         return
     cfg=config(); cfg["active_style"] = req.style; out=ROOT/cfg["output_dir"]/job_id; out.mkdir(parents=True,exist_ok=True)
     JOBS[job_id].update(status="planning",progress=5)
@@ -260,8 +262,26 @@ def home():
     page = ROOT.parent / "studio.html"
     if page.is_file(): return HTMLResponse(page.read_text("utf-8"))
     return HTMLResponse("<h1>NABIL Story Engine</h1><a href=/docs>API docs</a>")
+@app.post("/api/estimate")
+async def estimate(req: GenerateRequest):
+    if os.getenv("NABIL_VIDEO_PROVIDER", "openrouter").lower() != "openrouter":
+        raise HTTPException(400, "Cost preflight is only available for the OpenRouter provider")
+    try:
+        return await estimate_from_api(req.seconds)
+    except Exception as exc:
+        raise HTTPException(502, f"Could not estimate video generation: {str(exc)[:500]}")
+
 @app.post("/api/generate")
 async def generate(req: GenerateRequest):
+    if os.getenv("NABIL_VIDEO_PROVIDER", "openrouter").lower() == "openrouter":
+        if not req.confirm_cost or req.max_cost_usd is None:
+            raise HTTPException(409, "Explicit cost approval and max_cost_usd are required before paid video generation")
+        try:
+            estimate_data = await estimate_from_api(req.seconds)
+        except Exception as exc:
+            raise HTTPException(502, f"Could not verify current video pricing: {str(exc)[:500]}")
+        if estimate_data["estimated_cost_usd"] > req.max_cost_usd:
+            raise HTTPException(409, "Estimated cost exceeds the approved spending ceiling")
     job_id=uuid.uuid4().hex[:12]
     JOBS[job_id]={"status":"queued","progress":0,"prompt":req.prompt,"created":time.time()}
     asyncio.create_task(build_safe(job_id,req))
