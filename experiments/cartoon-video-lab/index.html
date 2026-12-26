@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NABIL Cartoon Story Lab</title>
+<style>
+:root{font-family:system-ui,"Noto Sans Arabic",Tahoma,sans-serif;color:#f7fbff;background:#091426}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% 0,#193d5a,#091426 65%);min-height:100vh}
+header{padding:18px 16px;text-align:center;border-bottom:1px solid #31506b}header b{font-size:22px;color:#79dcff}
+main{max-width:980px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr);gap:16px}
+.panel{background:#102238;border:1px solid #2c4b66;border-radius:18px;padding:16px;min-width:0}
+h1{font-size:22px;margin:0 0 8px}h2{font-size:17px;margin:0 0 12px}.muted{color:#b3c8d9;font-size:13px;line-height:1.7}
+canvas{width:100%;max-height:74vh;aspect-ratio:9/16;display:block;border-radius:14px;background:#d8f4ff;object-fit:contain}
+label{display:block;margin:12px 0 6px;font-size:14px;color:#d8eafa}
+input,textarea,button{width:100%;font:inherit;border-radius:10px;padding:11px;border:1px solid #45627c;background:#091a2c;color:white}
+textarea{min-height:115px;line-height:1.7}button{background:#087eaa;border:0;font-weight:750;cursor:pointer;margin-top:9px}button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:8px}.row>*{flex:1}.status{white-space:pre-wrap;padding:11px;background:#091a2c;border-radius:10px;margin-top:10px;font-size:13px;color:#bfe9ff}
+video{width:100%;margin-top:12px;border-radius:12px;background:#000}a{color:#80dcff;display:inline-block;margin-top:10px}
+.notice{border:1px solid #8c7040;background:#3c2e19;color:#ffe5ae;padding:10px;border-radius:10px;font-size:13px;line-height:1.7}
+@media(max-width:760px){main{grid-template-columns:1fr;padding:10px}.panel{padding:12px}canvas{max-height:66vh}}
+</style></head>
+<body>
+<header><b>NABIL AI · CARTOON STORY LAB</b><div class="muted">مختبر مستقل لتجربة صناعة القصص التعليمية الكرتونية</div></header>
+<main>
+<section class="panel">
+<h1>شاهد القصة قبل التسجيل</h1>
+<p class="muted">نموذج تجريبي عمودي 9:16. اختر المشهد وشاهد الشخصيات الكرتونية تتحرك.</p>
+<canvas id="stage" width="720" height="1280" aria-label="معاينة القصة الكرتونية"></canvas>
+<div class="row"><button id="prev">المشهد السابق</button><button id="next">المشهد التالي</button></div>
+<button id="play">تشغيل القصة كاملة</button>
+<div class="status" id="sceneInfo">المشهد 1 من 5</div>
+</section>
+<section class="panel">
+<h2>قصة حرف الراء — نموذج أولي</h2>
+<div class="notice">هذه نسخة تجريبية مستقلة: الرسوم متحركة برمجيًا، ويمكن تسجيل صوتك من الميكروفون مع الفيديو. لا يوجد بعد توليد تلقائي للشخصيات بالذكاء الاصطناعي أو صوت عربي اصطناعي أو تصدير MP4.</div>
+<label for="storyTitle">عنوان القصة</label><input id="storyTitle" value="رحلة حرف الراء">
+<label for="narration">نص الراوي — اقرأه أثناء التسجيل</label>
+<textarea id="narration">مرحبًا يا أصدقاء! أنا حرف الراء.
+ر مثل رمانة حمراء لذيذة.
+رأى الأرنب رامي رمانة قرب النهر.
+قال رامي: راء، راء! ما أجمل الرمان!
+هيا نردد معًا: رَ، رُ، رِ. رائع! أين تسمع صوت الراء؟</textarea>
+<label>تسجيل التعليق الصوتي مع الفيديو</label>
+<div class="row"><button id="record">ابدأ التسجيل</button><button id="stop" disabled>إيقاف التسجيل</button></div>
+<div class="status" id="status">جاهز. اضغط «ابدأ التسجيل»، اسمح باستخدام الميكروفون، واقرأ النص بصوت واضح.</div>
+<video id="result" controls hidden></video>
+<a id="download" hidden download="nabil-cartoon-story.webm">تنزيل الفيديو التجريبي</a>
+<p class="muted">يُحفظ الفيديو بصيغة WebM إذا كان المتصفح يدعم MediaRecorder. يمكن تحويله لاحقًا إلى MP4 بمحرك FFmpeg مستقل.</p>
+</section>
+</main>
+<script>
+const canvas=document.getElementById('stage'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+const scenes=[
+ {title:'تعرّف إلى حرف الراء',line:'ر',sub:'أنا حرف الراء! رَ رُ رِ',bg:'#c9f0ff',kind:'letter'},
+ {title:'ر مثل رمانة',line:'رمانة',sub:'رمانة حمراء… تبدأ بحرف الراء',bg:'#ffe6cf',kind:'pomegranate'},
+ {title:'الأرنب رامي',line:'رامي',sub:'رامي الأرنب وجد رمانة قرب النهر',bg:'#d9f6dc',kind:'rabbit'},
+ {title:'نبحث عن صوت الراء',line:'نهر · ريشة · رمان',sub:'هل تسمع صوت الراء في الكلمات؟',bg:'#d5e8ff',kind:'river'},
+ {title:'هيا نردد معًا!',line:'رَ  رُ  رِ',sub:'أحسنت! صرت صديق حرف الراء',bg:'#f7e0ff',kind:'celebrate'}
+];
+let index=0,playing=false,raf=0,recorder=null,chunks=[],stream=null;
+function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function text(t,x,y,size,color='#17324a',weight='700'){ctx.fillStyle=color;ctx.font=weight+' '+size+'px system-ui, sans-serif';ctx.textAlign='center';ctx.direction='rtl';ctx.fillText(t,x,y)}
+function face(x,y,r,fur='#fff'){ctx.fillStyle=fur;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#19334a';ctx.beginPath();ctx.arc(x-r*.3,y-r*.1,r*.08,0,Math.PI*2);ctx.arc(x+r*.3,y-r*.1,r*.08,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#19334a';ctx.lineWidth=5;ctx.beginPath();ctx.arc(x,y+r*.08,r*.22,.15,Math.PI-.15);ctx.stroke()}
+function draw(t=0){
+ const s=scenes[index],w=720,h=1280;ctx.clearRect(0,0,w,h);ctx.fillStyle=s.bg;ctx.fillRect(0,0,w,h);
+ ctx.fillStyle='rgba(255,255,255,.55)';for(let i=0;i<9;i++){ctx.beginPath();ctx.arc((i*103+40)%720,170+(i%3)*270,18+(i%2)*9,0,Math.PI*2);ctx.fill()}
+ rounded(42,48,636,118,28,'rgba(255,255,255,.82)');text($('storyTitle').value||'قصة تعليمية',360,122,34);
+ const bounce=Math.sin(t/280)*13;
+ if(s.kind==='letter'){text('ر',360,660+bounce,370,'#e85d36');face(360,755+bounce,68,'#fff4d8')}
+ if(s.kind==='pomegranate'){ctx.fillStyle='#d82e45';ctx.beginPath();ctx.arc(360,620+bounce,170,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f9b7b7';ctx.beginPath();ctx.arc(315,570+bounce,48,0,Math.PI*2);ctx.fill();text('✦',360,430,55,'#2f9d65');face(360,660+bounce,65,'#ffe8e0')}
+ if(s.kind==='rabbit'){ctx.fillStyle='#f7f1e8';ctx.beginPath();ctx.ellipse(360,660+bounce,150,180,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.ellipse(285,440+bounce,42,130,-.2,0,Math.PI*2);ctx.ellipse(430,440+bounce,42,130,.2,0,Math.PI*2);ctx.fill();face(360,650+bounce,95,'#fffaf1');ctx.fillStyle='#d82e45';ctx.beginPath();ctx.arc(530,800+bounce,90,0,Math.PI*2);ctx.fill();text('ر',530,825+bounce,80,'#fff')}
+ if(s.kind==='river'){ctx.fillStyle='#64bde5';ctx.beginPath();ctx.moveTo(0,720);ctx.bezierCurveTo(180,650,260,820,420,740);ctx.bezierCurveTo(540,680,620,760,720,700);ctx.lineTo(720,1280);ctx.lineTo(0,1280);ctx.fill();face(360,540+bounce,90,'#fff');text('ر',360,900,115,'#fff')}
+ if(s.kind==='celebrate'){for(let i=0;i<22;i++){ctx.fillStyle=['#ff6b6b','#4ecdc4','#ffd166','#7b61ff'][i%4];ctx.fillRect((i*83+t/8)%720,(i*137+t/5)%1000,15,25)}text('رَ  رُ  رِ',360,650+bounce,110,'#7b45b8');face(360,820+bounce,70,'#fff')}
+ rounded(42,950,636,250,30,'rgba(255,255,255,.9)');text(s.title,360,1030,38);text(s.line,360,1100,48,'#d14d36');text(s.sub,360,1160,25,'#244b65','600');
+ text((index+1)+' / '+scenes.length,360,1245,20,'#456');
+}
+function update(){draw(performance.now());$('sceneInfo').textContent='المشهد '+(index+1)+' من '+scenes.length+' — '+scenes[index].title}
+function goto(n){index=(n+scenes.length)%scenes.length;update()}
+$('prev').onclick=()=>goto(index-1);$('next').onclick=()=>goto(index+1);
+$('play').onclick=()=>{if(playing)return;playing=true;let start=performance.now(),duration=4200;function step(now){if(!playing)return;let elapsed=now-start;let target=Math.min(scenes.length-1,Math.floor(elapsed/duration));if(target!==index)goto(target);draw(now);if(elapsed>=duration*scenes.length){playing=false;return}raf=requestAnimationFrame(step)}raf=requestAnimationFrame(step)};
+function supportedMime(){return ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||''}
+$('record').onclick=async()=>{
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){$('status').textContent='هذا المتصفح لا يدعم تسجيل الفيديو والصوت المطلوب.';return}
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
+  const videoStream=canvas.captureStream(25);stream.getAudioTracks().forEach(track=>videoStream.addTrack(track));
+  const mime=supportedMime();recorder=new MediaRecorder(videoStream,mime?{mimeType:mime}:undefined);chunks=[];
+  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  recorder.onstop=()=>{const blob=new Blob(chunks,{type:recorder.mimeType||'video/webm'});const url=URL.createObjectURL(blob);$('result').src=url;$('result').hidden=false;$('download').href=url;$('download').hidden=false;$('status').textContent='اكتمل التسجيل. افحص الفيديو والصوت قبل استخدامه.';stream.getTracks().forEach(t=>t.stop());videoStream.getTracks().forEach(t=>t.stop())};
+  recorder.start(250);$('record').disabled=true;$('stop').disabled=false;$('status').textContent='التسجيل جارٍ. اقرأ النص بصوت واضح أمام الميكروفون. ستنتقل المشاهد تلقائيًا.';
+  playing=true;let start=performance.now(),duration=4200;function step(now){if(!playing)return;let elapsed=now-start;let target=Math.min(scenes.length-1,Math.floor(elapsed/duration));if(target!==index)goto(target);draw(now);if(elapsed>=duration*scenes.length){playing=false;$('stop').click();return}raf=requestAnimationFrame(step)}raf=requestAnimationFrame(step);
+ }catch(e){$('status').textContent='لم يبدأ التسجيل: '+e.message+'. تأكد من السماح للمتصفح باستخدام الميكروفون.'}
+};
+$('stop').onclick=()=>{playing=false;cancelAnimationFrame(raf);if(recorder&&recorder.state!=='inactive')recorder.stop();$('record').disabled=false;$('stop').disabled=true};
+update();window.addEventListener('resize',update);
+</script></body></html>
