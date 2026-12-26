@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 from media_pipeline import make_voice_map, render_scene_voice, render_comfy_video, verify_video, find_sound_effect, mix_soundtrack
+from openrouter_video import build_openrouter_film, list_public_models
 
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / "config.json"
@@ -154,6 +155,9 @@ def ass_escape(s: str):
     return s.replace("\\","\\\\").replace("{","\\{").replace("}","\\}").replace("\n","\\N")
 
 async def build(job_id: str, req: GenerateRequest):
+    if os.getenv("NABIL_VIDEO_PROVIDER", "openrouter").lower() == "openrouter":
+        await build_openrouter_film(job_id, req, JOBS, ROOT, config()["output_dir"])
+        return
     cfg=config(); cfg["active_style"] = req.style; out=ROOT/cfg["output_dir"]/job_id; out.mkdir(parents=True,exist_ok=True)
     JOBS[job_id].update(status="planning",progress=5)
     story=await make_story(req.prompt,req.seconds,req.audience,cfg)
@@ -267,6 +271,22 @@ async def build_safe(job_id: str, req: GenerateRequest):
         await build(job_id, req)
     except Exception as exc:
         JOBS[job_id].update(status="failed", progress=100, error=str(exc)[-1200:])
+
+@app.get("/api/provider/openrouter/models")
+async def openrouter_models():
+    try:
+        return {"models": await list_public_models()}
+    except Exception as exc:
+        raise HTTPException(502, f"Could not retrieve OpenRouter video models: {str(exc)[:500]}")
+
+@app.get("/api/provider/status")
+def provider_status():
+    configured = bool(os.getenv("NABIL_VIDEO_OPENROUTER_API_KEY", "").strip())
+    return {
+        "provider": os.getenv("NABIL_VIDEO_PROVIDER", "openrouter"),
+        "connected": configured,
+        "message": "OpenRouter video key is configured" if configured else "Add a dedicated NABIL_VIDEO_OPENROUTER_API_KEY secret; no student key is used",
+    }
 
 @app.get("/api/jobs/{job_id}")
 def job(job_id: str):
