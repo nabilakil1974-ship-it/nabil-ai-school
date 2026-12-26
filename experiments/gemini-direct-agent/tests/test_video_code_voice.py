@@ -49,5 +49,30 @@ check(sum(1 for _, t in calls if t.startswith("ثم")) == 2, "a step that fails 
 check(launched and launched[0][0] == "failed", "the video stops instead of using another voice")
 check(len(settled) == 1 and settled[0][0] is False and settled[0][1]["key_cost"] > 0, "only what was really spent is taken, no profit")
 check(not free, "still no free voice after a failure")
+
+# 26/12: the first video of a lesson goes up once; later students get that copy (nothing charged); YouTube's daily limit waits
+class FakeYT:
+    def __init__(self): self.calls = 0; self.rows = []
+    def videos(self, lesson_id=""): return [r for r in self.rows if r["lesson_id"] == lesson_id]
+    def connected(self): return {"channel_title": "Nabil Akil"}
+    def publish(self, path, item, script, lang, voice, trial):
+        self.calls += 1
+        if self.calls == 1: raise main.youtube_publish.YouTubeError("وصلنا حدّ يوتيوب اليومي. بيرجع يجرّب بكرا.")
+        row = {"lesson_id": item["id"], "board_lang": lang, "youtube_id": "abc123", "privacy": "public", "playlists": "[]",
+               "url": "https://www.youtube.com/watch?v=abc123", "embed": "https://www.youtube-nocookie.com/embed/abc123", "title": "t"}
+        self.rows.append(row); return row
+fy = FakeYT(); main.yt = lambda: fy
+main.youtube_publish.configured = lambda: True
+main._YT_WAIT = 0
+check(main._ready_on_youtube("g07-sci-001", "ar") is None, "no video on the channel yet: the student's video is made")
+state = {}
+lesson_video.get = lambda jid: {"status": "done"}
+lesson_video.output = lambda jid: "/tmp/x.mp4"
+lesson_video._set = lambda jid, **kw: state.update(kw)
+asyncio.run(main._publish_after("j3", {"id": "g07-sci-001"}, SCRIPT, "ar"))
+check(fy.calls == 2 and state["youtube"]["status"] == "done", "YouTube's daily limit: the video waits in line and goes up by itself")
+r = main._ready_on_youtube("g07-sci-001", "ar")
+check(bool(r) and r["embed"].endswith("abc123"), "the next student gets the channel copy (no new video, nothing charged)")
+check(main._ready_on_youtube("g07-sci-001", "fr") is None, "a French board does not get the Arabic copy: its own video is made")
 print("ALL PASS" if ok else "SOME FAILED")
 sys.exit(0 if ok else 1)

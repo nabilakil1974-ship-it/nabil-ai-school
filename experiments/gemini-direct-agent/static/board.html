@@ -70,7 +70,7 @@ header h1{font-size:18px;margin:0;flex:1 1 200px}
  <button id="again" type="button" disabled>🔁 أعد الخطوة</button>
  <button id="lost" type="button" disabled>🤔 ما فهمت</button>
  <button id="next" type="button" disabled>⏭ التالي</button>
- <button id="video" type="button" disabled>🎬 إنتاج فيديو للدرس</button>
+ <button id="video" type="button" disabled>▶ عرض الدرس كفيديو</button>
  <button id="vtrial" type="button" disabled title="أول 4 خطوات، بتنرفع على القناة بعنوان «تجربة»">🎬 تجربة قصيرة</button>
 </div>
 <div id="watch" hidden style="margin:8px 10px;background:var(--card);border-radius:12px;padding:10px 12px"><b>📺 شاهد فيديو الدرس</b><div id="wbody" style="margin-top:6px"></div></div>
@@ -410,6 +410,7 @@ async function ytPoll(job) {
     + (y.status === 'failed' ? ` <button type="button" id="ytretry">🔁 أعد المحاولة</button>` : '');
   const rb = document.getElementById('ytretry'); if (rb) rb.onclick = async () => { await api('/api/lesson-video/' + job + '/publish', {}); setTimeout(() => ytPoll(job), 2000); };
   if (!y.status || y.status === 'uploading') return setTimeout(() => ytPoll(job), 4000);
+  if (y.status === 'queued') return setTimeout(() => ytPoll(job), 60000);
   if (y.status === 'done') watchVideo(S.lesson_id);
 }
 
@@ -419,8 +420,14 @@ async function makeVideo(trial) {
   $('video').disabled = true; $('vtrial').disabled = true; $('vbox').hidden = false; $('vout').innerHTML = '';
   $('vmsg').textContent = trial ? 'تجربة قصيرة: أول 4 خطوات…' : 'عم بلّش الفيديو…';
   let job;
-  try { job = (await api('/api/lesson-video', {lesson_id: S.lesson_id, board_lang: S.board_lang, trial_steps: trial ? 4 : 0})).job; }
+  let made;
+  try { made = await api('/api/lesson-video', {lesson_id: S.lesson_id, board_lang: S.board_lang, trial_steps: trial ? 4 : 0}); job = made.job; }
   catch (e) { $('vmsg').textContent = e.message; $('video').disabled = false; $('vtrial').disabled = false; return; }
+  if (made.youtube) {                       // already on Nabil's channel: watched there, nothing charged
+    $('vmsg').textContent = '✅ فيديو الدرس جاهز (ببلاش).'; $('vbar').style.width = '100%';
+    $('vout').innerHTML = `<div style="position:relative;aspect-ratio:16/9"><iframe src="${made.youtube.embed}?rel=0" style="position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:10px" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="فيديو الدرس"></iframe></div>`;
+    $('video').disabled = false; $('vtrial').disabled = false; return;
+  }
   const poll = async () => {
     let j; try { j = await api('/api/lesson-video/' + job); } catch (e) { $('vmsg').textContent = e.message; $('video').disabled = false; return; }
     $('vmsg').textContent = (j.message || '…') + (j.progress ? ` (${Math.round(j.progress)}%)` : '');

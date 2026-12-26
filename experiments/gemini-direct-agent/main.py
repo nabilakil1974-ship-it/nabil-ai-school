@@ -1806,7 +1806,11 @@ async def _video_job(jid: str, script: dict, lesson_id: str, lang: str, publish:
                 await wallet.settle(hold, True, real_cost=usd, key_cost=usd, provider="m:openrouter", model="tts")
             lesson_video._set(jid, voice="gemini", rami_steps=0)
             lesson_video.launch(jid, script, audio)
-            return                                        # never sent to YouTube from a teacher's code
+            # Ustaz Nabil 26/12: the first video of a lesson goes up once on his channel; the next students watch that copy for free
+            item = library.lesson(lesson_id)
+            if item and publish and _youtube_on():
+                asyncio.get_running_loop().create_task(_publish_after(jid, item, script, lang, voice="gemini"))
+            return
         st = la.status(script, lesson_id, lang)
         if st["done"] < st["total"]:                     # steps not voiced yet: voice them once (the same saved lesson audio)
             lesson_video._set(jid, status="voicing", progress=1,
@@ -1841,7 +1845,7 @@ async def _video_job(jid: str, script: dict, lesson_id: str, lang: str, publish:
         lesson_video._set(jid, voice=voice, rami_steps=rami)
         lesson_video.launch(jid, script, audio)
         item = library.lesson(lesson_id)
-        if item and os.getenv("NABIL_VIDEO_YOUTUBE", "") == "1":   # no YouTube for now (Ustaz Nabil 26/12)
+        if item and _youtube_on():
             asyncio.get_running_loop().create_task(_publish_after(jid, item, script, lang, voice=voice, trial=not publish))
     except Exception as exc:
         logger.exception("Lesson video failed while using platform TTS")
@@ -1858,6 +1862,10 @@ async def lesson_video_make(payload: VideoRequest, request: Request = None):
     if not script:
         raise HTTPException(status_code=404, detail="افتح الدرس على اللوح أولاً، بعدين اعمل الفيديو.")
     trial = payload.trial_steps > 0
+    if ck and not trial:                             # already on the channel: the student watches it there, nothing is charged
+        ready = await run_in_threadpool(_ready_on_youtube, payload.lesson_id, payload.board_lang)
+        if ready:
+            return {"ok": True, "job": "", "youtube": ready, "free": True}
     if trial:
         script = _first_steps(script, payload.trial_steps)
         lesson_video.cancel_voicing("وقّفت هالفيديو لصالح التجربة القصيرة؛ الصوت يلّي انعمل محفوظ.")
@@ -1983,6 +1991,27 @@ async def videos_page():
     return FileResponse(ROOT / "static" / "videos.html")
 
 
+def _youtube_on() -> bool:
+    """Lesson videos go up on the channel (Ustaz Nabil 26/12); NABIL_VIDEO_YOUTUBE=0 stops it."""
+    return os.getenv("NABIL_VIDEO_YOUTUBE", "1") != "0"
+
+
+def _ready_on_youtube(lesson_id: str, lang: str):
+    """The lesson's video already on the channel, in the board's language if there is one."""
+    if not youtube_publish.configured():
+        return None
+    try:
+        rows = yt().videos(lesson_id)
+    except Exception:
+        return None
+    rows = [r for r in rows if (r.get("board_lang") or "") in (lang, "")]
+    rows.sort(key=lambda r: (r.get("board_lang") or "") != lang)
+    return {k: rows[0][k] for k in ("url", "embed", "title")} if rows else None
+
+
+_YT_WAIT = 6 * 3600          # YouTube's free daily limit (about 6 uploads): the video waits and goes up later by itself
+
+
 async def _publish_after(jid: str, item: dict, script: dict, lang: str, voice: str = "gemini", trial: bool = False) -> None:
     """When the MP4 is ready (and checked) it is published on the channel, if the channel is linked."""
     while True:
@@ -1996,8 +2025,18 @@ async def _publish_after(jid: str, item: dict, script: dict, lang: str, voice: s
         lesson_video._set(jid, youtube={"status": "off", "message": "قناة يوتيوب مش مربوطة بعد، فالفيديو ما انرفع."})
         return
     lesson_video._set(jid, youtube={"status": "uploading", "message": "عم إرفع الفيديو على قناة يوتيوب…"})
+    for wait in range(4):
+        try:
+            row = await run_in_threadpool(yt().publish, lesson_video.output(jid), item, script, lang, voice, trial)
+            break
+        except youtube_publish.YouTubeError as exc:
+            if "اليومي" not in str(exc) or wait == 3 or not lesson_video.output(jid):
+                return lesson_video._set(jid, youtube={"status": "failed", "message": "ما انرفع على يوتيوب: " + str(exc)[:200] + " — الفيديو محفوظ، فيك تعيد المحاولة."})
+            lesson_video._set(jid, youtube={"status": "queued", "message": "حدّ يوتيوب اليومي خلص: الفيديو بالدور، بينرفع لحالو بعد كم ساعة."})
+            await asyncio.sleep(_YT_WAIT)
+        except Exception as exc:
+            return lesson_video._set(jid, youtube={"status": "failed", "message": "ما انرفع على يوتيوب: " + str(exc)[:200] + " — الفيديو محفوظ، فيك تعيد المحاولة."})
     try:
-        row = await run_in_threadpool(yt().publish, lesson_video.output(jid), item, script, lang, voice, trial)
         priv = row.get("privacy") or ""
         note = " (يوتيوب قفلو «خاص» لحين موافقة Google على التطبيق)" if priv == "private" else ""
         lesson_video._set(jid, youtube={"status": "done", "url": "https://www.youtube.com/watch?v=" + row["youtube_id"],
