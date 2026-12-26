@@ -145,7 +145,14 @@ def page_html(script: Dict[str, Any], tl: Dict[str, Any]) -> str:
 *{{box-sizing:border-box}}html,body{{margin:0;width:{W}px;height:{H}px;overflow:hidden;background:#07111f;font-family:NabilSans,'Noto Sans Arabic','DejaVu Sans',sans-serif;color:#eef6ff}}
 #top{{position:absolute;inset:0 0 auto 0;height:62px;background:#0f1f35;border-bottom:3px solid #55c7ff;display:flex;align-items:center;justify-content:space-between;padding:0 26px}}
 #top b{{font-size:24px}}#top .brand{{direction:ltr;font-weight:700;font-size:22px;color:#fff}}#top .brand i{{color:#55c7ff;font-style:normal}}
-#robot{{position:absolute;left:18px;bottom:64px;width:300px;height:auto;filter:drop-shadow(0 10px 24px #000a)}}
+#robot{{position:absolute;left:18px;bottom:64px;width:300px;height:auto;filter:drop-shadow(0 10px 24px #000a);z-index:3}}
+#pointer{{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:4}}
+#pointer .arm{{fill:none;stroke:#d7e6f4;stroke-width:18;stroke-linecap:round;filter:drop-shadow(0 3px 3px #0009)}}
+#pointer .arm-joint{{fill:#55c7ff;stroke:#eaf6ff;stroke-width:4}}
+#pointer .stick-shadow{{stroke:#2a1608;stroke-width:12;stroke-linecap:round;opacity:.8}}
+#pointer .stick{{stroke:#c58a42;stroke-width:7;stroke-linecap:round;filter:drop-shadow(0 2px 2px #000b)}}
+#pointer .tip{{fill:#ffd866;stroke:#fff4c2;stroke-width:3}}
+#pointer line,#pointer path{{transition:all .38s cubic-bezier(.2,.75,.25,1)}}
 #talk{{position:absolute;left:92px;bottom:40px;width:150px;height:22px;display:flex;gap:6px;justify-content:center;align-items:flex-end}}
 #talk span{{width:10px;background:#55c7ff;border-radius:4px;opacity:0;transition:none}}
 #board{{position:absolute;right:26px;top:84px;width:880px;height:536px;background:#123b2f;border:10px solid #6b4b2a;border-radius:14px;box-shadow:inset 0 0 60px #0007,0 10px 30px #000a;overflow:hidden}}
@@ -164,6 +171,13 @@ def page_html(script: Dict[str, Any], tl: Dict[str, Any]) -> str:
 <div id="top"><b>{title}</b><div class="brand">NABIL <i>AI</i></div></div>
 <div id="board"><div id="inner">{''.join(blocks)}</div></div>
 <img id="robot" src="data:image/webp;base64,{robot}" alt="">
+<svg id="pointer" viewBox="0 0 1280 720" aria-hidden="true">
+ <path class="arm" d="M225 510 Q248 522 260 558"/>
+ <circle class="arm-joint" cx="260" cy="558" r="10"/>
+ <line id="stick-shadow" class="stick-shadow" x1="260" y1="558" x2="260" y2="558"/>
+ <line id="stick" class="stick" x1="260" y1="558" x2="260" y2="558"/>
+ <circle id="stick-tip" class="tip" cx="260" cy="558" r="7"/>
+</svg>
 <div id="talk"><span></span><span></span><span></span><span></span><span></span></div>
 <div id="cc"></div>
 <div class="card" id="intro"><h1>{title}</h1><h2>بنهاية الدرس رح تعرف:</h2><ul>{goals}</ul></div>
@@ -178,6 +192,23 @@ function layout(){{ // where each step sits once fully written (the board scroll
   tops=D.steps.map((s,k)=>{{const el=document.querySelector('.st[data-k="'+k+'"]');const hd=document.querySelector('.hd[data-k="'+k+'"]');
     const top=(hd||el).offsetTop,bottom=el.offsetTop+el.offsetHeight;return Math.max(0,bottom-board.clientHeight+30, 0)}});
   document.querySelectorAll('.it').forEach(e=>e.style.opacity=0);
+}}
+function pointToCurrentBoardItem(t,k){{
+  const svg=document.getElementById('pointer');
+  if(k<0){{svg.style.opacity=0;return}}
+  const s=D.steps[k], nodes=[...document.querySelectorAll('.it[data-k="'+k+'"]')];
+  if(!nodes.length){{svg.style.opacity=0;return}}
+  let idx=0;
+  for(let i=0;i<nodes.length;i++)if(t>=s.items_at[i])idx=i;
+  const el=nodes[idx], r=el.getBoundingClientRect(), br=board.getBoundingClientRect();
+  if(r.width<2||r.height<2){{svg.style.opacity=0;return}}
+  const x=Math.max(br.left+24,Math.min(br.right-24,r.left+r.width*.5));
+  const y=Math.max(br.top+24,Math.min(br.bottom-24,r.top+r.height*.52));
+  const stick=document.getElementById('stick'),shadow=document.getElementById('stick-shadow'),tip=document.getElementById('stick-tip');
+  stick.setAttribute('x2',x);stick.setAttribute('y2',y);
+  shadow.setAttribute('x2',x);shadow.setAttribute('y2',y);
+  tip.setAttribute('cx',x);tip.setAttribute('cy',y);
+  svg.style.opacity=1;
 }}
 window.renderAt=function(t){{
   if(!tops)layout();
@@ -194,6 +225,7 @@ window.renderAt=function(t){{
   io.style.opacity=t<D.intro-0.8?1:Math.max(0,1-(t-(D.intro-0.8))/0.6);
   oo.style.opacity=t<D.duration-D.outro?0:ease((t-(D.duration-D.outro))/0.6);
   document.getElementById('bar').style.width=(100*t/D.duration)+'%';
+  pointToCurrentBoardItem(t,k);
   return true}};
 window.ready=()=>document.fonts.status==='loaded';
 window.renderAt(0);
