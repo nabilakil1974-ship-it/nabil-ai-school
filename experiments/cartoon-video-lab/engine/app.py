@@ -6,7 +6,7 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
-from media_pipeline import make_voice_map, render_scene_voice, render_comfy_video, verify_video
+from media_pipeline import make_voice_map, render_scene_voice, render_comfy_video, verify_video, find_sound_effect, mix_soundtrack
 
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / "config.json"
@@ -15,7 +15,8 @@ DEFAULTS = {
     "comfyui_url": "http://127.0.0.1:8188", "comfyui_workflow": "workflow.sdxl-api.json",
     "comfyui_prompt_node": "6", "comfyui_seed_node": "3", "comfyui_save_node": "",
     "tts_enabled": True, "tts_voice": "ar-LB-LaylaNeural", "output_dir": "outputs",
-    "comfyui_video_workflow": "", "comfyui_video_image_node": "", "comfyui_video_prompt_node": "", "comfyui_video_seed_node": ""
+    "comfyui_video_workflow": "", "comfyui_video_image_node": "", "comfyui_video_prompt_node": "", "comfyui_video_seed_node": "",
+    "music_file": "", "sfx_dir": "", "music_volume": 0.14, "sfx_volume": 0.55
 }
 def config():
     data = DEFAULTS.copy()
@@ -147,7 +148,7 @@ async def build(job_id: str, req: GenerateRequest):
     # Scale scene durations to exact target.
     durations=[max(2,float(s.get("duration",1))*req.seconds/total) for s in scenes]
     total=sum(durations); durations=[x*req.seconds/total for x in durations]
-    concat=[]; audio=[]; subtitles=[]; elapsed=0.0
+    concat=[]; audio=[]; subtitles=[]; sfx_events=[]; elapsed=0.0
     voice_map=make_voice_map(story.get("characters",[]))
     narrator_voice=req.voice or cfg.get("tts_voice","ar-LB-LaylaNeural")
     render_warnings=[]
@@ -184,6 +185,8 @@ async def build(job_id: str, req: GenerateRequest):
         concat.append(clip)
         scene_audio,captions=await render_scene_voice(scene,out,i,voice_map,narrator_voice,cfg.get("tts_enabled",True),dur)
         if scene_audio: audio.append(scene_audio)
+        effect=find_sound_effect(str(scene.get("sound") or ""),cfg)
+        if effect: sfx_events.append((elapsed,effect))
         for start,end,speaker,line in captions:
             clipped_start=min(start,dur)
             clipped_end=min(end,dur)
@@ -212,7 +215,8 @@ async def build(job_id: str, req: GenerateRequest):
         # Concatenate the scene voice tracks; pad gaps are not needed because each voice is narration-led.
         alist=out/"audio.txt"; alist.write_text("\n".join("file '"+str(p)+"'" for p in audio),"utf-8")
         merged=out/"voice.mp3"; run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(alist),"-c","copy",str(merged)])
-        cmd += ["-i",str(merged),"-vf",f"ass={ass_filter_path}","-map","0:v:0","-map","1:a:0","-af","apad","-t",str(req.seconds),"-c:v","libx264","-preset","medium","-crf","20","-c:a","aac","-b:a","192k",str(final)]
+        soundtrack=mix_soundtrack(merged,out/"soundtrack.m4a",req.seconds,cfg,sfx_events)
+        cmd += ["-i",str(soundtrack),"-vf",f"ass={ass_filter_path}","-map","0:v:0","-map","1:a:0","-af","apad","-t",str(req.seconds),"-c:v","libx264","-preset","medium","-crf","20","-c:a","aac","-b:a","192k",str(final)]
     else:
         cmd += ["-vf",f"ass={ass.as_posix()}","-c:v","libx264","-preset","medium","-crf","20",str(final)]
     run(cmd)
