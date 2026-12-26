@@ -55,3 +55,26 @@ For workflows that support IP-Adapter/ControlNet-style image references, configu
 - comfyui_reference_input: normally image
 
 When enabled, the engine first creates a character reference sheet using the regular text-to-image workflow, then uploads that sheet to the reference node for each scene. The workflow must already contain the appropriate reference-conditioning nodes; a plain SDXL workflow will not gain IP-Adapter behavior merely by setting these values.
+
+
+## Cloud generation through OpenRouter (phone-friendly)
+
+The default provider is now OpenRouter Video Generation. The user submits one natural-language idea to NABIL; the server asks an LLM to write a structured Arabic story, discovers available video models, chooses a 9:16-capable model, submits each scene as an asynchronous video job, polls the jobs, downloads the clips, joins them into an MP4, adds Arabic captions, and checks the final media.
+
+Set these server-side secrets (never put them in browser code or Git):
+- NABIL_VIDEO_OPENROUTER_API_KEY: a dedicated project key with its own spending limit. It must not be a student key.
+- NABIL_VIDEO_OPENROUTER_API_ORIGIN: optional; defaults to https://openrouter.ai.
+- NABIL_VIDEO_STORY_MODEL: optional; defaults to openrouter/auto.
+- NABIL_VIDEO_MODEL: optional; pin a model ID from GET /api/provider/openrouter/models. If omitted, the engine selects the lowest published per-second price among portrait-capable models, preferring models with native audio.
+- NABIL_VIDEO_PROVIDER: defaults to openrouter; set to local only to use the previous local prototype.
+
+The API key is read only from the server environment. It is never returned by the status endpoint or exposed to the browser. Every generation can incur provider charges; one clip per scene is submitted, so the story director caps scenes at 18. Check the current model list and pricing before enabling production. OpenRouter video jobs are asynchronous and output URLs expire, so the engine downloads each completed clip immediately.
+
+Useful endpoints:
+- GET /api/provider/status
+- GET /api/provider/openrouter/models
+- POST /api/generate
+- GET /api/jobs/{job_id}
+- GET /api/jobs/{job_id}/video
+
+This is an integration path, not proof of successful live generation: it still requires a dedicated funded API key and a real end-to-end provider test. Student keys, student wallet, and student billing are not used.
