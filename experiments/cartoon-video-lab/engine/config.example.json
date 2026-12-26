@@ -12,5 +12,9 @@
   "comfyui_video_workflow": "",
   "comfyui_video_image_node": "",
   "comfyui_video_prompt_node": "",
-  "comfyui_video_seed_node": ""
+  "comfyui_video_seed_node": "",
+  "music_file": "",
+  "sfx_dir": "",
+  "music_volume": 0.14,
+  "sfx_volume": 0.55
 }
