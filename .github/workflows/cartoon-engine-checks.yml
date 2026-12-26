@@ -1,0 +1,29 @@
+name: Cartoon engine checks
+
+on:
+  push:
+    branches:
+      - experiment/cartoon-story-video-lab
+    paths:
+      - "experiments/cartoon-video-lab/engine/**"
+      - "experiments/cartoon-video-lab/studio.html"
+      - ".github/workflows/cartoon-engine-checks.yml"
+
+jobs:
+  syntax-and-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile engine
+        run: |
+          python -m py_compile experiments/cartoon-video-lab/engine/app.py
+          python -m py_compile experiments/cartoon-video-lab/engine/media_pipeline.py
+      - name: Validate JSON configuration and workflow
+        run: |
+          python -m json.tool experiments/cartoon-video-lab/engine/config.example.json > /dev/null
+          python -m json.tool experiments/cartoon-video-lab/engine/workflow.sdxl-api.json > /dev/null
+      - name: Run unit tests
+        run: python -m unittest discover -s experiments/cartoon-video-lab/engine/tests -v
