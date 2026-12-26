@@ -185,15 +185,23 @@ async def build(job_id: str, req: GenerateRequest):
         cmd += ["-vf",f"ass={ass.as_posix()}","-c:v","libx264","-preset","medium","-crf","20",str(final)]
     run(cmd)
     JOBS[job_id].update(status="complete",progress=100,video_url=f"/api/jobs/{job_id}/video",title=story.get("title","NABIL Story"))
-@app.get("/")
+@app.get("/", response_class=HTMLResponse)
 def home():
-    return {"service":"NABIL Cartoon Story Engine","docs":"/docs","status":"local-first"}
+    page = ROOT.parent / "studio.html"
+    if page.is_file(): return HTMLResponse(page.read_text("utf-8"))
+    return HTMLResponse("<h1>NABIL Story Engine</h1><a href=/docs>API docs</a>")
 @app.post("/api/generate")
 async def generate(req: GenerateRequest):
     job_id=uuid.uuid4().hex[:12]
     JOBS[job_id]={"status":"queued","progress":0,"prompt":req.prompt,"created":time.time()}
     asyncio.create_task(build_safe(job_id,req))
     return {"job_id":job_id,"status":"queued","status_url":f"/api/jobs/{job_id}"}
+async def build_safe(job_id: str, req: GenerateRequest):
+    try:
+        await build(job_id, req)
+    except Exception as exc:
+        JOBS[job_id].update(status="failed", progress=100, error=str(exc)[-1200:])
+
 @app.get("/api/jobs/{job_id}")
 def job(job_id: str):
     if job_id not in JOBS: raise HTTPException(404,"Job not found")
