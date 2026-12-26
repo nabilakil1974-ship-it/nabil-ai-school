@@ -1,10 +1,10 @@
 from __future__ import annotations
-import asyncio, json, os, re, shutil, subprocess, time, uuid
+import asyncio, json, os, re, subprocess, time, uuid
 from pathlib import Path
 from typing import Any
 import httpx
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parent
@@ -83,7 +83,7 @@ async def comfy_image(scene: dict, character_bible: str, dest: Path, cfg: dict, 
     workflow = json.loads(path.read_text("utf-8"))
     pnode, snode = str(cfg.get("comfyui_prompt_node","")), str(cfg.get("comfyui_seed_node",""))
     if not pnode or pnode not in workflow: return False
-    workflow[pnode]["inputs"]["text"] = cfg["style"] + ", " + character_bible + ", " + scene["visual_prompt"] + ", no subtitles, no watermark"
+    workflow[pnode]["inputs"]["text"] = cfg.get("active_style", cfg["style"]) + ", " + character_bible + ", " + scene["visual_prompt"] + ", no subtitles, no watermark"
     if snode and snode in workflow: workflow[snode]["inputs"]["seed"] = seed
     async with httpx.AsyncClient(timeout=300) as client:
         q = (await client.post(cfg["comfyui_url"].rstrip("/")+"/prompt", json={"prompt":workflow})).json()
@@ -133,7 +133,7 @@ def ass_escape(s: str):
     return s.replace("\\","\\\\").replace("{","\\{").replace("}","\\}").replace("\n","\\N")
 
 async def build(job_id: str, req: GenerateRequest):
-    cfg=config(); out=ROOT/cfg["output_dir"]/job_id; out.mkdir(parents=True,exist_ok=True)
+    cfg=config(); cfg["active_style"] = req.style; out=ROOT/cfg["output_dir"]/job_id; out.mkdir(parents=True,exist_ok=True)
     JOBS[job_id].update(status="planning",progress=5)
     story=await make_story(req.prompt,req.seconds,req.audience,cfg)
     (out/"story.json").write_text(json.dumps(story,ensure_ascii=False,indent=2),"utf-8")
@@ -180,7 +180,7 @@ async def build(job_id: str, req: GenerateRequest):
         # Concatenate the scene voice tracks; pad gaps are not needed because each voice is narration-led.
         alist=out/"audio.txt"; alist.write_text("\n".join("file '"+str(p)+"'" for p in audio),"utf-8")
         merged=out/"voice.mp3"; run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(alist),"-c","copy",str(merged)])
-        cmd += ["-i",str(merged),"-vf",f"ass={ass.as_posix()}","-map","0:v:0","-map","1:a:0","-shortest","-c:v","libx264","-preset","medium","-crf","20","-c:a","aac","-b:a","192k",str(final)]
+        cmd += ["-i",str(merged),"-vf",f"ass={ass.as_posix()}","-map","0:v:0","-map","1:a:0","-af","apad","-t",str(req.seconds),"-c:v","libx264","-preset","medium","-crf","20","-c:a","aac","-b:a","192k",str(final)]
     else:
         cmd += ["-vf",f"ass={ass.as_posix()}","-c:v","libx264","-preset","medium","-crf","20",str(final)]
     run(cmd)
@@ -192,7 +192,7 @@ def home():
 async def generate(req: GenerateRequest):
     job_id=uuid.uuid4().hex[:12]
     JOBS[job_id]={"status":"queued","progress":0,"prompt":req.prompt,"created":time.time()}
-    asyncio.create_task(build(job_id,req))
+    asyncio.create_task(build_safe(job_id,req))
     return {"job_id":job_id,"status":"queued","status_url":f"/api/jobs/{job_id}"}
 @app.get("/api/jobs/{job_id}")
 def job(job_id: str):
