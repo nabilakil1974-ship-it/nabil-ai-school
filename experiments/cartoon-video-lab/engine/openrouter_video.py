@@ -22,7 +22,7 @@ ALLOWED_ORIGINS = {
 def settings() -> tuple[str, str, str]:
     key = os.getenv("NABIL_VIDEO_OPENROUTER_API_KEY", "").strip()
     origin = os.getenv("NABIL_VIDEO_OPENROUTER_API_ORIGIN", "https://openrouter.ai").rstrip("/")
-    story_model = os.getenv("NABIL_VIDEO_STORY_MODEL", "openrouter/auto").strip()
+    story_model = os.getenv("NABIL_VIDEO_STORY_MODEL", "openrouter/free").strip()
     if origin not in ALLOWED_ORIGINS:
         raise RuntimeError("Invalid OpenRouter API origin")
     if not key:
