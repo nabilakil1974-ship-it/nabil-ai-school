@@ -45,3 +45,13 @@ Node graphs differ between Wan, LTX, and other video models, so no incompatible 
 - Set music_file to a locally licensed music file (WAV/MP3/OGG/FLAC).
 - Set sfx_dir to a folder of locally licensed effects. Effect filenames should include simple English keywords matching the scene sound cue (for example: wind.wav, footsteps.wav, birds.wav).
 - music_volume and sfx_volume control the mix. No copyrighted audio is downloaded automatically.
+
+
+## Optional character-reference consistency
+
+For workflows that support IP-Adapter/ControlNet-style image references, configure:
+- comfyui_reference_workflow: a ComfyUI API workflow containing the image-reference conditioning chain
+- comfyui_reference_node: the LoadImage node ID connected to that conditioning chain
+- comfyui_reference_input: normally image
+
+When enabled, the engine first creates a character reference sheet using the regular text-to-image workflow, then uploads that sheet to the reference node for each scene. The workflow must already contain the appropriate reference-conditioning nodes; a plain SDXL workflow will not gain IP-Adapter behavior merely by setting these values.
