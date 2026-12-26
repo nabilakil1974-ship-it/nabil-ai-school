@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / "config.json"
 DEFAULTS = {
     "ollama_url": "http://127.0.0.1:11434", "ollama_model": "qwen2.5:7b",
-    "comfyui_url": "http://127.0.0.1:8188", "comfyui_workflow": "",
-    "comfyui_prompt_node": "", "comfyui_seed_node": "", "comfyui_save_node": "",
+    "comfyui_url": "http://127.0.0.1:8188", "comfyui_workflow": "workflow.sdxl-api.json",
+    "comfyui_prompt_node": "6", "comfyui_seed_node": "3", "comfyui_save_node": "",
     "tts_enabled": True, "tts_voice": "ar-LB-LaylaNeural", "output_dir": "outputs"
 }
 def config():
@@ -79,6 +79,7 @@ async def comfy_image(scene: dict, character_bible: str, dest: Path, cfg: dict, 
     wf_path = cfg.get("comfyui_workflow")
     if not wf_path: return False
     path = Path(wf_path).expanduser()
+    if not path.is_absolute(): path = ROOT / path
     if not path.is_file(): return False
     workflow = json.loads(path.read_text("utf-8"))
     pnode, snode = str(cfg.get("comfyui_prompt_node","")), str(cfg.get("comfyui_seed_node",""))
@@ -146,7 +147,7 @@ async def build(job_id: str, req: GenerateRequest):
     for i,scene in enumerate(scenes):
         JOBS[job_id].update(status="creating scenes",progress=10+int(55*(i+1)/len(scenes)))
         img=out/f"scene_{i:02d}.png"
-        ok=await comfy_image(scene,bible,img,cfg,1000+i)
+        ok=await comfy_image(scene,bible,img,cfg,20261226)
         if not ok: vector_scene(scene,story.get("title","حكاية"),img,i)
         # Create gentle camera movement and consistent 9:16 scene clip.
         clip=out/f"clip_{i:02d}.mp4"; dur=durations[i]
