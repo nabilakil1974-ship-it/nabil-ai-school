@@ -71,6 +71,22 @@ with sync_playwright() as p:
     j = json.loads(pg.request.get(U + "/api/lesson-video/" + job).text())
     c = j["check"]; print("   check:", json.dumps({k: c[k] for k in ("duration", "size", "mean_volume_db")}), [s["codec_type"] + ":" + s["codec_name"] for s in c["streams"]])
     check({"video", "audio"} <= {s["codec_type"] for s in c["streams"]} and c["mean_volume_db"] > -45, "the MP4 has a video stream and real narration")
+    # Verify the exact HTML frame renderer used by this MP4: the pointer must land on a visible board item.
+    work = main.lesson_video.WORK_ROOT / job
+    lesson_html = work / "lesson.html"
+    check(lesson_html.is_file(), "the rendered lesson page is retained for visual verification")
+    preview = ctx.new_page()
+    preview.set_viewport_size({"width": 1280, "height": 720})
+    preview.goto(lesson_html.as_uri(), wait_until="load")
+    preview.wait_for_function("window.ready && window.ready()")
+    preview.evaluate("window.renderAt(20)")
+    pointer = preview.evaluate("""() => {
+      const p=document.querySelector('#pointer'), tip=document.querySelector('#stick-tip'), b=document.querySelector('#board');
+      const x=+tip.getAttribute('cx'), y=+tip.getAttribute('cy'), r=b.getBoundingClientRect();
+      return {opacity:+getComputedStyle(p).opacity,x,y,inside:x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom};
+    }""")
+    check(pointer["opacity"] > 0 and pointer["inside"], "the animated pointer visibly targets an item on the lesson board")
+    preview.screenshot(path="/tmp/nabil-pointer-preview.jpg", quality=92)
     b.close()
 
 print("   time:", round(time.time() - t0), "s")
