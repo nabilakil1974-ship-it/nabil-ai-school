@@ -83,6 +83,8 @@ def estimate_video_request(models: list[dict[str, Any]], seconds: int, requested
     price_per_second = _price(model)
     if price_per_second == float("inf"):
         raise RuntimeError("Selected model does not publish a usable per-second price; refusing unpriced generation")
+    if clip_count > 18:
+        raise RuntimeError(f"Request requires {clip_count} billable clips; this engine currently caps a film at 18 clips")
     estimated_seconds = clip_count * clip_duration
     return {
         "model": model.get("id"),
