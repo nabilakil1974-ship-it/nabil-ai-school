@@ -176,6 +176,8 @@ async def build(job_id: str, req: GenerateRequest):
             subtitles.append((elapsed+start,min(elapsed+end,elapsed+dur),speaker+": "+line))
         elapsed += dur
     JOBS[job_id]["render_warnings"]=render_warnings
+    if cfg.get("tts_enabled",True) and not subtitles:
+        raise RuntimeError("No speech could be synthesized; refusing to label a silent film as complete")
     JOBS[job_id].update(status="assembling film",progress=75)
     listfile=out/"concat.txt"
     listfile.write_text("\n".join("file '"+str(p).replace("'","'\\''")+"'" for p in concat),"utf-8")
