@@ -37,7 +37,7 @@ app = FastAPI(title="NABIL Cartoon Story Engine", version="0.1.0")
 JOBS: dict[str, dict[str, Any]] = {}
 
 class GenerateRequest(BaseModel):
-    prompt: str = Field(min_length=4, max_length=2000)
+    prompt: str = Field(min_length=20, max_length=8000)
     seconds: int = Field(default=45, ge=15, le=180)
     style: str = "cinematic 3D cartoon, warm expressive characters, rich lighting"
     audience: str = "العائلة والأطفال"
