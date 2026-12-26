@@ -866,7 +866,7 @@ class VideoRequest(BaseModel):
 
 
 async def _video_job(jid: str, script: dict, lesson_id: str, lang: str) -> None:
-    """Build the lesson video with the exact default voice implementation used by /api/tts (Rami)."""
+    """Build the lesson video with the exact Arabic neural voice used by the main NABIL /tts endpoint (ar-SA-HamedNeural)."""
     try:
         steps = lesson_video.plan(script)
         audio = []
@@ -880,9 +880,10 @@ async def _video_job(jid: str, script: dict, lesson_id: str, lang: str) -> None:
                 progress=round(1 + 18 * index / max(1, total), 1),
                 message=f"عم سجّل بصوت المنصة الحالي… {index} من {total}",
             )
-            # /api/tts defaults to v=rami; call its same synthesis function internally,
+            # The main NABIL platform /tts endpoint uses ar-SA-HamedNeural for Arabic.
+            # tts voice "hamed" maps to that exact neural voice; call it internally,
             # without making an HTTP request or borrowing a student's login/session.
-            mp3 = await tts.synth(spoken_text, "rami")
+            mp3 = await tts.synth(spoken_text, "hamed")
             if not mp3:
                 return lesson_video.fail(jid, f"تعذّر توليد صوت الخطوة {index} بصوت المنصة.")
             audio.append(mp3)
