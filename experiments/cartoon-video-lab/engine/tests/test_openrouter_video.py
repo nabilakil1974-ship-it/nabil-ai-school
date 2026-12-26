@@ -36,6 +36,10 @@ class OpenRouterVideoTests(unittest.TestCase):
         model = self.models[0]
         self.assertEqual(_duration(model, 7.2), 8)
 
+    def test_clip_count_is_capped_before_any_paid_job(self):
+        with self.assertRaisesRegex(RuntimeError, "caps a film at 18 clips"):
+            estimate_video_request(self.models, 180)
+
     def test_requested_landscape_only_model_is_rejected(self):
         with self.assertRaisesRegex(RuntimeError, "does not support 9:16"):
             choose_model(self.models, "test/video-landscape")
