@@ -8,5 +8,9 @@
   "comfyui_save_node": "",
   "tts_enabled": true,
   "tts_voice": "ar-LB-LaylaNeural",
-  "output_dir": "outputs"
+  "output_dir": "outputs",
+  "comfyui_video_workflow": "",
+  "comfyui_video_image_node": "",
+  "comfyui_video_prompt_node": "",
+  "comfyui_video_seed_node": ""
 }
