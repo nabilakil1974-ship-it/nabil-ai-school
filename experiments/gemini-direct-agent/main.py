@@ -5,6 +5,7 @@ import asyncio
 import contextvars
 import hmac
 import hashlib
+import urllib.parse
 import json
 import math
 import logging
@@ -209,7 +210,7 @@ class _WalletMW(_BHM):
 app.add_middleware(_WalletMW)
 # CORS outermost, so the platform can read the wallet's answers too (price to approve, balance used up).
 app.add_middleware(_CORS, allow_origins=[o.strip() for o in os.getenv("NABIL_CODE_ORIGINS", "https://nabil-ai-tutor-preview.onrender.com").split(",") if o.strip()],
-                   allow_methods=["GET", "POST"], allow_headers=["content-type", "x-nabil-code-session", "x-nabil-op", "x-nabil-approve"])
+                   allow_methods=["GET", "POST"], allow_headers=["content-type", "x-nabil-code-session", "x-nabil-op", "x-nabil-approve", "x-video-title"])
 
 
 @app.on_event("startup")
@@ -2044,6 +2045,56 @@ async def _publish_after(jid: str, item: dict, script: dict, lang: str, voice: s
                                         "message": ("✅ التجربة انرفعت على القناة (عنوانها «تجربة»، برّا القوائم)" if trial else "✅ انرفع على القناة وانحط بالقوائم") + note})
     except Exception as exc:
         lesson_video._set(jid, youtube={"status": "failed", "message": "ما انرفع على يوتيوب: " + str(exc)[:200] + " — الفيديو محفوظ، فيك تعيد المحاولة."})
+
+
+# «▶ عرض الدرس كفيديو» on the main board: the phone records the explanation it just played (its pictures and the paid voice it
+# already paid for) and sends the file here, only to put it on the channel. Nothing is generated or charged here.
+_BOARD_VIDEOS: dict = {}
+_BOARD_DIR = Path(os.getenv("NABIL_BOARD_VIDEO_DIR", "/tmp/nabil-board-videos"))
+
+
+@app.post("/api/board-video")
+async def board_video_upload(request: Request):
+    if not openrouter_student_keys.row_by_session(request.headers.get("x-nabil-code-session", "")):
+        raise HTTPException(status_code=403, detail="الفيديو بيطلع بس مع كود تفعيل.")
+    ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    if ctype not in ("video/mp4", "video/webm"):
+        raise HTTPException(status_code=415, detail="نوع الفيديو مش مقبول.")
+    body = await request.body()
+    if len(body) < 20000:
+        raise HTTPException(status_code=400, detail="الفيديو فاضي.")
+    if len(body) > 120 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="الفيديو كبير كتير.")
+    title = urllib.parse.unquote(request.headers.get("x-video-title", ""))[:120].strip() or "شرح على اللوح"
+    h = hashlib.sha256(body).hexdigest()[:20]
+    key = "board|" + h
+    _BOARD_DIR.mkdir(parents=True, exist_ok=True)
+    path = _BOARD_DIR / (h + (".mp4" if ctype == "video/mp4" else ".webm"))
+    if not path.exists():
+        path.write_bytes(body)
+    j = _BOARD_VIDEOS.get(h)
+    if j and j.get("status") in ("uploading", "done"):
+        return {"ok": True, "job": h, **({"youtube": j["youtube"], "privacy": j.get("privacy", "")} if j.get("youtube") else {})}
+    if not youtube_publish.configured() or not await run_in_threadpool(yt().connected):
+        raise HTTPException(status_code=503, detail="قناة يوتيوب مش مربوطة.")
+    _BOARD_VIDEOS[h] = {"status": "uploading"}
+
+    async def job():
+        try:
+            row = await run_in_threadpool(yt().publish_board, path, key, title, ctype)
+            _BOARD_VIDEOS[h] = {"status": "done", "youtube": "https://www.youtube.com/watch?v=" + row["youtube_id"], "privacy": row.get("privacy") or ""}
+        except Exception as exc:
+            _BOARD_VIDEOS[h] = {"status": "failed", "message": str(exc)[:200]}
+    asyncio.get_running_loop().create_task(job())
+    return {"ok": True, "job": h}
+
+
+@app.get("/api/board-video/{h}")
+async def board_video_status(h: str):
+    j = _BOARD_VIDEOS.get(h)
+    if not j:
+        raise HTTPException(status_code=404, detail="ما في فيديو بهالرقم.")
+    return {"ok": True, **j}
 
 
 @app.post("/api/lesson-video/{jid}/publish")

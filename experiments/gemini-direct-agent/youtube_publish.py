@@ -236,7 +236,7 @@ class YouTube:
         return done
 
     # ---------- upload ----------
-    def upload_file(self, path: Path, meta: Dict[str, Any]) -> Dict[str, Any]:
+    def upload_file(self, path: Path, meta: Dict[str, Any], ctype: str = "video/mp4") -> Dict[str, Any]:
         body = {"snippet": {"title": meta["title"], "description": meta["description"], "tags": meta["tags"], "categoryId": "27",
                             "defaultLanguage": "ar", "defaultAudioLanguage": "ar"},
                 "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True,
@@ -244,12 +244,12 @@ class YouTube:
         size = path.stat().st_size
         with self._client(timeout=600) as h:
             r = h.post(UPLOAD, params={"uploadType": "resumable", "part": "snippet,status"}, json=body,
-                       headers={"Authorization": "Bearer " + self._access(), "X-Upload-Content-Type": "video/mp4",
+                       headers={"Authorization": "Bearer " + self._access(), "X-Upload-Content-Type": ctype,
                                 "X-Upload-Content-Length": str(size)})
             if r.status_code >= 400 or not r.headers.get("location"):
                 raise YouTubeError(f"يوتيوب ما قبل يبلّش الرفع ({r.status_code}): {r.text[:200]}")
             with open(path, "rb") as f:
-                up = h.put(r.headers["location"], content=f.read(), headers={"Content-Type": "video/mp4", "Authorization": "Bearer " + self._access()})
+                up = h.put(r.headers["location"], content=f.read(), headers={"Content-Type": ctype, "Authorization": "Bearer " + self._access()})
             if up.status_code not in (200, 201):
                 raise YouTubeError(f"الرفع ما كمل ({up.status_code}): {up.text[:200]}")
             return up.json()
@@ -285,6 +285,38 @@ class YouTube:
             lists = self.add_to_playlists(yid, meta["playlists"])
             with self.store.engine.begin() as c:
                 c.execute(update(lesson_videos).where(lesson_videos.c.version_key == key).values(status="trial" if trial else "done", playlists=json.dumps(lists, ensure_ascii=False)))
+        except Exception as exc:
+            with self.store.engine.begin() as c:
+                c.execute(update(lesson_videos).where(lesson_videos.c.version_key == key).values(status="failed", error=str(exc)[:500]))
+            raise
+        return self.video(key)
+
+    def publish_board(self, path: Path, key: str, title: str, ctype: str) -> Dict[str, Any]:
+        """A video made on the phone from an explanation on the main board (any lesson, any subject): uploaded once per file."""
+        name = (title or "شرح على اللوح").strip()[:80]
+        meta = {"title": ("NABIL AI — " + name)[:100],
+                "description": (f"«{name}» — شرح الأستاذ نبيل الرقمي على لوح منصة NABIL AI، بصوت الأستاذ نبيل الرقمي.\n\n"
+                                "NABIL AI — منصة الأستاذ نبيل عقيل التعليمية.\n#NABIL_AI")[:4900],
+                "playlists": ["شرح على اللوح — NABIL AI"], "tags": ["NABIL AI", "نبيل عقيل", "شرح", name[:40]]}
+        with self.store.engine.begin() as c:
+            row = c.execute(select(lesson_videos).where(lesson_videos.c.version_key == key)).mappings().first()
+            if row and row["youtube_id"] and row["status"] == "done":
+                return dict(row)
+            vals = dict(lesson_id=key[:80], board_lang="", title=meta["title"], lesson_title=name, subject="board", grade=None, track="",
+                        status="uploading", error="", mp4_path=str(path))
+            if row:
+                c.execute(update(lesson_videos).where(lesson_videos.c.id == row["id"]).values(**vals)); yid = row["youtube_id"]
+            else:
+                c.execute(insert(lesson_videos).values(version_key=key, created_at=accounts.now(), playlists="[]", **vals)); yid = None
+        try:
+            if not yid:
+                v = self.upload_file(path, meta, ctype)
+                yid = v["id"]
+                with self.store.engine.begin() as c:
+                    c.execute(update(lesson_videos).where(lesson_videos.c.version_key == key).values(youtube_id=yid, privacy=(v.get("status") or {}).get("privacyStatus", "")))
+            lists = self.add_to_playlists(yid, meta["playlists"])
+            with self.store.engine.begin() as c:
+                c.execute(update(lesson_videos).where(lesson_videos.c.version_key == key).values(status="done", playlists=json.dumps(lists, ensure_ascii=False)))
         except Exception as exc:
             with self.store.engine.begin() as c:
                 c.execute(update(lesson_videos).where(lesson_videos.c.version_key == key).values(status="failed", error=str(exc)[:500]))
