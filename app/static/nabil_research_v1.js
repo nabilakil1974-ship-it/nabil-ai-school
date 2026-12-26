@@ -207,7 +207,11 @@ function populateGeneratedQuestions(source){
   axes.value=names.join("\n");
  }
 }
+actualQuestions.title="فيك تعدّل أو تزيد أو تمحي أي سؤال هون قبل ما تكبس زر السكربت: كل سطر «المحور | نص السؤال».";
 actualQuestions.rows=5;actualQuestions.placeholder="القيادة المدرسية | يشارك المدير المعلمين في اتخاذ القرارات.\nالتطوير المهني | أحصل على فرص تدريب تلائم احتياجاتي.";
+const qHint=document.createElement("div");qHint.style.cssText="margin:0 8px;font-size:.9em;color:#555";
+qHint.textContent="✏️ فيك تعدّل أو تزيد أو تمحي أي سؤال هون قبل ما تكبس الزر. وبعد ما ينعمل الفورم، فيك كمان تعدّله من رابط Edit URL على Google.";
+panel.append(qHint);
 const formsScript=document.createElement("button");
 formsScript.type="button";formsScript.textContent="⬇ سكربت إنشاء Google Form بمحاورك";
 formsScript.style.cssText="margin:8px;padding:10px;background:#654eb7;color:white;border:0;border-radius:8px;font:inherit;cursor:pointer";
@@ -220,12 +224,34 @@ formsScript.addEventListener("click",async()=>{
    setStatus("أدخل عنوان البحث والأسئلة بصيغة: المحور | نص السؤال.");return;
  }
  try{
-  await saveResponse(await post("/api/research/survey/google-forms-script",
-   {title:title.value.trim(),language:language.value,questions}),"nabil-create-google-form.gs");
-  setStatus("تم تنزيل سكربت Google Apps Script. افتحه في حسابك وشغّل createNabilResearchForm ووافق على صلاحيات Google؛ التنزيل وحده لا ينشئ فورم.");
+  const resp=await post("/api/research/survey/google-forms-script",
+   {title:title.value.trim(),language:language.value,questions});
+  scriptText=await resp.clone().text();
+  await saveResponse(resp,"nabil-create-google-form.gs");
+  gsHelp.hidden=false;gsHelp.scrollIntoView({behavior:"smooth",block:"nearest"});
+  setStatus("✅ السكربت جاهز ونزل عندك. كمّل بالخطوات تحت: انسخ السكربت، وافتح Google، والصقه هونيك.");
  }catch(err){setStatus(err.message||"تعذر تجهيز سكربت Google Form.");}
 });
 panel.append(formsScript);
+// After the script (26/12): two buttons take the student to Google with it, his own account does the rest.
+let scriptText="";
+const gsHelp=document.createElement("div");gsHelp.hidden=true;
+gsHelp.style.cssText="margin:8px;padding:14px;border:2px dashed #654eb7;border-radius:12px;background:#f7f4ff;line-height:1.9";
+gsHelp.innerHTML='<b>كمّل على Google (بحسابك إنت):</b><ol style="margin:6px 0;padding-right:20px">'+
+ '<li>اكبس <b>📋 انسخ السكربت</b>.</li><li>اكبس <b>🚀 ضع السكربت هنا: افتح Google</b>، بتفتحلك صفحة Google Apps Script بحسابك.</li>'+
+ '<li>امحِ الموجود بالصفحة، والصق السكربت (Ctrl+V أو كبسة طويلة ← لصق)، واكبس 💾.</li>'+
+ '<li>اختار <code>createNabilResearchForm</code> واكبس <b>▶ Run</b>، ووافق على إذن Google.</li>'+
+ '<li>تحت بيطلعلك رابطين: <b>Edit URL</b> لتعدّل الفورم، و<b>Response URL</b> تبعته للمشاركين.</li></ol>';
+const copyBtn=document.createElement("button"),openBtn=document.createElement("button");
+copyBtn.type=openBtn.type="button";copyBtn.textContent="📋 انسخ السكربت";openBtn.textContent="🚀 ضع السكربت هنا: افتح Google";
+[copyBtn,openBtn].forEach(b=>{b.style.cssText="margin:4px;padding:10px 14px;border:0;border-radius:8px;font:inherit;cursor:pointer;color:white;background:#654eb7";});
+openBtn.style.background="#1a73e8";
+copyBtn.addEventListener("click",async()=>{
+ try{await navigator.clipboard.writeText(scriptText);copyBtn.textContent="✅ انتسخ";setTimeout(()=>{copyBtn.textContent="📋 انسخ السكربت";},2500);}
+ catch(e){setStatus("ما قدرت انسخ لحالي: افتح الملف اللي نزل (nabil-create-google-form.gs) وانسخ كل اللي فيه.");}
+});
+openBtn.addEventListener("click",()=>{window.open("https://script.google.com/create","_blank","noopener");});
+gsHelp.append(copyBtn,openBtn);panel.append(gsHelp);
 const portals=document.createElement("details"),summary=document.createElement("summary");
 summary.textContent="🔎 مستودعات الرسائل الجامعية الموثوقة";portals.append(summary);
 for(const [name,url] of [["OATD","https://www.oatd.org/"],["White Rose eTheses","https://etheses.whiterose.ac.uk/"],["AUC Knowledge Fountain","https://fount.aucegypt.edu/"],["Saudi Digital Library","https://sdl.edu.sa/"],["ProQuest Dissertations & Theses","https://about.proquest.com/en/products-services/pqdtglobal/"]]){

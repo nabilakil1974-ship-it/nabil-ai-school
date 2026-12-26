@@ -81,7 +81,7 @@ class ResearchContract(unittest.TestCase):
         self.assertIn('THEORETICAL_PARTS = 22', RESEARCH)
         self.assertIn('font.size = Pt(14)', RESEARCH)
         self.assertIn('if request.stage == "results"', RESEARCH)
-        self.assertIn('nabil_research_v1.js?v=2', MAIN)
+        self.assertIn('nabil_research_v1.js?v=3', MAIN)
         self.assertIn('theoretical_part_index:part', UI)
         self.assertIn('nextTheoryPart<=22', UI)
         self.assertIn("visibleManuscript(manuscript)", UI)
