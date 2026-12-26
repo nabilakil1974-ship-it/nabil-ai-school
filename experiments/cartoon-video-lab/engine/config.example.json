@@ -19,5 +19,7 @@
   "sfx_volume": 0.55,
   "comfyui_reference_workflow": "",
   "comfyui_reference_node": "",
-  "comfyui_reference_input": "image"
+  "comfyui_reference_input": "image",
+  "video_provider": "openrouter",
+  "video_story_model": "openrouter/auto"
 }
