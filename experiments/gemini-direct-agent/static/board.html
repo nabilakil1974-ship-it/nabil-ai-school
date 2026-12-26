@@ -409,7 +409,7 @@ $('video').onclick = async () => {
     $('vbar').style.width = (j.progress || 0) + '%';
     if (j.status === 'done') {
       const u = '/api/lesson-video/' + job + '/file', m = Math.round((j.check && j.check.duration || 0) / 60 * 10) / 10;
-      $('vmsg').textContent = `✅ الفيديو جاهز — ${m} دقيقة، بصوت Gemini.`;
+      $('vmsg').textContent = `✅ الفيديو جاهز — ${m} دقيقة، بصوت نبيل الحالي.`;
       $('vout').innerHTML = `<video src="${u}" controls playsinline style="width:100%;border-radius:10px;background:#000"></video>
         <div class="row" style="margin-top:8px"><a class="main" href="${u}?download=1" download style="display:inline-block;padding:10px 14px;border-radius:10px;background:#1f6feb;color:#fff;text-decoration:none">⬇ نزّل MP4</a></div>`;
       $('video').disabled = false; ytPoll(job); return;
