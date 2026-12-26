@@ -30,7 +30,9 @@ jobs:
         working-directory: experiments/gemini-direct-agent
         env:
           VT: "900000"
-        run: python tests/e2e_lesson_video.py
+        run: |
+          python tests/test_video_code_voice.py | tee /tmp/video-code-voice.txt
+          python tests/e2e_lesson_video.py
       - name: Save generated video and preview frame
         if: always()
         uses: actions/upload-artifact@v4
@@ -39,5 +41,10 @@ jobs:
           path: |
             /tmp/nabil-functional-groups.mp4
             /tmp/videos_lib.png
+            /tmp/nabil-pointer-preview.jpg
+            /tmp/vf_20.jpg
+            /tmp/vf_55.jpg
+            /tmp/vf_95.jpg
+            /tmp/video-code-voice.txt
           if-no-files-found: warn
           retention-days: 7

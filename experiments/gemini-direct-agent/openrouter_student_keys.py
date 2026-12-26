@@ -1,0 +1,521 @@
+"""Per-student OpenRouter keys + one-time activation codes.
+
+The admin picks a package (PLUS / PRO / PREMIUM) and types the amount the student may spend; the platform creates a new
+OpenRouter key with that spending limit (no reset), a new unique activation code, binds them in the database and shows
+the code to copy. The student types the code once on their phone; that phone then uses that key only, sees how much is
+left (100% → 0%) and can use only the services of their package. The original Ali pilot (its route and its table) is
+kept exactly as it was.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import os
+import secrets
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+
+import httpx
+from cryptography.fernet import Fernet
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import Column, DateTime, Float, Integer, MetaData, String, Table, insert, select, update
+
+import auth_routes
+
+router = APIRouter()
+_lock = asyncio.Lock()
+_meta = MetaData()
+
+# ---------------- the Ali pilot: unchanged ----------------
+_keys = Table(
+    "openrouter_student_keys", _meta,
+    Column("name", String(80), primary_key=True),
+    Column("key_hash", String(128), nullable=False, unique=True),
+    Column("encrypted_key", String(2048), nullable=False),
+    Column("spend_limit_usd", Float, nullable=False),
+    Column("limit_reset", String(16), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+
+# ---------------- new: one row per (key, code) ----------------
+_codes = Table(
+    "nabil_access_codes", _meta,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("request_id", String(64), nullable=False, unique=True),     # one click = one key, even if sent twice
+    Column("package", String(16), nullable=False),                     # PLUS / PRO / PREMIUM: which services open
+    Column("limit_usd", Float, nullable=False),                        # what the student may spend (OpenRouter limit)
+    Column("code_hash", String(64), nullable=False, unique=True),
+    Column("code_encrypted", String(512), nullable=False),
+    Column("key_name", String(80), nullable=True, unique=True),
+    Column("key_hash", String(128), nullable=True, unique=True),
+    Column("key_encrypted", String(2048), nullable=True),
+    Column("status", String(16), nullable=False),                      # creating / new / active / exhausted / revoked / failed
+    Column("session_hash", String(64), nullable=True, unique=True),    # the one phone that activated it
+    Column("spent_usd", Float, nullable=True),
+    Column("checked_at", DateTime(timezone=True), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("activated_at", DateTime(timezone=True), nullable=True),
+    Column("student_name", String(120), nullable=True),                # who it was sent to: to find a forgotten code
+    Column("phone", String(20), nullable=True),                        # his number: the same, and to see that he already has a code
+)
+
+# One code may be typed on several phones (Ustaz Nabil, 15/12): every phone of that code spends from the SAME balance.
+_sessions = Table(
+    "nabil_code_sessions", _meta,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("code_id", Integer, nullable=False, index=True),
+    Column("session_hash", String(64), nullable=False, unique=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+
+# Which services each package opens (checked on the server for every request).
+# Ustaz Nabil (24/12/2026): no student/teacher split and no package limits — every code opens the whole platform;
+# the only limit is the code's balance («رصيدك لا يسمح»).
+FULL_SERVICES = ["lessons", "ask", "voice", "exams", "images", "live", "prep", "timetable"]
+PACKAGES: Dict[str, Dict[str, Any]] = {
+    "PLUS": {"price": 10, "label": "NABIL PLUS", "services": FULL_SERVICES},
+    "PRO": {"price": 20, "label": "NABIL PRO", "services": FULL_SERVICES},
+    "PREMIUM": {"price": 30, "label": "NABIL PREMIUM", "services": FULL_SERVICES},
+    # bought on the platform with Whish: the student chose the amount and spends it on any service
+    "ALL": {"price": 0, "label": "NABIL AI", "services": FULL_SERVICES},
+    "TEACHER": {"price": 0, "label": "NABIL TEACHER", "services": FULL_SERVICES},
+}
+STATIONS = [80, 50, 30, 10, 0]                                         # % left at which the student is told
+ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"                           # no 0/O, 1/I/L
+BASE = "https://openrouter.ai/api/v1"
+ASK_MODEL = os.getenv("NABIL_STUDENT_MODEL", "google/gemini-3.5-flash-lite")
+BUSY = "نبيل مشغول هلّق — جرّب بعد 10 دقايق."
+SPENT_UP = "خلص رصيد اشتراكك. اطلب كود جديد من الأستاذ نبيل: 70114995."
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _cipher() -> Fernet:
+    value = os.getenv("NABIL_SECRET_ENCRYPTION_KEY", "").strip()
+    if not value:
+        raise HTTPException(status_code=503, detail="يلزم إعداد NABIL_SECRET_ENCRYPTION_KEY قبل إنشاء المفتاح.")
+    try:
+        return Fernet(value.encode("ascii"))
+    except Exception:
+        raise HTTPException(status_code=503, detail="مفتاح التشفير غير صالح.")
+
+
+def _engine():
+    engine = auth_routes.store().engine
+    _meta.create_all(engine, tables=[_keys, _codes, _sessions])
+    _add_missing_columns(engine)                  # adds the new table only; Ali's table untouched
+    return engine
+
+
+def _add_missing_columns(engine) -> None:
+    """The live table was made before «student_name»: add it in place (no data touched, nothing deleted)."""
+    if getattr(engine, "_nabil_name_column", False):
+        return
+    from sqlalchemy import inspect, text
+    cols = {c["name"] for c in inspect(engine).get_columns("nabil_access_codes")}
+    if "student_name" not in cols:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE nabil_access_codes ADD COLUMN student_name VARCHAR(120)"))
+    if "phone" not in cols:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE nabil_access_codes ADD COLUMN phone VARCHAR(20)"))
+    engine._nabil_name_column = True
+
+
+def _next_number(conn) -> int:
+    """The next free key number: one more than the highest so far, old names (nabil-pro-00002) counted too, so no number repeats."""
+    import re as _re
+    nums = [int(m.group(1)) for (n,) in conn.execute(select(_codes.c.key_name).where(_codes.c.key_name.isnot(None)))
+            for m in [_re.fullmatch(r"nabil-(?:[a-z]+-)?0*(\d+)", n or "")] if m]
+    return max(nums, default=0) + 1
+
+
+def _sha(s: str) -> str:
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def _norm(code: str) -> str:
+    c = "".join(ch for ch in str(code or "").upper() if ch.isalnum())
+    return c[3:] if c.startswith("NBL") else c
+
+
+def _new_code() -> str:
+    body = "".join(secrets.choice(ALPHABET) for _ in range(8))
+    return f"NBL-{body[:4]}-{body[4:]}"
+
+
+def _management_key() -> str:
+    k = os.getenv("OPENROUTER_MANAGEMENT_KEY", "").strip()
+    if not k:
+        raise HTTPException(status_code=503, detail="OPENROUTER_MANAGEMENT_KEY غير مضبوط.")
+    return k
+
+
+async def _openrouter(method: str, path: str, key: str, payload: Optional[dict] = None) -> httpx.Response:
+    """The only place that talks to OpenRouter (tests replace it)."""
+    async with httpx.AsyncClient(timeout=60) as client:
+        return await client.request(method, BASE + path, headers={"Authorization": f"Bearer {key}"}, json=payload)
+
+
+# ---------------- the Ali pilot route: same behaviour as before ----------------
+@router.post("/api/admin/openrouter/keys/ali")
+async def create_ali_key(request: Request):
+    auth_routes.require_admin(request)
+    management_key = _management_key()
+    cipher = _cipher()
+    engine = _engine()
+    async with _lock:
+        with engine.connect() as conn:
+            existing = conn.execute(select(_keys.c.name).where(_keys.c.name == "Ali")).first()
+        if existing:
+            raise HTTPException(status_code=409, detail="مفتاح Ali موجود مسبقاً. لن ننشئ مفتاحاً ثانياً.")
+        payload = {"name": "Ali", "limit": 1, "limit_reset": None, "include_byok_in_limit": False}
+        try:
+            response = await _openrouter("POST", "/keys", management_key, payload)
+        except httpx.HTTPError:
+            raise HTTPException(status_code=502, detail="تعذّر الاتصال بـ OpenRouter؛ تحقّق من الحالة قبل إعادة المحاولة.")
+        if response.status_code not in (200, 201):
+            raise HTTPException(status_code=502, detail=f"رفض OpenRouter إنشاء المفتاح (HTTP {response.status_code}).")
+        try:
+            body = response.json()
+            data = body["data"]
+            plaintext = body["key"]
+            key_hash = data["hash"]
+            if data.get("name") != "Ali" or float(data.get("limit")) != 1.0 or data.get("limit_reset") is not None:
+                raise ValueError("returned settings differ")
+            encrypted = cipher.encrypt(plaintext.encode("utf-8")).decode("ascii")
+        except Exception:
+            raise HTTPException(status_code=502, detail="استجابة OpenRouter غير مكتملة أو إعدادات المفتاح غير مطابقة؛ راجع لوحة OpenRouter.")
+        try:
+            with engine.begin() as conn:
+                conn.execute(insert(_keys).values(name="Ali", key_hash=key_hash, encrypted_key=encrypted,
+                                                  spend_limit_usd=1.0, limit_reset=None, created_at=_now()))
+        except Exception:
+            raise HTTPException(status_code=500, detail="أُنشئ المفتاح لدى OpenRouter لكن تعذّر حفظ سجلّه بأمان. راجع لوحة OpenRouter ولا تنشئ نسخة ثانية.")
+    return {"name": "Ali", "key": plaintext, "limit": 1, "limit_reset": None, "created": True}
+
+
+# ---------------- admin: create a key + code, list, revoke, unbind ----------------
+class CreateRequest(BaseModel):
+    package: str = Field(default="ALL", pattern="^(ALL|PLUS|PRO|PREMIUM|TEACHER)$")
+    amount: float = Field(gt=0, le=500)                                # the student's spending limit, typed by the admin
+    request_id: str = Field(min_length=8, max_length=64)
+    student_name: str = Field(default="", max_length=120)
+    phone: str = Field(default="", max_length=30)
+
+
+def phone_of(p: Any) -> Optional[str]:
+    """Digits only, as Whish payments store them (whish_orders.phone_key), so that the two can be compared."""
+    from whish_orders import phone_key
+    return phone_key(p)[:20] or None
+
+
+def _devices(code_id: int) -> int:
+    with _engine().connect() as conn:
+        return len(conn.execute(select(_sessions.c.id).where(_sessions.c.code_id == code_id)).fetchall())
+
+
+def _row_view(r, cipher: Fernet) -> Dict[str, Any]:
+    import wallet                                                      # one ledger: OpenRouter + the platform's charges
+    t = wallet.totals(r) if r.spent_usd is not None else {"percent_left": None, "spent_usd": None}
+    n = _devices(r.id) + (1 if r.session_hash else 0)
+    with _engine().connect() as conn:
+        used = conn.execute(select(wallet.ops.c.settled_at).where(wallet.ops.c.code_id == r.id, wallet.ops.c.settled_at.isnot(None)).order_by(wallet.ops.c.id.desc()).limit(1)).first()
+    return {"id": r.id, "package": r.package, "amount": r.limit_usd, "code": cipher.decrypt(r.code_encrypted.encode()).decode(),
+            "status": r.status, "bound": n > 0, "devices": n, "student_name": r.student_name or "", "phone": r.phone or "", "last_used": used.settled_at.isoformat() if used else None, "key_name": r.key_name or "", "spent_usd": t["spent_usd"], "percent_left": t["percent_left"],
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+            "activated_at": r.activated_at.isoformat() if r.activated_at else None}
+
+
+async def _disable_orphan(management_key: str, name: str) -> None:
+    """A key OpenRouter may have made but we could not save is switched off, so no money can run through it."""
+    try:
+        r = await _openrouter("GET", "/keys", management_key)
+        for k in (r.json().get("data") or []) if r.status_code == 200 else []:
+            if k.get("name") == name and k.get("hash"):
+                await _openrouter("PATCH", f"/keys/{k['hash']}", management_key, {"disabled": True})
+    except Exception:
+        pass
+
+
+@router.post("/api/admin/openrouter/codes")
+async def create_code(payload: CreateRequest, request: Request):
+    """One click → a new OpenRouter key with the typed limit + a new code bound to it. Same request_id twice → the same row."""
+    auth_routes.require_admin(request)
+    return await issue_code(payload)
+
+
+async def issue_code(payload: CreateRequest) -> Dict[str, Any]:
+    """The same, without the admin check: for the admin route above and for a verified Whish payment (whish_orders.py)."""
+    management_key = _management_key()
+    cipher = _cipher()
+    engine = _engine()
+    amount = round(payload.amount, 2)
+    with engine.connect() as conn:
+        old = conn.execute(select(_codes).where(_codes.c.request_id == payload.request_id)).first()
+    if old:
+        if old.status in ("new", "active"):
+            return _row_view(old, cipher)
+        raise HTTPException(status_code=409, detail="هالطلب انبعت قبل وما كمل. اكبس «إنشاء» من جديد.")
+    rid = None
+    for _ in range(5):                                                 # a repeated code is refused by the unique column
+        code = _new_code()
+        try:
+            with engine.begin() as conn:
+                rid = conn.execute(insert(_codes).values(
+                    request_id=payload.request_id, package=payload.package, limit_usd=amount, student_name=payload.student_name.strip()[:120] or None, phone=phone_of(payload.phone),
+                    code_hash=_sha(_norm(code)), code_encrypted=cipher.encrypt(code.encode()).decode("ascii"),
+                    status="creating", created_at=_now())).inserted_primary_key[0]
+            break
+        except Exception:
+            with engine.connect() as conn:
+                if conn.execute(select(_codes.c.id).where(_codes.c.request_id == payload.request_id)).first():
+                    raise HTTPException(status_code=409, detail="هالطلب عم يتنفّذ هلّق.")
+    if rid is None:
+        raise HTTPException(status_code=500, detail="ما قدرت ولّد كود فريد. جرّب كمان مرة.")
+    async with _lock:                                                  # keys are numbered 1, 2, 3… (easy to find on OpenRouter)
+        with engine.begin() as conn:
+            name = f"nabil-{_next_number(conn)}"
+            conn.execute(update(_codes).where(_codes.c.id == rid).values(key_name=name))
+
+    def fail(msg: str, code_: int = 502):
+        with engine.begin() as conn:
+            conn.execute(update(_codes).where(_codes.c.id == rid).values(status="failed", key_name=None))   # its number is reused
+        return HTTPException(status_code=code_, detail=msg)
+
+    try:
+        resp = await _openrouter("POST", "/keys", management_key,
+                                 {"name": name, "limit": amount, "limit_reset": None, "include_byok_in_limit": False})
+    except httpx.HTTPError:
+        await _disable_orphan(management_key, name)                    # it may have been made: never leave a live key without its code
+        raise fail("انقطع الاتصال بـOpenRouter. ما انعمل كود. جرّب بعد شوي.")
+    if resp.status_code == 429:
+        raise fail("OpenRouter مشغول — جرّب بعد 10 دقايق. ما انعمل شي.", 429)
+    if resp.status_code not in (200, 201):
+        raise fail(f"رفض OpenRouter إنشاء المفتاح (HTTP {resp.status_code}). ما انعمل كود.")
+    try:
+        body = resp.json()
+        data, plaintext = body["data"], body["key"]
+        if data.get("name") != name or abs(float(data.get("limit")) - amount) > 1e-6 or data.get("limit_reset") is not None:
+            raise ValueError("settings differ")
+    except Exception:
+        await _disable_orphan(management_key, name)
+        raise fail("جواب OpenRouter مش مطابق. وقّفت المفتاح احتياطاً وما انعمل كود.")
+    with engine.begin() as conn:
+        conn.execute(update(_codes).where(_codes.c.id == rid).values(
+            key_hash=data["hash"], key_encrypted=cipher.encrypt(plaintext.encode()).decode("ascii"), status="new", spent_usd=0.0))
+        row = conn.execute(select(_codes).where(_codes.c.id == rid)).first()
+    return _row_view(row, cipher)
+
+
+@router.get("/api/admin/openrouter/codes")
+async def list_codes(request: Request):
+    auth_routes.require_admin(request)
+    cipher = _cipher()
+    with _engine().connect() as conn:
+        rows = conn.execute(select(_codes).order_by(_codes.c.id.desc())).fetchall()
+    return {"codes": [_row_view(r, cipher) for r in rows if r.status not in ("creating", "failed")], "packages": PACKAGES}
+
+
+@router.post("/api/admin/openrouter/codes/{cid}/revoke")
+async def revoke_code(cid: int, request: Request):
+    auth_routes.require_admin(request)
+    engine = _engine()
+    with engine.connect() as conn:
+        r = conn.execute(select(_codes).where(_codes.c.id == cid)).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="ما في هالكود.")
+    if r.key_hash:
+        resp = await _openrouter("PATCH", f"/keys/{r.key_hash}", _management_key(), {"disabled": True})
+        if resp.status_code not in (200, 201):
+            raise HTTPException(status_code=502, detail="ما قدرت وقّف المفتاح عند OpenRouter. جرّب كمان مرة.")
+    with engine.begin() as conn:
+        conn.execute(update(_codes).where(_codes.c.id == cid).values(status="revoked", session_hash=None))
+        conn.execute(_sessions.delete().where(_sessions.c.code_id == cid))
+    return {"ok": True}
+
+
+@router.post("/api/admin/openrouter/codes/{cid}/unbind")
+async def unbind_code(cid: int, request: Request):
+    """A lost or sold phone: every phone of this code is signed out (the balance stays); the code works again when typed."""
+    auth_routes.require_admin(request)
+    with _engine().begin() as conn:
+        n = conn.execute(update(_codes).where(_codes.c.id == cid, _codes.c.status.in_(("active", "exhausted")))
+                         .values(session_hash=None)).rowcount
+        conn.execute(_sessions.delete().where(_sessions.c.code_id == cid))
+    if not n:
+        raise HTTPException(status_code=409, detail="هالكود مش مفعّل.")
+    return {"ok": True}
+
+
+class NameRequest(BaseModel):
+    student_name: str = Field(default="", max_length=120)
+    phone: Optional[str] = Field(default=None, max_length=30)
+
+
+@router.post("/api/admin/openrouter/codes/{cid}/name")
+async def name_code(cid: int, payload: NameRequest, request: Request):
+    auth_routes.require_admin(request)
+    with _engine().begin() as conn:
+        n = conn.execute(update(_codes).where(_codes.c.id == cid).values(student_name=payload.student_name.strip()[:120] or None,
+                                                                           **({} if payload.phone is None else {"phone": phone_of(payload.phone)}))).rowcount
+    if not n:
+        raise HTTPException(status_code=404, detail="ما في هالكود.")
+    return {"ok": True}
+
+
+# ---------------- student: activate on any device, balance, use ----------------
+class ActivateRequest(BaseModel):
+    code: str = Field(min_length=6, max_length=40)
+
+
+@router.post("/api/student/code/activate")
+async def activate(payload: ActivateRequest):
+    """The code can be typed on several phones; each phone gets its own session, all of them spend the SAME balance."""
+    session = secrets.token_urlsafe(32)
+    with _engine().begin() as conn:
+        r = conn.execute(select(_codes).where(_codes.c.code_hash == _sha(_norm(payload.code)), _codes.c.status.in_(("new", "active")))).first()
+        if not r:
+            raise HTTPException(status_code=400, detail="الكود غلط أو موقوف أو خلص رصيده. اطلب الكود من الأستاذ نبيل: 70114995.")
+        conn.execute(insert(_sessions).values(code_id=r.id, session_hash=_sha(session), created_at=_now()))
+        conn.execute(update(_codes).where(_codes.c.id == r.id).values(status="active", activated_at=r.activated_at or _now()))
+    return {"session": session}
+
+
+def row_by_session(s: str):
+    """The code behind a phone's session (new table first; the old one-phone column still works)."""
+    if not s:
+        return None
+    h = _sha(s)
+    with _engine().connect() as conn:
+        cid = conn.execute(select(_sessions.c.code_id).where(_sessions.c.session_hash == h)).scalar()
+        q = select(_codes).where(_codes.c.id == cid) if cid is not None else select(_codes).where(_codes.c.session_hash == h)
+        return conn.execute(q).first()
+
+
+def _row_for(request: Request):
+    r = row_by_session(request.headers.get("x-nabil-code-session", ""))
+    if not r:
+        raise HTTPException(status_code=401, detail="فعّل كودك أول.")
+    if r.status == "revoked":
+        raise HTTPException(status_code=403, detail="هالكود موقوف. اطلب كود جديد من الأستاذ نبيل: 70114995.")
+    return r
+
+
+async def _refresh(r) -> Dict[str, Any]:
+    """What is left, read from OpenRouter for this student's own key."""
+    key = _cipher().decrypt(r.key_encrypted.encode()).decode()
+    spent = r.spent_usd or 0.0
+    try:
+        resp = await asyncio.wait_for(_openrouter("GET", "/key", key), timeout=6)
+        if resp.status_code == 200:
+            spent = max(spent, float((resp.json().get("data") or {}).get("usage") or 0.0))      # usage only grows (keys never reset)
+    except Exception:
+        pass                                                            # OpenRouter silent for a moment: our own ledger still holds
+    import wallet                                                      # one ledger: OpenRouter's usage + the platform's charges
+    with _engine().begin() as conn:
+        conn.execute(update(_codes).where(_codes.c.id == r.id).values(spent_usd=spent, checked_at=_now()))
+        r2 = conn.execute(select(_codes).where(_codes.c.id == r.id)).first()
+        t = wallet.totals(r2, conn)
+        status = r2.status
+        if t["left_usd"] <= wallet.DUST and status == "active":
+            status = "exhausted"
+            conn.execute(update(_codes).where(_codes.c.id == r.id).values(status=status))
+        elif t["left_usd"] > wallet.DUST and status == "exhausted":     # closed on a momentary estimate, the fresh number says otherwise
+            status = "active"
+            conn.execute(update(_codes).where(_codes.c.id == r.id).values(status=status))
+    left = t["percent_left"]
+    return {"percent_left": left, "status": status, "stations": STATIONS, "package": r.package,
+            "label": PACKAGES[r.package]["label"], "services": PACKAGES[r.package]["services"]}
+
+
+@router.get("/api/student/code/balance")
+async def balance(request: Request):
+    return await _refresh(_row_for(request))
+
+
+async def refresh_before(r) -> None:
+    """The server's own balance check before every paid request. Without a key (old rows) the ledger alone decides."""
+    if r.key_encrypted:
+        try:
+            await _refresh(r)
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
+
+@router.post("/api/internal/student/openrouter-key")
+async def internal_student_key(request: Request):
+    """Server to server only (the wallet's shared secret): the OpenRouter key of this activated code, for the platform's own
+    AI calls on the student's behalf. Never reachable from a browser, never logged."""
+    import wallet
+    wallet._server(request)
+    r = row_by_session(request.headers.get("x-nabil-code-session", ""))
+    if r is None or r.status not in ("active", "exhausted") or not r.key_encrypted:
+        raise HTTPException(status_code=401, detail="كود الطالب غير صالح أو لا يملك مفتاح OpenRouter نشطاً.")
+    if r.status == "exhausted":
+        raise HTTPException(status_code=402, detail={"wallet": "empty", "message": wallet.NEW_CODE, "phone": "70114995"})
+    return {"key": _cipher().decrypt(r.key_encrypted.encode()).decode(), "provider": "openrouter"}
+
+
+def require_service(r, service: str) -> None:
+    """Each package opens only its own services — checked here on the server, never only on the screen."""
+    if service not in PACKAGES[r.package]["services"]:
+        raise HTTPException(status_code=403, detail=f"هالخدمة مش ضمن باقة {PACKAGES[r.package]['label']}.")
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+
+
+@router.post("/api/student/code/ask")
+async def ask(payload: AskRequest, request: Request):
+    """A question to Nabil on the student's OWN key: never another student's, never the platform's. Through the wallet:
+    price first, balance checked, charged once after success at what OpenRouter really cost."""
+    import wallet
+    r = _row_for(request)
+    require_service(r, "ask")
+    if r.status == "exhausted":
+        raise HTTPException(status_code=402, detail=SPENT_UP)
+    h = None
+    if wallet.enabled():
+        h = await wallet.hold(r, "ask", 1, request.headers.get("x-nabil-op", ""), request.headers.get("x-nabil-approve", "") == "1")
+    key = _cipher().decrypt(r.key_encrypted.encode()).decode()
+    ok, cost, answer = False, 0.0, ""
+    try:
+        try:
+            resp = await _openrouter("POST", "/chat/completions", key, {
+                "model": ASK_MODEL, "max_tokens": 1500, "usage": {"include": True},
+                "messages": [{"role": "system", "content": "أنت الأستاذ نبيل، أستاذ لبناني بتشرح بالعربي ببساطة وخطوة بخطوة."},
+                             {"role": "user", "content": payload.question}]})
+        except httpx.HTTPError:
+            raise HTTPException(status_code=503, detail=BUSY)
+        if resp.status_code == 429:
+            raise HTTPException(status_code=429, detail=BUSY)
+        if resp.status_code in (402, 403):                             # this key's limit is used up
+            with _engine().begin() as conn:
+                conn.execute(update(_codes).where(_codes.c.id == r.id).values(status="exhausted"))
+            raise HTTPException(status_code=402, detail=SPENT_UP)
+        if resp.status_code != 200:
+            raise HTTPException(status_code=503, detail=BUSY)
+        body = resp.json()
+        answer = ((body.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        cost = float((body.get("usage") or {}).get("cost") or 0.0)
+        ok = bool(answer)
+    finally:
+        await wallet.settle(h, ok, in_chars=len(payload.question), out_chars=len(answer), real_cost=cost, key_cost=cost,
+                            provider="openrouter-code-key", model=ASK_MODEL) if h else None
+    return {"answer": answer, **(await _refresh(r))}
+
+
+@router.get("/code")
+async def code_page():
+    """The student's page: type the code once, see what is left, ask Nabil."""
+    return FileResponse(Path(__file__).resolve().parent / "static" / "code.html")

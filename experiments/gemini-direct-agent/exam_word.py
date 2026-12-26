@@ -7,6 +7,7 @@ import re
 from typing import Any, Dict
 
 import exam_omr as O
+import exam_print as P
 import exam_sheets as S
 
 _SUP = str.maketrans("0123456789+-=()nxi", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿˣⁱ")
@@ -33,7 +34,7 @@ def _group(s: str, i: int):
 
 
 def latex_text(t: str) -> str:
-    s = str(t or "")
+    s = re.sub(r"\\\\(?=[A-Za-z])", r"\\", str(t or ""))         # \\circ (escaped twice) → \circ
     for k in sorted([k for k in _SYM if "{" in k], key=len, reverse=True):
         s = s.replace("\\" + k, _SYM[k])
     out, i = [], 0
@@ -53,6 +54,9 @@ def latex_text(t: str) -> str:
                     j = s.index("]", i); n = s[i + 1:j]; i = j + 1
                 a, i = _group(s, i); a = latex_text(a)
                 out.append(({"3": "∛", "4": "∜"}.get(n, "√")) + (a if re.fullmatch(r"\w+", a) else f"({a})"))
+            elif name in ("widehat", "hat"):
+                a, i = _group(s, i)
+                out.append(latex_text(a) + "\u0302")
             elif name in ("text", "mathrm", "mathbf", "textbf", "operatorname", "mathit", "vec", "overline", "boxed"):
                 a, i = _group(s, i)
                 out.append(latex_text(a) + ("⃗" if name == "vec" else ""))
@@ -66,7 +70,13 @@ def latex_text(t: str) -> str:
                 out.append(_SYM.get(name, name))
             continue
         if c in "^_":
-            a, i = _group(s, i + 1)
+            if s[i + 1:i + 2] == "\\":                               # x^\circ: the superscript is a command
+                m = re.match(r"\\[A-Za-z]+", s[i + 1:])
+                a, i = (m.group(0), i + 1 + len(m.group(0))) if m else _group(s, i + 1)
+                if a == "\\circ":
+                    out.append("°"); continue
+            else:
+                a, i = _group(s, i + 1)
             a = latex_text(a)
             tr = a.translate(_SUP if c == "^" else _SUB)
             out.append(tr if all(ch not in "abcdefghjklmopqrstuvwyz" for ch in a) else (("^" if c == "^" else "_") + f"({a})"))
@@ -108,11 +118,11 @@ def _doc(ex: Dict[str, Any], what: str):
                 r._r.get_or_add_rPr().append(r._r.makeelement(qn("w:bCs"), {}))
         return p
 
-    m = ex["meta"]
+    m, w = ex["meta"], P.W(ex)
     t = doc.add_table(rows=1, cols=3); t.style = "Table Grid"
-    cells = [f"المدرسة: ..................\nالصف: {m.get('grade')} {m.get('klass') or ''}",
-             f"{what}\n{m.get('subject')} — مسابقة رقم {ex['id']}",
-             f"المدّة: {m.get('duration')} دقيقة\nالعلامة: {O.fmt(m.get('total', 20))}"]
+    cells = [f"{w['school']}: ..................\n{w['grade']}: {m.get('grade')} {m.get('klass') or ''}",
+             f"{what}\n{m.get('subject')} — {w['no']} {ex['id']}",
+             f"{w['duration']}: {m.get('duration')} {w['min']}\n{w['total']}: {O.fmt(m.get('total', 20))}"]
     for c, txt in zip(t.rows[0].cells, cells):
         c.text = ""
         p = c.paragraphs[0]; p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -120,47 +130,65 @@ def _doc(ex: Dict[str, Any], what: str):
     if rtl:
         tblPr = t._tbl.tblPr; tblPr.append(tblPr.makeelement(qn("w:bidiVisual"), {}))
     para()
+
+    def figure(q):
+        """The exercise's figure, as a picture in the Word file (drawn and checked by code)."""
+        f = q.get("fig")
+        if not f or not f.get("svg"):
+            return
+        try:
+            import pymupdf
+            d = pymupdf.open(stream=f["svg"].encode(), filetype="svg")
+            png = d[0].get_pixmap(dpi=170).tobytes("png")
+            doc.add_paragraph().alignment = WD_ALIGN_PARAGRAPH.CENTER
+            doc.paragraphs[-1].add_run().add_picture(io.BytesIO(png), width=Cm(9))
+        except Exception:
+            pass
+    para.figure = figure
     return doc, para
 
 
 def paper_docx(ex: Dict[str, Any]) -> bytes:
-    exam = ex["exam"]
-    doc, para = _doc(ex, "مسابقة")
+    exam, w = ex["exam"], P.W(ex)
+    doc, para = _doc(ex, w["exam"])
     for x in exam.get("instructions") or []:
         para(latex_text(x))
-    para("أجب على ورقة الإجابة: عبّي دائرة واحدة لكل سؤال من القسم الأول، واكتب حلّ التمارين بالمربعات.", bold=True)
+    para(w["howto"], bold=True)
     mcq = [q for q in exam["questions"] if q["type"] == "mcq"]
     if mcq:
-        para(f"القسم الأول: اختر الإجابة الصحيحة ({O.fmt(sum(q['marks'] for q in mcq))} علامات)", bold=True, size=13)
+        para(f"{w['part1']} ({O.fmt(sum(q['marks'] for q in mcq))} {w['marks']})", bold=True, size=13)
         for q in mcq:
             para(f"{q['label']}. {latex_text(q['stem'])}   ({O.fmt(q['marks'])})")
+            para.figure(q)
             para("      " + "      ".join(f"{S.OPTS[k]}. {latex_text(o)}" for k, o in enumerate(q["options"])))
     for q in exam["questions"]:
         if q["type"] == "mcq":
             continue
-        para(f"{q['label']} ({O.fmt(q['marks'])} علامات)", bold=True, size=13)
+        para(f"{q['label']} ({O.fmt(q['marks'])} {w['marks']})", bold=True, size=13)
         for line in latex_text(q["stem"]).split("\n"):
             para(line)
+        para.figure(q)
         for p in q.get("parts") or []:
             para(f"{p['label']}) {latex_text(p['text'])}")
-    para("— انتهت الأسئلة — بالتوفيق —", center=True)
+    para(w["end"], center=True)
     buf = io.BytesIO(); doc.save(buf); return buf.getvalue()
 
 
 def scheme_docx(ex: Dict[str, Any]) -> bytes:
-    exam = ex["exam"]
-    doc, para = _doc(ex, "أسس التصحيح")
+    exam, w = ex["exam"], P.W(ex)
+    doc, para = _doc(ex, w["scheme"])
     mcq = [q for q in exam["questions"] if q["type"] == "mcq"]
     if mcq:
-        para("القسم الأول", bold=True, size=13)
+        para(w["sec1"], bold=True, size=13)
         for q in mcq:
             para(f"{q['label']}: {q['key']}   ({O.fmt(q['marks'])})")
     for q in exam["questions"]:
         if q["type"] == "mcq":
             continue
-        para(f"{q['label']} ({O.fmt(q['marks'])} علامات)", bold=True, size=13)
+        para(f"{q['label']} ({O.fmt(q['marks'])} {w['marks']})", bold=True, size=13)
+        para.figure(q)
         if q.get("answer"):
-            para("الحل:", bold=True)
+            para(w["sol"] + ":", bold=True)
             for line in latex_text(q["answer"]).split("\n"):
                 para(line)
         for p in q["scheme"]:

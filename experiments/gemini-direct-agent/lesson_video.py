@@ -202,7 +202,9 @@ function pointToCurrentBoardItem(t,k){{
   for(let i=0;i<nodes.length;i++)if(t>=s.items_at[i])idx=i;
   const el=nodes[idx], r=el.getBoundingClientRect(), br=board.getBoundingClientRect();
   if(r.width<2||r.height<2){{svg.style.opacity=0;return}}
-  const x=Math.max(br.left+24,Math.min(br.right-24,r.left+r.width*.5));
+  // the tip rests where the line starts (right edge for Arabic, left for English/French), like a teacher reading along
+  const rtl=getComputedStyle(el).direction==='rtl'||/[\u0600-\u06FF]/.test(el.textContent||'');
+  const x=Math.max(br.left+24,Math.min(br.right-24,rtl?r.right-16:r.left+16));
   const y=Math.max(br.top+24,Math.min(br.bottom-24,r.top+r.height*.52));
   const stick=document.getElementById('stick'),shadow=document.getElementById('stick-shadow'),tip=document.getElementById('stick-tip');
   stick.setAttribute('x2',x);stick.setAttribute('y2',y);
@@ -379,6 +381,14 @@ def reserve(lesson_id: str, lang: str) -> str:
     with LOCK:
         JOBS[jid] = {"id": jid, "lesson_id": lesson_id, "lang": lang, "status": "queued", "progress": 0, "message": "", "created": time.time()}
     return jid
+
+
+def cancel_voicing(message: str) -> None:
+    """A job still waiting for its voices gives way (its voices keep being made and saved for later)."""
+    with LOCK:
+        for j in JOBS.values():
+            if j["status"] in ("queued", "voicing"):
+                j.update(status="failed", progress=0, message=message, updated=time.time())
 
 
 def fail(jid: str, message: str) -> None:

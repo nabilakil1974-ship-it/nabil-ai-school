@@ -53,6 +53,8 @@ with sync_playwright() as p:
     pg.locator("#lessons input").nth(0).check(); pg.locator("#lessons input").nth(1).check()
     pg.select_option("#diff", "hard"); pg.fill("#klass", "الثالث ثانوي أ")
     pg.fill("#studs", "15 محمد عمر\n2 سارة حسن\n3 علي")
+    check(pg.input_value("#sheet") == "lined", "the default answer sheet is one ruled sheet for everybody (front/back)")
+    pg.select_option("#sheet", "boxes")                       # this first exam: a personal sheet with a box per exercise
     pg.click("#doMake"); pg.wait_for_selector("#mm .links", timeout=20000)
     txt = pg.inner_text("#mm")
     check("مسابقة رقم 1" in txt, "exam No. 1 made, with print links")
@@ -73,7 +75,11 @@ with sync_playwright() as p:
     check("جدول التغيرات" in "\n".join(p.text for p in d.paragraphs), "and the marking scheme too")
     pg.select_option("#subject", "physics"); pg.wait_for_timeout(200)
     pg.fill("#custom", "قانون نيوتن الثاني"); pg.fill("#studs", "")
+    pg.select_option("#sheet", "lined")
     pg.click("#doMake"); pg.wait_for_function("document.querySelector('#mm').innerText.includes('مسابقة رقم 2')", timeout=20000)
+    check(main.exam_store().get(2)["layout"].get("kind") == "lined", "exam No. 2 comes with the ruled front/back sheet")
+    sh = pg.request.get(U + [h for h in pg.eval_on_selector_all("#mm .links a", "e=>e.map(a=>a.getAttribute('href'))") if "/sheets" in h][0]).text()
+    check(sh.count('class="sheet"') == 2 and "وجه وقفا" in sh, "its print page is one sheet (front and back) to copy for the class")
     check(main.exam_store().get(2)["meta"]["lessons"] == ["قانون نيوتن الثاني"] and "الفيزياء" in main.exam_store().get(2)["meta"]["subject"],
           "a lesson that is not in our list (physics, typed by the teacher) makes exam No. 2")
     check("CRDP" in LAST_PROMPT[0] and "قانون نيوتن الثاني" in LAST_PROMPT[0], "and is written from the official curriculum for that lesson")

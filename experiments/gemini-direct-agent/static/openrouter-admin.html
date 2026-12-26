@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NABIL AI — أكواد الطلاب</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:760px;margin:24px auto;padding:14px;line-height:1.7;background:#f7f7f7;color:#171717}
+main{background:#fff;padding:20px;border-radius:14px;border:1px solid #ddd;margin-bottom:14px}
+button,input,select{font:inherit;padding:10px;border-radius:8px;border:1px solid #aaa;box-sizing:border-box}
+input,select{width:100%}button{background:#171717;color:#fff;cursor:pointer}button:disabled{opacity:.5}
+.row{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#out{margin-top:12px;white-space:pre-wrap}.code{direction:ltr;font-family:monospace;font-size:1.3em;letter-spacing:1px}
+table{width:100%;border-collapse:collapse;font-size:.92em}td,th{border-bottom:1px solid #eee;padding:6px;text-align:right}
+.s-new{color:#1f6feb}.s-active{color:#1a7f37}.s-exhausted{color:#9a6700}.s-revoked{color:#cf222e}
+.small{font-size:.85em;padding:5px 8px;margin:2px}
+.note{color:#555;font-size:.92em}
+section table,#prices table{display:block;overflow-x:auto;max-width:100%}body{overflow-x:hidden}
+@media(max-width:700px){#codes thead{display:none}#codes,#codes tbody,#codes tr{display:block}#codes tr{border:1px solid #ddd;border-radius:12px;padding:8px 10px;margin:10px 0}#codes td{display:inline-block;border:0;padding:3px 6px;vertical-align:top}#codes td:nth-child(2),#codes td:nth-child(3),#codes td:nth-child(8),#codes td:nth-child(9){display:block}#codes td:nth-child(7){font-weight:800}#codes td:nth-child(7)::before{content:"الباقي ";font-weight:400}#codes td:nth-child(6)::before{content:"الرصيد "}}
+</style></head>
+<body>
+<main>
+<h2>🔑 كود جديد لطالب</h2>
+<label for="admin">رمز الإدارة (بتكتبو مرّة وحدة، بينحفظ على هالجهاز) — <a href="https://dashboard.render.com/web/srv-dcgoioegekts73fm3b0g/env" target="_blank" rel="noopener">وين بلاقيه؟</a> اسمه هونيك NABIL_ADMIN_TOKEN</label><input id="admin" type="password" autocomplete="off">
+<label for="sname">اسم الطالب (لتلاقي كودو إذا نسيه)</label><input id="sname" autocomplete="off" maxlength="120">
+<label for="sphone">رقم هاتف الطالب (واتساب)</label><input id="sphone" type="tel" inputmode="tel" dir="ltr" autocomplete="off" maxlength="30" placeholder="70 123 456"><div id="has" role="status"></div>
+<div class="row">
+ <input id="pkg" type="hidden" value="ALL">
+ <div><label for="amount">الرصيد بالدولار (كل شي بالمنصة مفتوح، وبينصرف من هالرصيد)</label><input id="amount" type="number" min="0.5" step="0.5" value="5" inputmode="decimal"></div>
+</div>
+<p class="note">بيعمل مفتاح OpenRouter جديد بهالسقف (بلا تجديد) وكود جديد مربوط فيه. اشحن OpenRouter عحسابك متل العادة.</p>
+<button id="create">إنشاء مفتاح وكود جديد</button>
+<div id="out" role="status"></div>
+</main>
+<main>
+<h2>📋 الأكواد <button class="small" id="reload">تحديث</button> <button class="small" id="csv">تنزيل Excel</button></h2>
+<input id="find" placeholder="🔎 دوّر برقم الهاتف أو الاسم أو الكود" autocomplete="off">
+<table id="codes"><thead><tr><th>#</th><th>الطالب والهاتف</th><th>الكود</th><th>مفتاح OpenRouter</th><th>الباقة</th><th>الرصيد</th><th>الباقي</th><th>الحالة وآخر استعمال</th><th></th></tr></thead><tbody id="list"></tbody></table>
+</main>
+<p class="note">مفتاح Ali التجريبي محفوظ متل ما هو.</p>
+<script>
+const $=id=>document.getElementById(id);
+const ST={new:'جديد — ما تفعّل',active:'مفعّل',exhausted:'خلص رصيده',revoked:'ملغى'};
+const tok=()=>{const t=$('admin').value.trim();if(t)localStorage.nabilAdmin=t;return t||localStorage.nabilAdmin||''};
+async function api(path,opt={}){const r=await fetch(path,{...opt,headers:{'Content-Type':'application/json','x-nabil-admin':tok()}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:('HTTP '+r.status));return d}
+let rows=[];
+async function load(){try{const d=await api('/api/admin/openrouter/codes');rows=d.codes;draw()}catch(e){$('list').innerHTML=`<tr><td colspan="9">${e.message}</td></tr>`}}
+function esc(x){return String(x??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]))}
+// 03 / 0096170… / +961 70 … and Arabic digits: the same number, as the server keeps it
+function tel(p){let d=String(p||'').replace(/[٠-٩]/g,x=>'٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('961')&&d.length>=10)d=d.slice(3);return d.replace(/^0+/,'')}
+function ago(t){if(!t)return'ما استعملو بعد';const m=Math.round((Date.now()-new Date(t))/60000);return m<60?'استعملو من '+Math.max(m,1)+' دقيقة':m<2880?'استعملو من '+Math.round(m/60)+' ساعة':'استعملو من '+Math.round(m/1440)+' يوم'}
+// This number already has a code: shown before a second one is made (and to give a lost code back).
+function known(){const t=tel($('sphone').value),L=t.length>5?rows.filter(c=>c.phone===t&&c.status!=='revoked'):[];$('has').innerHTML=L.map(c=>`<div style="margin:8px 0;padding:10px;border-radius:10px;background:${c.status==='exhausted'?'#fff4d6':'#e6f6ea'}">📞 هالرقم معو كود: <b>${esc(c.student_name)||'بلا اسم'}</b> <span class="code">${c.code}</span><br>${c.amount}$ — الباقي ${c.percent_left??'—'}% — ${ST[c.status]} — ${ago(c.last_used)} <button class="small" data-copy="${c.code}">نسخ الكود</button></div>`).join('');return L}
+function draw(){known();const q=($('find').value||'').trim().toLowerCase(),qt=/[\d٠-٩]/.test(q)&&!/[a-z]/.test(q)?tel(q):'';$('list').innerHTML=rows.filter(c=>!q||(qt.length>2&&(c.phone||'').includes(qt))||(c.student_name||'').toLowerCase().includes(q)||c.code.toLowerCase().includes(q)).map(c=>`<tr><td>${c.id}</td><td>${esc(c.student_name)||'—'} <button class="small" data-name="${c.id}" aria-label="تعديل الاسم والهاتف">✎</button>${c.phone?`<br><a dir="ltr" href="https://wa.me/${c.phone.length<=8?'961':''}${c.phone}" target="_blank" rel="noopener">${c.phone}</a>`:''}</td><td class="code">${c.code}</td><td dir="ltr">${esc(c.key_name)}</td><td>${c.package}</td><td>${c.amount}$</td><td>${c.percent_left==null?'—':c.percent_left+'%'}</td><td class="s-${c.status}">${ST[c.status]||c.status}<br><small>${ago(c.last_used)}</small></td><td><button class="small" data-copy="${c.code}">نسخ</button>${c.status==='active'?`<button class="small" data-unbind="${c.id}">تسجيل خروج كل الأجهزة (${c.devices||0})</button>`:''}${c.status!=='revoked'?`<button class="small" data-revoke="${c.id}">إلغاء</button>`:''}</td></tr>`).join('')}
+$('create').onclick=async()=>{
+ const amount=+$('amount').value,pkg=$('pkg').value;if(!tok()){$('out').textContent='أدخل رمز الإدارة.';return}
+ if(!(amount>0)){$('out').textContent='اكتب رصيد الطالب.';return}
+ const alive=known().find(c=>c.status==='active'||c.status==='new');
+ if(!confirm((alive?`انتبه: هالرقم معو كود بعدو شغّال (${alive.code}، الباقي ${alive.percent_left??100}%).\n`:'')+`إنشاء كود برصيد ${amount}$؟`))return;
+ $('create').disabled=true;$('out').textContent='عم يعمل المفتاح والكود…';
+ try{const d=await api('/api/admin/openrouter/codes',{method:'POST',body:JSON.stringify({package:pkg,amount,request_id:crypto.randomUUID(),student_name:$('sname').value,phone:$('sphone').value})});
+  $('out').innerHTML=`✅ الكود جاهز — ابعتو للطالب:<div class="code">${d.code}</div><button class="small" data-copy="${d.code}">نسخ الكود</button>`;load()}
+ catch(e){$('out').textContent='❌ '+e.message}finally{$('create').disabled=false}};
+document.addEventListener('click',async e=>{const b=e.target;
+ if(b.dataset.copy){try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='✓ انتسخ'}catch(_){prompt('انسخ الكود:',b.dataset.copy)}}
+ if(b.dataset.revoke&&confirm('إلغاء هالكود؟ المفتاح بيتوقّف عند OpenRouter وما بيرجع.')){try{await api(`/api/admin/openrouter/codes/${b.dataset.revoke}/revoke`,{method:'POST'});load()}catch(x){alert(x.message)}}
+ if(b.dataset.name){const v=prompt('اسم الطالب:',(rows.find(r=>r.id==b.dataset.name)||{}).student_name||'');const ph=v===null?null:prompt('رقم هاتفو:',(rows.find(r=>r.id==b.dataset.name)||{}).phone||'');if(v!==null){try{await api(`/api/admin/openrouter/codes/${b.dataset.name}/name`,{method:'POST',body:JSON.stringify({student_name:v,phone:ph})});load()}catch(x){alert(x.message)}}}
+ if(b.dataset.unbind&&confirm('تسجيل خروج كل الأجهزة يلّي فاتت بهالكود؟ الرصيد بيضل متل ما هو، والطالب بيرجع يكتب كودو عجهازو.')){try{await api(`/api/admin/openrouter/codes/${b.dataset.unbind}/unbind`,{method:'POST'});load()}catch(x){alert(x.message)}}});
+$('reload').onclick=load;$('find').oninput=draw;$('sphone').oninput=known;
+$('csv').onclick=()=>{const h='id,student,phone,key_name,code,package,amount_usd,percent_left,status,created_at,activated_at\n';const csv=h+rows.map(c=>['"'+String(c.student_name||'').replace(/"/g,'""')+'"',c.phone||'',c.key_name].reduce((a,x)=>a.concat([x]),[c.id]).concat([c.code,c.package,c.amount,c.percent_left??'',c.status,c.created_at||'',c.activated_at||'']).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='nabil-codes.csv';a.click()};
+$('admin').onchange=load;if(localStorage.nabilAdmin){$('admin').placeholder='محفوظ على هالجهاز ✓';load()}
+
+/* الأسعار: كل خدمة، كلفتها الحقيقية، سعرها، الهامش — قابلة للتعديل */
+let PT={};
+async function loadPrices(){try{const d=await api('/api/admin/wallet/prices');const P=d.prices;$('mult').value=d.rates.multiplier;PT={};d.table.forEach(t=>PT[t.service]={...t,...P[t.service]});
+ $('prices').innerHTML=d.table.map(t=>{const p=P[t.service];const inp=p.kind==='fixed'?`<input data-price="${t.service}" value="${p.price??''}" placeholder="${t.price}" size="5" dir="ltr" inputmode="decimal">$<br><small>${t.rule}</small>`:`<small>${t.rule}</small>`;return `<tr><td>${t.label}</td><td>${t.per}</td><td>${t.real_paid}$ <small>(مجاني: 0)</small></td><td>${inp}</td><td data-margin="${t.service}"></td></tr>`}).join('');
+ document.querySelectorAll('#prices input').forEach(i=>i.oninput=margins);margins();
+ $('wstate').textContent=(d.enabled?'المحفظة شغّالة':'المحفظة موقوفة (NABIL_WALLET=off)')+' — الأسعار الجديدة بتصير فوراً عكل المنصة بس تكبس «حفظ الأسعار».'}catch(e){$('prices').innerHTML=`<tr><td colspan="5">${e.message}</td></tr>`}}
+function margins(){for(const s in PT){const t=PT[s],q=x=>document.querySelector(`[data-${x}="${s}"]`);let price,real=t.real_paid;
+ const mu=+$('mult').value||2;price=t.kind==='fixed'&&q('price').value!==''?+q('price').value:real*mu;
+ const m=price-real,c=document.querySelector(`[data-margin="${s}"]`);c.textContent=(t.kind==='fixed'?'':'≈ ')+m.toFixed(4)+'$ ('+(price?Math.round(100*m/price):0)+'%)'+(t.kind==='fixed'?'':' — عالمجاني كلّو ربح');c.style.color=m<0?'#cf222e':''}}
+async function savePrices(){const prices={};document.querySelectorAll('[data-price]').forEach(i=>prices[i.dataset.price]={price:i.value.trim()===''?null:+i.value});
+ try{await api('/api/admin/wallet/prices',{method:'PUT',body:JSON.stringify({prices,rates:{multiplier:+$('mult').value||2}})});await loadPrices();$('wstate').textContent='✅ انحفظت الأسعار، وصارت شغّالة هلّق.'}catch(e){alert(e.message)}}
+/* دفعات Whish */
+const WS={pending:'بانتظار الدفع',failed:'فشل الدفع',paid:'مدفوع — عم ينعمل الكود',review:'⚠️ بدها قرارك',rejected:'مرفوض',issued:'✅ انعمل الكود'};
+function whishBox(){const s=document.createElement('section');s.innerHTML='<h2>دفعات Whish <button class="small" id="wload">تحديث</button></h2><p id="wsum" class="note"></p><div style="overflow:auto"><table><thead><tr><th>التاريخ</th><th>الطالب</th><th>المبلغ (دفع)</th><th>الحالة</th><th>الكود والبريد</th><th></th></tr></thead><tbody id="wrows"></tbody></table></div>';document.body.appendChild(s);$('wload').onclick=whishLoad;whishLoad();
+ $('wrows').onclick=async e=>{const b=e.target;if(!b.dataset.w)return;const q={approve:'تأكدت إن الدفعة وصلت، وبدك تعمل الكود؟',reject:'رفض هالدفعة؟ ما بينعمل كود، ورد المصاري عليك.',resend:'إعادة إرسال الكود عالإيميل؟'}[b.dataset.w];if(!confirm(q))return;b.disabled=true;try{await api('/api/admin/whish/orders/'+b.dataset.id+'/'+b.dataset.w,{method:'POST'});await whishLoad()}catch(x){alert(x.message);b.disabled=false}}}
+async function whishLoad(){try{const d=await api('/api/admin/whish/orders');$('wsum').textContent=`مدفوع: ${d.paid} عملية، المجموع ${d.total}$ — بدها قرارك: ${d.review}`;
+ $('wrows').innerHTML=d.orders.map(o=>`<tr><td>${new Date(o.createdAt).toLocaleString('ar-LB')}${o.sandbox?'<br><small>تجربة</small>':''}</td><td>${esc(o.name)||'—'}<br><small dir="ltr">${esc(o.phone)}<br>${esc(o.email)}</small></td><td>${o.amount}$${o.price!==o.amount?`<br><small>دفع ${o.price}$</small>`:''}${o.ref?`<br><small>عبر ${esc(o.ref)}</small>`:''}</td><td>${WS[o.status]||esc(o.status)}${o.reason?`<br><small>${esc(o.reason)}${o.payerPhone?' ('+esc(o.payerPhone)+')':''}</small>`:''}</td><td class="code">${esc(o.code)}${o.status==='issued'?`<br><small>${o.emailed?'انبعت ✓':'ما انبعت بعد'+(o.mailError?': '+esc(o.mailError):'')}</small>`:''}</td><td>${o.status==='review'?`<button class="small" data-w="approve" data-id="${o.externalId}">موافق</button> <button class="small" data-w="reject" data-id="${o.externalId}">رفض</button>`:o.status==='issued'?`<button class="small" data-w="resend" data-id="${o.externalId}">إعادة الإرسال</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6">ما في دفعات بعد.</td></tr>'}catch(e){$('wsum').textContent=e.message}}
+/* روابط الأساتذة (شركاء) */
+function partnerBox(){const s=document.createElement('section');s.innerHTML='<h2>روابط الأساتذة <button class="small" id="tload">تحديث</button></h2><p id="tnote" class="note"></p><p><input id="tname" placeholder="اسم الأستاذ" size="14"> <input id="tphone" placeholder="رقم Whish تبعه" dir="ltr" size="11" inputmode="tel"> <input id="tref" placeholder="اسم الرابط (اختياري) مثل ahmad" dir="ltr" size="18"> <button id="tadd">إنشاء</button></p><div style="overflow:auto"><table><thead><tr><th>الأستاذ</th><th>زيارات</th><th>طلاب</th><th>دفعات (تجديد)</th><th>المدفوع</th><th>حصته</th><th>قبض</th><th>باقيله</th><th></th></tr></thead><tbody id="trows"></tbody></table></div>';document.body.appendChild(s);$('tload').onclick=partnerLoad;
+ $('tadd').onclick=async()=>{const b=$('tadd');b.disabled=true;try{await api('/api/admin/whish/teachers',{method:'POST',body:JSON.stringify({name:$('tname').value,phone:$('tphone').value,ref:$('tref').value})});$('tname').value=$('tphone').value=$('tref').value='';await partnerLoad()}catch(x){alert(x.message)}finally{b.disabled=false}};
+ $('trows').onclick=async e=>{const b=e.target,r=b.dataset.tr;if(!r)return;
+  if(b.dataset.copy){const t=b.dataset.copy;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{const o=b.textContent;b.textContent='انتسخ ✓';setTimeout(()=>b.textContent=o,1500)},()=>prompt('انسخ:',t));return}
+  try{if(b.dataset.t==='pay'){const a=prompt('قديش بعتّله عبر Whish؟ (بالدولار)',b.dataset.due);if(!a)return;await api('/api/admin/whish/teachers/'+r+'/payout',{method:'POST',body:JSON.stringify({amount:+a})})}
+  else{if(!confirm(b.dataset.t==='stop'?'توقيف رابط هالأستاذ؟ الطلاب ما بقى ياخدوا حسم ولا هو حصة.':'إعادة تشغيل الرابط؟'))return;await api('/api/admin/whish/teachers/'+r+'/'+b.dataset.t,{method:'POST'})}await partnerLoad()}catch(x){alert(x.message)}}
+ partnerLoad()}
+async function partnerLoad(){try{const d=await api('/api/admin/whish/teachers');$('tnote').textContent=`الطالب اللي بيفوت من رابط الأستاذ بياخد حسم ${d.discount}%، والأستاذ بياخد ${d.share}% من كل دفعة، والتجديد كمان. دفعات الأستاذ لحاله بتاخد الحسم بس. «دفعتله» بيسجّل بس، ما بيبعت مصاري.`;
+ $('trows').innerHTML=d.teachers.map(t=>{const L=d.site+'/pay.html?ref='+t.ref,P=d.site+'/partner.html#'+t.ref+'.'+t.key;return `<tr${t.active?'':' style="opacity:.55"'}><td><b>${H(t.name)}</b><br><small dir="ltr">${H(t.phone)} · ${H(t.ref)}</small>${t.own?`<br><small>دفعاته هو: ${t.own}</small>`:''}<br><button class="small" data-tr="${t.ref}" data-copy="${H(L)}">رابط الطلاب</button> <button class="small" data-tr="${t.ref}" data-copy="${H(P)}">صفحته السرية</button></td><td>${t.visits}</td><td>${t.students}</td><td>${t.payments} (${t.renewals})</td><td dir="ltr">${t.total}$</td><td dir="ltr">${t.earned}$</td><td dir="ltr">${t.paidOut}$</td><td dir="ltr"><b>${t.due}$</b></td><td><button class="small" data-tr="${t.ref}" data-t="pay" data-due="${t.due}">دفعتله</button> <button class="small" data-tr="${t.ref}" data-t="${t.active?'stop':'start'}">${t.active?'توقيف':'تشغيل'}</button></td></tr>`}).join('')||'<tr><td colspan="9">ما في أساتذة بعد.</td></tr>'}catch(e){$('tnote').textContent=e.message}}
+/* قياس كلفة التصحيح قبل/بعد على نفس الأوراق */
+function compareBox(){const s=document.createElement('section');s.innerHTML='<h2>قياس كلفة التصحيح: قبل / بعد</h2><p class="note">بيصحّح نفس الملف مرتين (الطريقة القديمة ثم الاقتصادية) على مفتاح الصف تبعك، وبيقارن الكلفة والعلامات. ابدأ بورقتين أو ثلاثة.</p><input id="cmpe" placeholder="رقم المسابقة" inputmode="numeric" size="6"> <input id="cmpf" type="file" accept="application/pdf,image/*"> <button id="cmpgo">ابدأ القياس</button><div id="cmpout" role="status"></div>';document.body.appendChild(s);
+ $('cmpgo').onclick=async()=>{const f=$('cmpf').files[0],e=+$('cmpe').value;if(!f||!e){$('cmpout').textContent='اكتب رقم المسابقة واختار ملف الأوراق.';return}if(!confirm('القياس بيصرف من رصيد مفتاح الصف. نبدأ؟'))return;$('cmpgo').disabled=true;$('cmpout').textContent='عم يصحّح مرتين…';
+  try{const r=await fetch('/api/admin/exams/'+e+'/compare-grading',{method:'POST',headers:{'x-nabil-admin':tok(),'x-file-name':encodeURIComponent(f.name)},body:f});const j=await r.json();if(!r.ok)throw new Error(j.detail||'HTTP '+r.status);
+   let d;do{await new Promise(z=>setTimeout(z,4000));d=await api('/api/admin/compare-grading/'+j.id)}while(d.status==='running');if(d.status!=='done')throw new Error(d.error||'فشل');
+   const L=(t,x)=>`<tr><td>${t}</td><td>${x.sheets}</td><td>${x.usd.toFixed(4)}$</td><td>${x.usd_per_sheet==null?'—':x.usd_per_sheet.toFixed(4)+'$'}</td><td>${x.failed_readings}</td></tr>`;
+   $('cmpout').innerHTML=`<table><tr><th></th><th>أوراق</th><th>الكلفة</th><th>للورقة</th><th>للأستاذ</th></tr>${L('قبل',d.before)}${L('بعد',d.after)}</table><p>التوفير: ${d.saving_percent}% — علامات متطابقة: ${d.same_marks}، مختلفة: ${d.different_marks} — انتقل للمصحّح القوي: ${d.after.escalated} من ${d.after.exercises} تمرين.</p>`}
+  catch(x){$('cmpout').textContent='❌ '+x.message}finally{$('cmpgo').disabled=false}}}
+function exactBox(){const s=document.createElement('section');s.innerHTML='<h2>مطابقة الحساب مع OpenRouter <button class="small" id="xload">تحديث</button></h2><p class="note">«عدّاد OpenRouter» هو اللي صرفه مفتاح الطالب فعلياً عندهم. «المسجّل عنّا» لازم يكون قدّه، و«النسبة» لازم تكون 2. الخدمات الجاهزة اللي ما بتكلّف شي مش محسوبة بالنسبة.</p><div id="xlist"></div>';document.body.appendChild(s);$('xload').onclick=exactLoad;exactLoad()}
+async function exactLoad(){try{const d=await api('/api/admin/wallet/report'),f=x=>(x||0).toFixed(4)+'$',L=d.codes.filter(c=>c.openrouter_counter_usd||c.recorded_usd||c.ratio);$('xlist').innerHTML=L.length?'<table><tr><th>#</th><th>الطالب</th><th>عدّاد OpenRouter</th><th>المسجّل عنّا</th><th>الفرق</th><th>النسبة</th></tr>'+L.map(c=>{const g=c.openrouter_counter_usd-c.recorded_usd,bad=Math.abs(g)>Math.max(.01,.05*c.openrouter_counter_usd);return `<tr><td>${c.id}</td><td>${H(c.student_name)}</td><td dir="ltr">${f(c.openrouter_counter_usd)}</td><td dir="ltr">${f(c.recorded_usd)}</td><td dir="ltr">${bad?'⚠️ ':'✅ '}${f(g)}</td><td dir="ltr">${c.ratio==null?'—':(Math.abs(c.ratio-2)<.02?'✅ ':'⚠️ ')+'×'+c.ratio}</td></tr>`}).join('')+'</table>':'<p>ما في استعمال بعد.</p>'}catch(e){$('xlist').textContent=e.message}}
+function pptxBox(){const s=document.createElement('section');s.innerHTML='<h2>سجل PowerPoint (للمطوّر) <button class="small" id="pload">تحديث</button></h2><p class="note">كل خطوة بوقتها الحقيقي، مع أوامر الشل ومخرجاتها والخطأ الفعلي ورقم الطلب عند OpenRouter. الطلاب ما بيشوفوه.</p><div id="plist"></div><div id="plog" dir="auto"></div>';document.body.appendChild(s);$('pload').onclick=pptxLoad;pptxLoad()}
+const H=x=>String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function pptxLoad(){try{const d=await api('/api/admin/powerpoint/jobs');$('plist').innerHTML=d.jobs.length?'<table><tr><th>الدرس</th><th>الحالة</th><th>شرائح / صور</th><th>المدة</th><th>كلفة / سعر</th><th></th></tr>'+d.jobs.map(j=>`<tr><td>${H(j.title)} — ${H(j.grade)}</td><td>${({completed:'✅ نجح',failed:'❌ فشل',running:'⏳ شغّال',queued:'⏳ بالدور',finalizing:'⏳ حفظ'})[j.status]||H(j.status)}<br>${H(j.error)}</td><td>${j.slides||0} / ${j.media||0}</td><td dir="ltr">${Math.floor(j.seconds/60)}:${String(j.seconds%60).padStart(2,'0')}</td><td dir="ltr">${(j.actual_cost_usd||0).toFixed(3)}$ / ${(j.charged_usd||0).toFixed(3)}$</td><td><button class="small" data-pj="${H(j.id)}">السجل</button></td></tr>`).join('')+'</table>':'<p>ما في طلبات بعد.</p>'}catch(e){$('plist').textContent=e.message}}
+document.addEventListener('click',async e=>{const id=e.target.dataset&&e.target.dataset.pj;if(!id)return;const d=await api('/api/admin/powerpoint/jobs/'+encodeURIComponent(id)),t0=d.steps.length?new Date(d.steps[0].at):0,best={};d.steps.forEach(x=>best[x.stage]=x);
+ $('plog').innerHTML='<table><tr><th>#</th><th>المرحلة</th><th>النتيجة</th></tr>'+Object.entries(d.stages).map(([n,t])=>`<tr><td>${n}</td><td>${H(t)}</td><td>${best[n]?(best[n].ok?'✅':'❌')+' بعد '+Math.round((new Date(best[n].at)-t0)/1000)+' ث':'— ما وصللها'}</td></tr>`).join('')+'</table>'+d.steps.map(x=>`<details ${x.ok?'':'open'}><summary>${x.ok?'✅':'❌'} ${new Date(x.at).toLocaleTimeString('ar-LB')} — ${x.stage}. ${H(x.name)}</summary><pre dir="ltr" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">${H(x.detail)}</pre></details>`).join('');$('plog').scrollIntoView()});
+document.addEventListener('DOMContentLoaded',()=>{const sec=document.createElement('section');sec.innerHTML='<h2>أسعار الخدمات</h2><p id="wstate"></p><p>السعر = الكلفة الفعلية × <input id="mult" value="2" size="3" dir="ltr" inputmode="decimal"> — اترك خانة السعر فاضية ليمشي على القاعدة، أو اكتب سعراً ثابتاً.</p><table><thead><tr><th>الخدمة</th><th>الوحدة</th><th>الكلفة الحقيقية (مدفوع)</th><th>السعر</th><th>الهامش</th></tr></thead><tbody id="prices"></tbody></table><button id="saveprices">حفظ الأسعار</button>';document.body.appendChild(sec);$('saveprices').onclick=savePrices;$('mult').oninput=margins;loadPrices();whishBox();partnerBox();compareBox();exactBox();pptxBox()});
+</script></body></html>

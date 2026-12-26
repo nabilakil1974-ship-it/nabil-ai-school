@@ -157,6 +157,18 @@ def jpg(img: np.ndarray, q: int = 80) -> bytes:
     return buf.tobytes() if ok else b""
 
 
+def numbered(crop: np.ndarray, pad: int = 48) -> np.ndarray:
+    """The ruled area with each writing line numbered in a white left margin (1 = the first line), so the marker can say
+    exactly on which line each step is written."""
+    import cv2
+    out = cv2.copyMakeBorder(crop, 0, 0, pad, 0, cv2.BORDER_CONSTANT, value=255)
+    k = 1
+    while S.LINE_DY * k < crop.shape[0] - 5:
+        cv2.putText(out, str(k), (4, S.LINE_DY * k - 18), cv2.FONT_HERSHEY_SIMPLEX, 0.7, 90, 2, cv2.LINE_AA)
+        k += 1
+    return out
+
+
 # ---------------- the teacher's red pen ----------------
 def _tick(img, x, y, s=26):
     import cv2
@@ -187,19 +199,73 @@ def red_pen(page: np.ndarray, lay: Dict[str, Any], page_no: int, result: Dict[st
             r = result["mcq"].get(b["qid"])
             if not r:
                 continue
-            x = b["x"][-1] + 55
+            x = b["x"][-1] + (34 if lay.get("kind") == "lined" else 55)
+            lined = lay.get("kind") == "lined"
             if r["correct"]:
-                _tick(img, x, b["y"] + 14)
+                _tick(img, x, b["y"] + 12, 16 if lined else 26)
             else:
-                _cross(img, x, b["y"] + 10)
+                _cross(img, x, b["y"] + 10, 13 if lined else 20)
                 k = S.OPTS.index(r["key"]) if r["key"] in S.OPTS else None
                 if k is not None and k < len(b["x"]):
                     cv2.circle(img, (int(b["x"][k]), int(b["y"] + 10)), S.R + 7, RED, 3, cv2.LINE_AA)
+            m = r.get("mark") or 0                           # the mark of each multiple-choice question, by its tick
+            lbl = ("+" + fmt(m)) if m else "0"
+            if lined:
+                _text(img, lbl, x - 14, b["y"] + 40, 0.55, 2)
+            else:
+                _text(img, lbl, x + 30, b["y"] + 22, 0.8, 2)
+        check = [f"Ex{i}" for i, r in enumerate(result.get("written", {}).values(), 1) if r.get("review")]
+        check += [f"Q{k[1:]} (2 circles)" for k, r in result.get("mcq", {}).items() if r.get("status") == "multiple"]
+        if result.get("missing_pages"):
+            check.append("page " + ", ".join(str(p) for p in result["missing_pages"]) + " missing")
+        if check:                                            # a note for the teacher at the very top
+            _text(img, "TEACHER, PLEASE CHECK: " + "; ".join(check)[:70], 115, 82, 0.8, 2)
         if total:
             cv2.rectangle(img, (285, 110), (465, 230), RED, 4, cv2.LINE_AA)
             _text(img, fmt(total[0]), 300, 175, 1.6, 4)
             _text(img, "/ " + fmt(total[1]), 360, 215, 1.0, 3)
+    if lay.get("kind") == "lined" and page_no == 1:
+        # one free sheet: the marks of every exercise in one red line under the total (clear of the code)
+        mq = result.get("mcq") or {}
+        part1 = (f"Part1 {fmt(sum((v.get('mark') or 0) for v in mq.values()))}/{fmt(sum((v.get('out_of') or 0) for v in mq.values()))}   "
+                 if mq and all("out_of" in v for v in mq.values()) else "")
+        line = part1 + "   ".join(f"Ex{i} " + (fmt(r["mark"]) + "?" if r.get("review") and r.get("mark") is not None else "?" if r.get("mark") is None else fmt(r["mark"]))
+                          + "/" + fmt(float(r.get("out_of") or 0)) for i, (qid, r) in enumerate(result["written"].items(), 1))
+        _text(img, line, 285, 266, 0.75, 2)
     for bx in lay["pages"][page_no - 1]["boxes"]:
+        if not bx.get("free"):
+            continue
+        items = [(int(bx["y"] + a["y"] * bx["h"]), a) for r in result["written"].values()
+                 for a in (r.get("at") or []) if a.get("box") == bx["qid"]]
+        items.sort(key=lambda t: t[0])
+        lines: List[List[Any]] = []                          # steps written on the same line are marked side by side
+        for y, a in items:
+            if lines and abs(y - lines[-1][0]) < 34:
+                lines[-1][1].append(a)
+            else:
+                lines.append([y, [a]])
+        for y, group in lines:
+            x = bx["x"] + bx["w"] - 115
+            notes = []
+            for a in reversed(group):
+                if a["verdict"] == "unclear":
+                    _text(img, "? teacher", x - 40, y + 8, 0.7, 2)
+                    x -= 150
+                    continue
+                if a["verdict"] in ("ok", "partial"):
+                    _tick(img, x, y, 16)
+                else:
+                    _cross(img, x, y, 13)
+                _text(img, ("+" + fmt(a["got"])) if a["verdict"] == "ok" else fmt(a["got"]) + "/" + fmt(a["of"]), x + 22, y + 8, 0.7, 2)
+                if a.get("note"):
+                    notes.append(a["note"])
+                x -= 125
+            if notes:
+                t = "; ".join(notes)[:60]
+                _text(img, t, max(bx["x"] + 20, bx["x"] + bx["w"] - 40 - 12 * len(t)), y + 34, 0.6, 2)
+    for bx in lay["pages"][page_no - 1]["boxes"]:
+        if bx.get("free"):
+            continue
         r = result["written"].get(bx["qid"])
         if not r:
             continue

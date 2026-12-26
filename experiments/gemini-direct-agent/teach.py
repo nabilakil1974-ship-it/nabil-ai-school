@@ -23,7 +23,7 @@ import accounts
 import figures
 import library
 
-SCRIPT_VERSION = 2
+SCRIPT_VERSION = 4          # 3: a hidden «why» note per step; 4: a figure in the hook and in every section that can be drawn
 teach_scripts = Table(
     "teach_scripts", accounts.metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
@@ -59,7 +59,9 @@ Output ONLY JSON:
    {"heading": str,
     "steps": [                          # 1-3 steps; each step = what appears on the board now + what Nabil says while writing it
       {"board": [ITEM, ...],            # 1-4 items
-       "say": str}],                    # 1-3 spoken sentences, Lebanese-friendly Arabic, technical terms in the board language
+       "say": str,                      # 1-3 spoken sentences, Lebanese-friendly Arabic, technical terms in the board language
+       "why": str}],                    # HIDDEN teacher's note, never shown or spoken: why this step, where each number comes from,
+                                        # the rule used, the usual mistake here (1-3 sentences, Arabic) — used when the student asks «ليش؟»
     "check": {"question": str, "answers": [str], "explain": str} }],   # a short question on THIS idea; answers = accepted short answers
  "summary": [str]}                      # 3-6 lines for the final card
 
@@ -72,8 +74,11 @@ ITEM is one of:
        | {"kind":"plot","expr":"python-like expression in x, e.g. x**2-4 or 1/(1+exp(-x))","xmin":num,"xmax":num,"xlabel":str,"ylabel":str,"title":str,"marks":[{"x":num,"label":str}]}
        | {"kind":"geometry","points":{"A":[x,y],...},"segments":[["A","B"]],"circles":[{"c":"O","r":num}],"right_angles":[["A","B","C"]],"labels":[{"x":num,"y":num,"text":str}]}
        | {"kind":"lesson_fig","ref":str}   # one of the lesson's own figure ids listed below
-Use figures where they truly help (structures and reactions in chemistry, curves and graphs, geometry). Never put a
-figure you are not sure is scientifically correct. Board text and formulas: correct and readable; one idea per line."""
+FIGURES MAKE THE LESSON: students learn from pictures. The HOOK section must show a figure, and every section whose idea
+can be drawn must have at least one figure: the graph of the function being studied (with its key points marked), the
+geometric figure with its points named exactly as in the text (so Nabil's pointer can show them), the molecule or the
+reaction in chemistry. Name points in figures with capital letters (A, B, O, T1…) and use the same names in "board" and "say".
+Never put a figure you are not sure is scientifically correct. Board text and formulas: correct and readable; one idea per line."""
 
 MAX_SECTIONS, MAX_STEPS, MAX_ITEMS = 8, 6, 4
 _locks: Dict[Tuple[str, str], asyncio.Lock] = {}
@@ -133,7 +138,7 @@ def validate(raw: Dict[str, Any], figs: Dict[str, Any]) -> Tuple[Dict[str, Any],
                         notes.append(f"section {si + 1}: figure dropped ({r.get('kind')}: {r.get('message') or r.get('error')})")
             say = _clip(st.get("say"), 600)
             if items or say:
-                steps.append({"board": items, "say": say})
+                steps.append({"board": items, "say": say, "why": _clip(st.get("why"), 500)})
         if not steps:
             continue
         chk = sec.get("check") if isinstance(sec.get("check"), dict) else None

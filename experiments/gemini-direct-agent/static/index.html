@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
+<script src="/static/nabil-wallet.js?v=8"></script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101d2b"><title>NABIL — محادثة صوتية</title>
 <style>
@@ -25,7 +26,7 @@ textarea{width:100%;margin-top:12px;border:1px solid #45617b;border-radius:12px;
 .eq-switch input{width:20px;height:20px;accent-color:#48a9ff}
 @media(min-width:560px){.eq-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}}
 
-.voice-test{margin-top:16px;border:1px solid #49627a;border-radius:14px;background:#102338;padding:12px}.voice-test summary{cursor:pointer;font-weight:800;color:#8ed7ff}.voice-test p{font-size:12px;color:#a9bfd2;line-height:1.6}.voice-test label{display:block;margin:10px 0 5px;font-size:13px;font-weight:700}.voice-test input,.voice-test textarea{width:100%;margin:0;border:1px solid #45617b;border-radius:9px;background:#0d1a28;color:#fff;padding:10px;font:inherit}.voice-test textarea{min-height:150px;direction:rtl}.voice-test .vt-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.voice-test button{border:0;border-radius:9px;padding:10px 12px;background:#2878d0;color:#fff;font:inherit;font-weight:700}.voice-test button:disabled{opacity:.45}.voice-test output{display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;padding:9px;border-radius:8px;background:#091521;color:#aee7ff;font-size:12px;line-height:1.6}.voice-test audio{display:block;width:100%;margin-top:10px}
+
 .quota{margin:10px 0 4px;padding:9px 12px;border:1px solid #2c4a66;border-radius:12px;background:#0f2236;font-size:13px;color:#cfe3f3}.quota .bar{height:7px;border-radius:5px;background:#1c3550;margin-top:6px;overflow:hidden}.quota .bar i{display:block;height:100%;width:0;background:#3fbf7f;transition:width .3s}.quota.almost .bar i{background:#e6a23c}.quota.empty .bar i{background:#e05252}.quota .warn{display:block;margin-top:5px;font-weight:700;color:#ffcf7a}.quota.empty .warn{color:#ff8f8f}.quota .who{float:left;color:#8fb4d3}.quota button{border:0;background:none;color:#8ed7ff;font:inherit;text-decoration:underline;cursor:pointer;padding:0;margin-inline-start:8px}
 .login-veil{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(5,14,24,.92);padding:18px}.login-veil[hidden]{display:none}.login-card{width:100%;max-width:360px;border:1px solid #35587a;border-radius:16px;background:#0f2236;padding:20px;color:#e9f4fc}.login-card h2{margin:0 0 6px;font-size:20px}.login-card p{margin:0 0 12px;font-size:13px;color:#a9c3d8;line-height:1.6}.login-card label{display:block;margin:10px 0 4px;font-size:13px;font-weight:700}.login-card input{width:100%;box-sizing:border-box;border:1px solid #45617b;border-radius:10px;background:#0b1825;color:#fff;padding:11px;font:inherit}.login-card button{width:100%;margin-top:14px;border:0;border-radius:10px;padding:12px;background:#2878d0;color:#fff;font:inherit;font-weight:800}.login-card output{display:block;min-height:20px;margin-top:10px;font-size:13px;color:#ff9c9c}
 
@@ -708,33 +709,24 @@ GVKs2unlhKyxCW1COWv2iV13tA2oysLf0jXX9ohjaiCSONXkgpqVTofadxOf
 pRQhizPyie55WJuEfn6VGg+kAG2K2uZEwLLwvARpwP0vuiqDxCgiUwMo3DQI
 kREdEuMSMjcoIQr08oLc8I5D0IOhApAAInkqqY5EfryhVOqzuytRnsjQXTxy
 C8DyrNrLZ5cEb9iUEUeH/9k=" alt="صورة الأستاذ نبيل"><div id="status">أهلاً بك — أنا جاهز للاستماع إليك</div><div id="quota" class="quota" hidden><span class="who" id="quotaWho"></span><span id="quotaText"></span><div class="bar"><i id="quotaFill"></i></div><span class="warn" id="quotaWarn" hidden></span></div>
-<section id="chat" aria-live="polite"><div class="msg assistant">Hello! I am Professor Nabil. How can I help you today?</div></section>
+<section id="chat" aria-live="polite"><div class="msg assistant">أهلا وسهلا، أنا الأستاذ نبيل. شو بحب تتعلّم اليوم؟</div></section>
 <textarea id="typed" placeholder="أو اكتب رسالتك هنا..."></textarea>
 <div class="controls"><button id="start">🎙 تكلّم</button><button id="send">إرسال</button><button id="stop" class="stop">إيقاف</button></div>
 <div class="notice">تحدّث مع الأستاذ نبيل بلغتك، وسيجيبك بصوت واضح. يمكنك متابعة الحوار سؤالاً بعد سؤال؛ ويظل سياق الجلسة في الصفحة الحالية فقط.</div>
 
-<details class="voice-test">
- <summary>اختبار صوت نبيل — للإدارة فقط</summary>
- <p>أدخل رمز الإدارة مؤقتاً، ثم ارفع عينة WAV وافحص حالتها. لا يُحفظ الرمز في المتصفح ولا يُرسل إلا إلى نقطة رفع العينة المحمية.</p>
- <label for="voiceAdminToken">رمز الإدارة</label><input id="voiceAdminToken" type="password" autocomplete="off" placeholder="NABIL_VOICE_ADMIN_TOKEN">
- <label for="voiceReferenceFile">العينة المرجعية (WAV / PCM، حتى 2 MB)</label><input id="voiceReferenceFile" type="file" accept=".wav,audio/wav">
- <div class="vt-actions"><button id="voiceUpload" type="button">رفع العينة</button><button id="voiceStatus" type="button">فحص حالة العينة</button></div>
- <label for="voiceLongText">جملة الاختبار الواحدة (توليد عينة قصيرة فقط)</label><textarea id="voiceLongText">أهلاً وسهلاً فيكن، أنا الأستاذ نبيل، ويلا نبلّش درسنا.</textarea>
- <div class="vt-actions"><button id="voiceSynthesize" type="button">توليد العينة test_nabil.wav وتشغيلها</button></div>
- <p>اختبار واحد فقط؛ لا دفعات دروس ولا manifest.json ولا أتمتة.</p>
- <output id="voiceTestResult" aria-live="polite">بانتظار الاختبار.</output><audio id="voiceTestAudio" controls playsinline></audio><p><a id="voiceDownload" hidden download="test_nabil.wav">تنزيل العينة test_nabil.wav</a></p>
-</details>
 </main>
 <script>
 // Embedded in the platform's board (?embed=1): no login screen; this device is a guest with its own small daily quota.
 const EMBED=new URLSearchParams(location.search).get('embed')==='1';
+const CLASS_CT=(new URLSearchParams(location.search).get('ct')||'').replace(/[^a-f0-9]/g,'').slice(0,40);   // only on the teacher's device during his class
 if(EMBED){
  let gid='';try{gid=localStorage.getItem('nabil.guest')||''}catch(_){}
  if(!/^[a-z0-9]{24}$/.test(gid)){gid=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem('nabil.guest',gid)}catch(_){}}
  const f0=window.fetch.bind(window);
- window.fetch=(u,o={})=>{if(typeof u==='string'&&u.startsWith('/api/')){o={...o,headers:{...(o.headers||{}),'X-Nabil-Guest':gid}}}return f0(u,o)};
+ window.fetch=(u,o={})=>{if(typeof u==='string'&&u.startsWith('/api/')){o={...o,headers:{...(o.headers||{}),'X-Nabil-Guest':gid,...(CLASS_CT?{'X-Nabil-Class':CLASS_CT}:{})}}}return f0(u,o)};
  document.documentElement.classList.add('embed');
- document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('start');if(b)b.textContent='🎙 اسأل'});
+ document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('start');if(b)b.textContent='🎙 اسأل';
+ });
 }
 
 (()=>{'use strict';const $=s=>document.querySelector(s),chat=$('#chat'),status=$('#status'),typed=$('#typed');
@@ -744,13 +736,13 @@ const NABIL_SESSION=NABIL_ROOM||('nabil-one-'+Math.random().toString(36).slice(2
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let currentRecognition=null,currentRecognitionSession=0,recognitionActive=false,restartTimer=null;const recognitionAbortedMap=new WeakMap();
 // Embedded on the lesson board: tell the board when the pupil is talking with Nabil (the lesson pauses) and when the
-// questions are over (the lesson goes on). Questions end after ~9 s of silence, or when the pupil says «كمّل الدرس / خلص».
+// questions are over (the lesson goes on). With no word at all for 25 s, or «كمّل الدرس / خلص», the lesson goes on.
 let idleTimer=null;
 function talk(on){if(!EMBED)return;try{parent.postMessage({nabil:'talk',on:!!on},'*')}catch(_){}}
-function armIdle(){if(!EMBED)return;clearTimeout(idleTimer);idleTimer=setTimeout(()=>{if(conversationActive&&!busy)backToLesson()},9000)}
+function armIdle(){if(!EMBED||idleTimer||!PAGE.board)return;idleTimer=setTimeout(()=>{idleTimer=null;if(conversationActive&&!busy&&!heard.trim())backToLesson()},25000)}
 function backToLesson(){clearTimeout(idleTimer);idleTimer=null;conversationActive=false;try{stopAll()}catch(_){}
  const b=$('#start');if(b){b.disabled=false;b.textContent=EMBED?'🎙 اسأل':'🎙 تكلّم'}setStatus('رجعنا للدرس — اضغط 🎙 اسأل لسؤال جديد');talk(false)}
-window.addEventListener('message',e=>{const d=e.data||{};if(d.nabil==='listen'){const b=$('#start');if(b&&!conversationActive)b.click()}else if(d.nabil==='stop'){backToLesson()}});
+window.addEventListener('message',e=>{const d=e.data||{};if(d.nabil==='listen'){const b=$('#start');if(b&&!conversationActive)b.click()}else if(d.nabil==='stop'){backToLesson()}else if(d.nabil==='ask'&&d.text&&e.source===window.parent&&(e.origin==='https://nabil-ai-tutor-preview.onrender.com'||e.origin===location.origin)){ask(String(d.text).slice(0,1500))}});
 
 let busy=false,conversationActive=false,controller=null,streamFinished=false,pendingSpeech=0,sentenceBuffer='',activeAssistant=null,history=[];
 let turnEpoch=0,minValidEpoch=0,activePlaybackCancel=null,activePlaybackEpoch=-1;const epochSynthesisQueues=new Map(),epochPlaybackQueues=new Map();
@@ -822,7 +814,7 @@ function stopRecognitionSafely(){
 }
 function stopAll(){turnEpoch++;invalidateEpochsBefore(turnEpoch);if(controller){try{controller.abort()}catch(_){}}controller=null;stopRecognitionSafely();stopActivePlayback();pendingSpeech=0;streamFinished=false;busy=false;sentenceBuffer='';}
 function addMessage(text,kind){
- const el=document.createElement('div');el.className='msg '+kind;el.textContent=text;
+ const el=document.createElement('div');el.className='msg '+kind;el.dir='auto';el.textContent=text;
  chat.append(el);chat.scrollTop=chat.scrollHeight;return el;
 }
 function langFor(text){
@@ -833,22 +825,8 @@ function isEpochValid(e){return e===turnEpoch&&e>=minValidEpoch}
 function purgeOldPlaybackQueues(k){for(const e of epochPlaybackQueues.keys())if(e<k)epochPlaybackQueues.delete(e);for(const e of epochSynthesisQueues.keys())if(e<k)epochSynthesisQueues.delete(e)}
 function invalidateEpochsBefore(n){minValidEpoch=Math.max(minValidEpoch,n);purgeOldPlaybackQueues(minValidEpoch);if(activePlaybackEpoch<minValidEpoch)stopActivePlayback()}
 function stopActivePlayback(){const c=activePlaybackCancel;activePlaybackCancel=null;activePlaybackEpoch=-1;if(c){try{c()}catch(_){}}try{speechSynthesis.cancel()}catch(_){}}
-function stopRecognitionSafely(){clearTimeout(restartTimer);restartTimer=null;currentRecognitionSession++;recognitionActive=false;const old=currentRecognition;currentRecognition=null;if(old){old.onstart=old.onresult=old.onerror=null;try{old.abort()}catch(_){try{old.stop()}catch(__){}}}}
-function warmDefaultVoice(){if(!('speechSynthesis'in window))return;const f=()=>{try{speechSynthesis.getVoices()}catch(_){}};f();speechSynthesis.addEventListener?.('voiceschanged',f,{once:true})}
+function stopRecognitionSafely(){clearTimeout(restartTimer);restartTimer=null;clearTimeout(quietTimer);quietTimer=null;heard='';currentRecognitionSession++;recognitionActive=false;const old=currentRecognition;currentRecognition=null;if(old){old.onstart=old.onresult=old.onerror=null;try{old.abort()}catch(_){try{old.stop()}catch(__){}}}}
 const AR_LET={A:'إيه',B:'بي',C:'سي',D:'دي',E:'إي',F:'إف',G:'جي',H:'إتش',I:'آي',J:'جيه',K:'كيه',L:'إل',M:'إم',N:'إن',O:'أو',P:'بي',Q:'كيو',R:'آر',S:'إس',T:'تي',U:'يو',V:'في',W:'دبليو',X:'إكس',Y:'واي',Z:'زد'};
-function enVoice(){
-  const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];
-  return vs.find(v=>/^en[-_]US/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))||null}
-function frVoice(){
-  const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];
-  return vs.find(v=>/^fr[-_]FR/i.test(v.lang))||vs.find(v=>/^fr/i.test(v.lang))||null}
-let speed=0.7;function rate(){return Math.min(1.6,0.55+speed*0.45)}
-function arVoiceObj(){const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];const ar=vs.filter(v=>/^ar/i.test(v.lang));
-  // Lebanese first, then a male voice (Maged/Naayf/Hamed/Shakir…), then any Arabic voice of the phone
-  return ar.find(v=>/^ar[-_]LB/i.test(v.lang))||ar.find(v=>/maged|naayf|hamed|shakir|tarik|male/i.test(v.name))||ar[0]||null}
-// Arabic voice: "silma" = the self-hosted Nabil voice (when the server has it), "browser" = the phone's Arabic voice (trial)
-let AR_MODE='natural',NATURAL_FAILS=0,GEMINI_OK=true;
-fetch('/api/voice/mode').then(r=>r.json()).then(d=>{AR_MODE=d.arabic==='silma'?'silma':d.arabic==='browser'?'browser':'natural'}).catch(()=>{});
 function speechClean(t,ar){
   let s=String(t||'');
   s=s.replace(/\\\(|\\\)|\\\[|\\\]|\$\$?/g,' ')
@@ -883,138 +861,117 @@ function speakable(t){
 
 function finishIfReady(epoch){
  if(!isEpochValid(epoch)||!streamFinished||pendingSpeech>0)return;
- busy=false;
+ busy=false;clearTimeout(idleTimer),idleTimer=null;
  if(EMBED&&conversationActive){conversationActive=false;const b=$('#start');if(b){b.disabled=false;b.textContent='🎙 اسأل'}if(activePlaybackEpoch===epoch){activePlaybackEpoch=-1;activePlaybackCancel=null}setStatus('كبوس 🎙 اسأل لسؤال جديد');talk(false);return}
  if(activePlaybackEpoch===epoch){activePlaybackEpoch=-1;activePlaybackCancel=null}
  if(conversationActive){setStatus('الأستاذ نبيل يستمع إليك الآن…');startListening()}
  else setStatus('اكتمل الرد — أنا جاهز لسؤالك التالي');
 }
-function speakChunkWithNabil(text,lang,epoch,whole=false){
- if(!isEpochValid(epoch)||!text.trim())return Promise.resolve({played:false,reason:'stale'});
+// One voice: Ustaz Nabil's, made on the student's own code. The next piece is prepared while this one is read. If it cannot come, the
+// answer stays written and the status line says so; no phone voice and no other speaker ever takes its place.
+function soundOf(text,lang){
+ const t=(lang==='ar'?speakableAr(text):lang==='fr'?speechClean(text,false).replace(/×/g,' fois ').replace(/÷/g,' divisé par ').replace(/=/g,' égal à '):speakable(text)).replace(/\s+/g,' ').trim();
+ if(!/[\p{L}\p{N}]/u.test(t))return Promise.resolve(null);
+ const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),45000);
+ return fetch('/api/tts?v=gemini&t='+encodeURIComponent(t.slice(0,1400)),{signal:ac.signal}).then(r=>{if(!r.ok)throw new Error('voice');return r.blob()}).then(b=>URL.createObjectURL(b)).finally(()=>clearTimeout(tm));
+}
+function speakChunkWithNabil(text,lang,epoch){
+ if(!isEpochValid(epoch)||!text.trim())return Promise.resolve({played:false});
  pendingSpeech++;
- const prev=epochSynthesisQueues.get(epoch)||Promise.resolve();
- const task=prev.then(()=>new Promise(resolve=>{
-  let done=false,timer=null,audio=null,objectUrl=null,aborter=null;
-  const finish=(ok,why)=>{
-   if(done)return;done=true;clearTimeout(timer);
-   if(!ok&&aborter){try{aborter.abort()}catch(_){}}
-   if(audio){audio.onended=null;audio.onerror=null;if(!ok){try{audio.pause();audio.currentTime=0}catch(_){}}}
-   if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null}
-   resolve({played:ok,reason:why});
-  };
-  if(!isEpochValid(epoch)){finish(false,'stale');return}
-  const speechText=lang==='ar'?speakableAr(text):lang==='fr'?String(text||'').replace(/×/g,' fois ').replace(/÷/g,' divisé par ').replace(/=/g,' égal à ').replace(/\\s+/g,' ').trim():speakable(text);
-  activePlaybackEpoch=epoch;
-  if(lang==='ar'&&AR_MODE==='silma'){
-   // Arabic output with the self-hosted Nabil voice.
-   aborter=new AbortController();
-   activePlaybackCancel=()=>{try{aborter.abort()}catch(_){};finish(false,'cancelled')};
-   timer=setTimeout(()=>finish(false,'timeout'),90000);
-   setStatus('الأستاذ نبيل يجهّز صوته العربي…');
-   fetch('/api/voice/synthesize',{
-    method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({text:speechText}),signal:aborter.signal
-   }).then(async response=>{
-    if(!response.ok){let data={};try{data=await response.json()}catch(_){};throw new Error(data.detail||'تعذّر توليد الصوت العربي المحلي')}
-    const blob=await response.blob();
-    if(!isEpochValid(epoch)){finish(false,'stale');return}
-    objectUrl=URL.createObjectURL(blob);audio=new Audio(objectUrl);
-    audio.onended=()=>finish(true,'ended');
-    audio.onerror=()=>finish(false,'audio-error');
-    await audio.play();
-   }).catch(error=>{
-    if(error.name!=='AbortError'&&isEpochValid(epoch))setStatus('تعذّر النطق بصوت نبيل: '+(error.message||'خطأ بالصوت المحلي'));
-    finish(false,error.name==='AbortError'?'cancelled':'synthesis-error');
-   });
-   return;
-  }
-  const browserVoice=()=>{
-  // English and French keep their browser voices; Arabic falls back to the phone's Arabic voice.
-  const u=new SpeechSynthesisUtterance(speechText);
-  u.lang=lang==='fr'?'fr-FR':lang==='ar'?'ar-LB':'en-US';u.rate=rate();
-  const v=lang==='fr'?frVoice():lang==='ar'?arVoiceObj():enVoice();if(v){u.voice=v;if(lang==='ar')u.lang=v.lang}
-  u.onend=()=>finish(true,'ended');u.onerror=e=>finish(false,e.error||'speech-error');
-  timer=setTimeout(()=>finish(false,'timeout'),30000);
-  activePlaybackCancel=()=>{try{speechSynthesis.cancel()}catch(_){};finish(false,'cancelled')};
-  speechSynthesis.speak(u);
-  };
-  if(lang==='ar'&&AR_MODE==='natural'){
-   // Ustaz Nabil's natural Lebanese voice (Rami, free neural voice from the server); the phone's voice if it fails.
-   aborter=new AbortController();
-   activePlaybackCancel=()=>{try{aborter.abort()}catch(_){};finish(false,'cancelled')};
-   timer=setTimeout(()=>{if(!audio){try{aborter.abort()}catch(_){};NATURAL_FAILS++;browserVoice()}},whole?30000:12000);
-   // In the board panel the whole answer is read by Gemini's voice (free daily share); when it is used up, Rami reads it.
-   const gem=whole&&GEMINI_OK;
-   const getVoice=v=>fetch('/api/tts?v='+v+'&t='+encodeURIComponent(speechText),{signal:aborter.signal});
-   (gem?getVoice('gemini').then(r=>{if(r.ok)return r;GEMINI_OK=false;clearTimeout(timer);timer=setTimeout(()=>{if(!audio){try{aborter.abort()}catch(_){};NATURAL_FAILS++;browserVoice()}},20000);return getVoice('rami')}):getVoice('rami')).then(async response=>{
-    if(!response.ok)throw new Error('voice');
-    const blob=await response.blob();
-    if(!isEpochValid(epoch)){finish(false,'stale');return}
-    clearTimeout(timer);timer=setTimeout(()=>finish(false,'timeout'),120000);
-    objectUrl=URL.createObjectURL(blob);audio=new Audio(objectUrl);
-    audio.onended=()=>finish(true,'ended');
-    audio.onerror=()=>{if(!done){NATURAL_FAILS++;audio=null;browserVoice()}};
-    await audio.play();
-   }).catch(error=>{
-    if(done||error.name==='AbortError')return;
-    NATURAL_FAILS++;if(NATURAL_FAILS>=2)AR_MODE='browser';
-    clearTimeout(timer);browserVoice();
-   });
-   return;
-  }
-  browserVoice();
- })).then(r=>{
-  if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}
-  return r;
- },()=>{
-  if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}
-  return{played:false};
- });
- epochSynthesisQueues.set(epoch,task.then(()=>undefined,()=>undefined));
+ const sound=soundOf(text,lang).catch(()=>false),prev=epochSynthesisQueues.get(epoch)||Promise.resolve();
+ const task=prev.then(()=>sound).then(url=>new Promise(resolve=>{
+  if(!isEpochValid(epoch)||!url){if(url===false&&isEpochValid(epoch))setStatus('الصوت ما وصل هلّق — الجواب مكتوب قدّامك');return resolve({played:false})}
+  const audio=new Audio(url);let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(t);audio.onended=audio.onerror=null;if(!ok){try{audio.pause()}catch(_){}}URL.revokeObjectURL(url);resolve({played:ok})};
+  const t=setTimeout(()=>finish(false),180000);
+  activePlaybackEpoch=epoch;activePlaybackCancel=()=>finish(false);setStatus('الأستاذ نبيل يشرح…');
+  audio.onended=()=>finish(true);audio.onerror=()=>finish(false);audio.play().catch(()=>{setStatus('اكبس على الشاشة لتسمع نبيل');finish(false)});
+ }));
+ const after=()=>{if(isEpochValid(epoch)){pendingSpeech=Math.max(0,pendingSpeech-1);finishIfReady(epoch)}};
+ epochSynthesisQueues.set(epoch,task.then(after,after));
  return task;
 }
-function speakDetectedChunk(chunk,fallback,epoch){const spokenLang=forcedSpeechLanguage||detectSpeechLanguage(chunk,fallback);return speakChunkWithNabil(chunk,spokenLang,epoch)}
-function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){if(!isEpochValid(epoch))return;if(EMBED&&GEMINI_OK&&lang==='ar'){if(!flush)return;if(sentenceBuffer.trim()){const w=sentenceBuffer;sentenceBuffer='';speakChunkWithNabil(w,'ar',epoch,true)}return}while(sentenceBuffer.trim()){const p=sentenceBuffer.search(/[.!؟?۔\n]/);if(p>=0&&(p<95||flush)){let c=p+1;while(c<sentenceBuffer.length&&/\s/.test(sentenceBuffer[c]))c++;speakDetectedChunk(sentenceBuffer.slice(0,c),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c);continue}if(sentenceBuffer.length>=88){let c=sentenceBuffer.lastIndexOf(' ',105);if(c<55)c=sentenceBuffer.indexOf(' ',88);if(c>0){speakDetectedChunk(sentenceBuffer.slice(0,c+1),lang,epoch);sentenceBuffer=sentenceBuffer.slice(c+1);continue}}break}if(flush&&sentenceBuffer.trim()){speakDetectedChunk(sentenceBuffer,lang,epoch);sentenceBuffer=''}}
+// Whole sentences only: a short first piece so that he starts soon, longer ones after it.
+let spokenPieces=0;
+function queueCompleteSentences(lang,flush=false,epoch=turnEpoch){
+ if(!isEpochValid(epoch))return;
+ while(sentenceBuffer.trim()){
+  const least=spokenPieces?220:50;let cutAt=-1;
+  for(const m of sentenceBuffer.matchAll(/[.!؟?…]+(?=\s|$)|\n/g)){const e=m.index+m[0].length;if(e>=least&&(e<sentenceBuffer.length||flush)){cutAt=e;break}}
+  if(cutAt<0){if(!flush)return;cutAt=sentenceBuffer.length}
+  const piece=sentenceBuffer.slice(0,cutAt);sentenceBuffer=sentenceBuffer.slice(cutAt);
+  if(piece.trim()){spokenPieces++;speakChunkWithNabil(piece,forcedSpeechLanguage||detectSpeechLanguage(piece,lang),epoch)}
+ }
+}
+// Listening: the pupil may stop to think. The question is taken only after a real silence, whatever the phone's own recogniser decides:
+// each time it stops early it is opened again and what he says next is added to what he already said.
+const QUIET=2600,QUIET_SHORT=4000;let heard='',quietTimer=null;
+function takeQuestion(){
+ clearTimeout(quietTimer);quietTimer=null;const q=heard.replace(/\s+/g,' ').trim();heard='';if(!q||busy)return;clearTimeout(idleTimer),idleTimer=null;
+ if(EMBED&&/^(كم+ل|كم+ل الدرس|تابع|تابع الدرس|خلص|خلاص|بس|يلا كمل|رجاع ع الدرس|ارجع للدرس)\s*[.!؟]*$/.test(q)){backToLesson();return}
+ typed.value='';talk(true);beginTurn(q,{fromVoice:true});
+}
+function armQuiet(){clearTimeout(quietTimer);quietTimer=setTimeout(takeQuestion,heard.trim().split(/\s+/).length<3?QUIET_SHORT:QUIET)}
 function startListening(){
  clearTimeout(restartTimer);restartTimer=null;
  if(!conversationActive||busy||!SR||currentRecognition||recognitionActive)return;
- const mySession=++currentRecognitionSession;
- const inst=new SR();inst.lang='ar-LB';inst.continuous=false;inst.interimResults=true;
+ const mySession=++currentRecognitionSession,inst=new SR();inst.lang='ar-LB';inst.continuous=false;inst.interimResults=true;
  currentRecognition=inst;recognitionAbortedMap.set(inst,false);
- inst.onstart=()=>{
-  if(mySession!==currentRecognitionSession||currentRecognition!==inst)return;
-  recognitionActive=true;setStatus('الأستاذ نبيل يستمع إليك الآن…');armIdle();
- };
+ const mine=()=>mySession===currentRecognitionSession&&currentRecognition===inst;
+ inst.onstart=()=>{if(!mine())return;recognitionActive=true;if(!heard)setStatus('الأستاذ نبيل يستمع إليك الآن… خود وقتك');armIdle()};
+ inst.onspeechstart=()=>{if(mine()){clearTimeout(quietTimer);clearTimeout(idleTimer),idleTimer=null}};
  inst.onresult=e=>{
-  if(mySession!==currentRecognitionSession||currentRecognition!==inst||busy)return;
-  let finalText='',interimText='';
-  for(let i=e.resultIndex;i<e.results.length;i++){
-   if(e.results[i].isFinal)finalText+=e.results[i][0].transcript;
-   else interimText+=e.results[i][0].transcript;
-  }
-  if(interimText){setStatus('عم اسمعك: '+interimText);armIdle()}
-  if(finalText.trim()){clearTimeout(idleTimer);if(EMBED&&/^\s*(كم+ل|كم+ل الدرس|تابع|تابع الدرس|خلص|خلاص|بس|يلا كمل|رجاع ع الدرس|ارجع للدرس)\s*[.!؟]*\s*$/.test(finalText.trim())){backToLesson();return}typed.value='';talk(true);beginTurn(finalText.trim(),{fromVoice:true})}
+  if(!mine()||busy)return;
+  let sure='',maybe='';
+  for(let i=e.resultIndex;i<e.results.length;i++)(e.results[i].isFinal)?sure+=e.results[i][0].transcript:maybe+=e.results[i][0].transcript;
+  if(sure.trim())heard+=' '+sure.trim();
+  setStatus('عم اسمعك: '+(heard+' '+maybe).trim());clearTimeout(idleTimer),idleTimer=null;
+  if(maybe&&!sure)clearTimeout(quietTimer);else armQuiet();
  };
- inst.onerror=e=>{
-  if(mySession!==currentRecognitionSession||currentRecognition!==inst)return;
-  recognitionActive=false;setStatus('مشكلة بالميكروفون: '+e.error);
- };
+ inst.onerror=e=>{if(!mine())return;recognitionActive=false;if(e.error==='not-allowed'||e.error==='service-not-allowed'){conversationActive=false;setStatus('اسمح للموقع يستعمل الميكروفون، وبعدها اكبس تكلّم.');const b=$('#start');if(b){b.disabled=false;b.textContent=EMBED?'🎙 اسأل':'🎙 تكلّم'}}};
  inst.onend=()=>{
-  const wasAborted=Boolean(recognitionAbortedMap.get(inst));
-  if(mySession!==currentRecognitionSession||currentRecognition!==inst)return;
+  if(!mine())return;const aborted=Boolean(recognitionAbortedMap.get(inst));
   recognitionActive=false;currentRecognition=null;
-  if(wasAborted||busy||!conversationActive)return;
-  setStatus('الأستاذ نبيل يستمع إليك مجدداً…');
-  restartTimer=setTimeout(()=>{
-   if(mySession===currentRecognitionSession&&conversationActive&&!busy&&!currentRecognition)startListening();
-  },300);
+  if(aborted||busy||!conversationActive)return;
+  if(heard.trim()&&!quietTimer)armQuiet();
+  restartTimer=setTimeout(()=>{if(conversationActive&&!busy&&!currentRecognition)startListening()},heard?60:300);
  };
- try{inst.start()}catch(error){
-  if(mySession===currentRecognitionSession&&currentRecognition===inst){
-   recognitionActive=false;currentRecognition=null;
-   setStatus('تعذّر بدء الميكروفون؛ اضغط تكلّم للمحاولة مجدداً.');
-  }
- }
+ try{inst.start()}catch(_){if(mine()){recognitionActive=false;currentRecognition=null;restartTimer=setTimeout(startListening,800)}}
+}
+// «اشرحلي درس كذا» said to the blue Nabil on his own page while the board is empty: he sends it to the board himself and the explanation is
+// written and read there. On a page without his board he explains by voice and tells him how to see it written.
+let PAGE={board:false,empty:false,figure:false},figureWait=null;
+window.addEventListener('message',e=>{const d=e.data||{};if(d.nabil==='context')PAGE={board:!!d.board,empty:!!d.boardEmpty,figure:!!d.figure};
+ if(d.nabil==='figure-done'&&figureWait){const w=figureWait;figureWait=null;w(!!d.ok)}});
+// «حط لي c على الضلع AB»: only the board can write on the figure. He passes it on, waits, and says what really happened.
+function wantsFigure(t){const s=String(t).toLowerCase().replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+ return s.length<420&&/(^|\s)(و|ف)?(ت|ن)?(حط|زيد|ضيف|اضف|اكتب|كتب|سمي|علم |اشر|لون|امحي|امسح|شيل|احذف|بين|put|add|write|mark|label|colou?r|remove|ajoute|mets|marque)/.test(s)&&/(رسم|الشكل|صوره|ضلع|اضلاع|زاوي|زوايا|قطر|خصائص|حرف|رمز|نقط|محور|منحني|المنحنى|figure|drawing|side|angle|point|axis|curve|dessin|courbe|(اي|ايه) بي|بي سي|سي دي)/.test(s)&&!/(اشرح|برهن|احسب|explain|prove|solve)/.test(s)}
+function toFigure(message){
+ if(!EMBED||!PAGE.board||!PAGE.figure||!wantsFigure(message))return false;
+ const l=langFor(message),T={ar:['تكرم عينك، عم حطّها ع الرسمة.','صارت ع الرسمة. شوفها ع اللوح.','ما زبطت معي ع الرسمة هلّق. عيد الطلب بجملة قصيرة، متل: حط c على كل ضلع.'],fr:['D’accord, je le mets sur la figure.','C’est fait, regarde la figure au tableau.','Je n’ai pas réussi. Redis-le en une phrase courte.'],en:['Sure, I am putting it on the figure.','Done. Look at the figure on the board.','It did not work. Say it again in one short sentence.']}[l]||null;if(!T)return false;
+ addMessage(message,'user');const m=addMessage(T[0],'assistant');busy=true;setStatus(T[0]);const epoch=turnEpoch;
+ const timer=setTimeout(()=>{if(figureWait){const w=figureWait;figureWait=null;w(false)}},60000);
+ figureWait=ok=>{clearTimeout(timer);const t=ok?T[1]:T[2];m.textContent=t;busy=false;setStatus(t);history.push({role:'user',text:message},{role:'assistant',text:t});history=history.slice(-8);if(isEpochValid(epoch)){streamFinished=true;Promise.resolve(speakChunkWithNabil(t,l,epoch)).catch(()=>{}).then(()=>{if(isEpochValid(epoch)){const b=$('#start');if(b){b.disabled=false;b.textContent='🎙 اسأل'}conversationActive=false}})}};
+ try{parent.postMessage({nabil:'figure',text:message},'*')}catch(_){figureWait(false)}
+ return true;
+}
+function wantsBoard(t){const s=String(t).replace(/[\u064B-\u0652]/g,'').trim();
+ return /(^|\s)(و|ف)?(ت|ن)?(اشرح|إشرح|شرح|فسر|فسّر|علمني|فهمني|حل|حللي|حلل|ارسم|رسملي)(لي|لنا|ني|لي ياه)?(\s|$)/.test(s)&&s.split(/\s+/).length>=2||/\b(explain|teach me|solve|explique|résou?s|enseigne)\b/i.test(s)}
+// «فيك تشرح لي اياه عاللوح؟»: «اياه» is what he asked just before. The board gets that question, not the word «اياه».
+const IT_WORDS=new Set(('نبيل يا استاذ الاستاذ فيك فيكي بتقدر تقدر ممكن بدي بليز لو سمحت طيب اوكي منيح هلق اشرح تشرح اشرحلي تشرحلي شرح فسر تفسر فسرلي اكتب تكتب اكتبلي تكتبلي حط تحط حطلي فرجيني تفرجيني رجيني لي لنا الي اياه اياها ياه ياها هو هي هيدا هيدي هاد هاي هيك هالشي نفس الشي السوال الجواب مكتوب كتابه كمان مره ثانيه تانيه ع عا على عاللوح عل اللوح لوح باللوح والكتابه خطوه بخطوه please nabil can you could explain write show it this that me to on the board again peux tu peut explique expliquer moi ecris ecrire montre le la l m ca cela au sur tableau encore stp').split(' '));
+function norm0(t){return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064B-\u0655\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ؤ/g,'و').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[^\p{L}\p{N} ]/gu,' ').trim()}
+function onlyIt(t){const w=norm0(t).split(/\s+/).filter(Boolean);return w.length>0&&w.every(x=>IT_WORDS.has(x))}
+function namesBoard(t){const s=norm0(t);return /(لوح|\btableau\b|\bboard\b)/.test(s)&&!/(^| )(اللي|يلي|شو|ماذا|المكتوب|what|which|ce qui|qu est)( |$)/.test(s)&&(wantsBoard(t)||/(^| )(اكتب|تكتب|حط|تحط|فرج|تفرج|رجين|write|show|ecri|montre)/.test(s)||onlyIt(t))}
+window.nabilNamesBoard=namesBoard;
+function boardText(message){if(!onlyIt(message))return message;for(let i=history.length-1;i>=0;i--)if(history[i].role==='user'&&!onlyIt(history[i].text))return history[i].text;return ''}
+function toBoard(message){
+ if(!EMBED)return false;const named=namesBoard(message);
+ if(!named&&!(PAGE.board&&PAGE.empty&&wantsBoard(message)))return false;
+ const ask=boardText(message);if(!ask)return false;
+ addMessage(message,'user');const l=langFor(message),say=l==='fr'?'Avec plaisir. Regarde le tableau, je l’explique maintenant.':l==='en'?'With pleasure. Look at the board, I am explaining it now.':'تكرم عينك. طلّع ع اللوح، عم بشرحلك ياه هلّق.';
+ addMessage(say,'assistant');conversationActive=false;busy=false;const b=$('#start');if(b){b.disabled=false;b.textContent='🎙 اسأل'}
+ setStatus('الشرح ع اللوح — اكبس 🎙 اسأل لما بدك تسأل');
+ const epoch=turnEpoch;history.push({role:'user',text:message},{role:'assistant',text:say});history=history.slice(-8);streamFinished=true;speakChunkWithNabil(say,l,epoch).then(()=>{try{parent.postMessage({nabil:'board',text:ask},'*')}catch(_){}});
+ return true;
 }
 function beginTurn(message,options={}){
  if(!message.trim())return false;
@@ -1024,7 +981,11 @@ function beginTurn(message,options={}){
  turnEpoch++;const epoch=turnEpoch;invalidateEpochsBefore(epoch);
  if(controller){try{controller.abort()}catch(_){}}
  controller=null;stopRecognitionSafely();stopActivePlayback();
- pendingSpeech=0;streamFinished=false;sentenceBuffer='';
+ pendingSpeech=0;streamFinished=false;sentenceBuffer='';spokenPieces=0;
+ if(toFigure(message))return true;
+ if(toBoard(message))return true;
+ if(window.nabilReadingIntent&&window.nabilReadingIntent(message))return true;      // «سمّعلي / اقرالي / إملاء»: the text panel
+ let boardHint=EMBED&&PAGE.board&&wantsBoard(message);
  busy=true;setStatus('الأستاذ نبيل يفكر في سؤالك…');
  addMessage(message,'user');activeAssistant=addMessage('','assistant');chat.scrollTop=chat.scrollHeight;
  const lang=langFor(message);controller=new AbortController();
@@ -1034,17 +995,19 @@ function beginTurn(message,options={}){
   if(historyRecorded)return;historyRecorded=true;
   history.push({role:'user',text:message},{role:'assistant',text:activeAssistant.textContent});
   history=history.slice(-8);
+  if(EMBED)try{parent.postMessage({nabil:'turn',q:message,a:activeAssistant.textContent.slice(0,900)},'*')}catch(_){}
  };
+ const tail=()=>{if(!boardHint||!activeAssistant.textContent)return;boardHint=false;const h=lang==='fr'?'Si tu veux le voir écrit au tableau, écris ta demande en bas et appuie sur Envoyer.':lang==='en'?'If you want to see it written on the board, type it below and press Send.':'وإذا بدك تشوف الشرح مكتوب ع اللوح، اكتب طلبك تحت واكبس زر الإرسال.';activeAssistant.textContent+='\n'+h;sentenceBuffer+='\n'+h;try{parent.postMessage({nabil:'show-send'},'*')}catch(_){}};
  const consumeEvent=event=>{
   if(!isEpochValid(epoch))return;
   if(event.type==='delta'){
    activeAssistant.textContent+=event.text;sentenceBuffer+=event.text;
-   if(lang!=='ar'||AR_MODE!=='silma')queueCompleteSentences(lang,false,epoch);chat.scrollTop=chat.scrollHeight;
+   queueCompleteSentences(lang,false,epoch);chat.scrollTop=chat.scrollHeight;
   }else if(event.type==='quota'){showQuota(event);
   }else if(event.type==='status'){setStatus(event.text||'لحظة…');
  }else if(event.type==='error')throw new Error(event.message||'تعذّر إكمال الرد');
   else if(event.type==='done'){
-   if(lang==='ar'&&AR_MODE==='silma'){sentenceBuffer='';speakChunkWithNabil(activeAssistant.textContent,'ar',epoch)}else queueCompleteSentences(lang,true,epoch);recordHistory();streamFinished=true;finishIfReady(epoch);
+   tail();queueCompleteSentences(lang,true,epoch);recordHistory();streamFinished=true;finishIfReady(epoch);
   }
  };
  (async()=>{
@@ -1074,11 +1037,11 @@ function beginTurn(message,options={}){
    }
    if(buffer.trim())consumeEvent(JSON.parse(buffer));
    if(isEpochValid(epoch)&&!streamFinished){
-    queueCompleteSentences(lang,true,epoch);recordHistory();streamFinished=true;finishIfReady(epoch);
+    tail();queueCompleteSentences(lang,true,epoch);recordHistory();streamFinished=true;finishIfReady(epoch);
    }
   }catch(error){
    if(!isEpochValid(epoch)||error.name==='AbortError')return;
-   queueCompleteSentences(lang,true,epoch);streamFinished=true;
+   tail();queueCompleteSentences(lang,true,epoch);streamFinished=true;
    addMessage(error.message||'تعذّر الرد','assistant');
    setStatus('تعذّر إكمال الرد؛ يمكنك قراءة ما وصل وإعادة المحاولة.');
    finishIfReady(epoch);
@@ -1089,55 +1052,20 @@ function beginTurn(message,options={}){
 function ask(message){return beginTurn(message)}
 $('#start').onclick=()=>{
  if(busy||conversationActive)return;
- if(!SR){setStatus('التعرّف الصوتي غير مدعوم بهذا المتصفح؛ اكتب سؤالك.');return}
- conversationActive=true;$('#start').disabled=true;$('#start').textContent='المحادثة جارية';
- // One automatic English welcome after the user starts the microphone session.
- // No language-selection or voice-sample button is required.
- const epoch=++turnEpoch;invalidateEpochsBefore(epoch);
- talk(true);
- if(EMBED){$('#start').textContent='عم اسمعك…';setStatus('تفضّل، الأستاذ نبيل عم يسمعك…');startListening();return}
+ if(!SR){setStatus('هالمتصفح ما بيسمع صوتك؛ اكتب سؤالك تحت.');return}
+ conversationActive=true;$('#start').disabled=true;$('#start').textContent='عم اسمعك…';
+ const epoch=++turnEpoch;invalidateEpochsBefore(epoch);talk(true);
+ if(EMBED){setStatus('تفضّل، الأستاذ نبيل عم يسمعك…');startListening();return}
  busy=true;streamFinished=true;pendingSpeech=0;sentenceBuffer='';
- const greeting=EMBED?'تفضّل، شو سؤالك؟':'Hello! I am Professor Nabil. How can I help you today?';
- addMessage(greeting,'assistant');
- setStatus(EMBED?'تفضّل، الأستاذ نبيل عم يسمعك…':'Hello! I am Professor Nabil — جارٍ بدء المحادثة…');
- speakChunkWithNabil(greeting,EMBED?'ar':'en',epoch);
+ const greeting='أهلا وسهلا، أنا الأستاذ نبيل. تفضّل، شو سؤالك؟';
+ addMessage(greeting,'assistant');speakChunkWithNabil(greeting,'ar',epoch);
 };
 $('#send').onclick=()=>{const q=typed.value.trim();if(q){typed.value='';ask(q)}};
 typed.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#send').click()}});
-if(document.readyState==='complete')warmDefaultVoice();else window.addEventListener('load',warmDefaultVoice,{once:true});
 $('#stop').onclick=()=>{
- conversationActive=false;stopAll();talk(false);clearTimeout(idleTimer);$('#start').disabled=false;$('#start').textContent='🎙 تكلّم';
+ conversationActive=false;stopAll();talk(false);clearTimeout(idleTimer),idleTimer=null;$('#start').disabled=false;$('#start').textContent='🎙 تكلّم';
  setStatus('أنهيت المحادثة الصوتية');
 };
-
- // Private admin voice-test controls. The token exists only in this page's input memory.
- const vt=(id)=>document.getElementById(id),vtResult=vt('voiceTestResult'),vtToken=()=>vt('voiceAdminToken').value.trim();
- const vtReport=(message)=>{vtResult.textContent=message};
- vt('voiceUpload').addEventListener('click',async()=>{
-  const file=vt('voiceReferenceFile').files[0],token=vtToken(),button=vt('voiceUpload');
-  if(!token){vtReport('أدخل رمز الإدارة أولاً.');return}if(!file){vtReport('اختر ملف WAV أولاً.');return}
-  if(!/\.wav$/i.test(file.name)||file.size<=44||file.size>2*1024*1024){vtReport('الملف غير صالح: يجب أن يكون WAV وحجمه أكبر من 44 بايت ولا يتجاوز 2 MB.');return}
-  button.disabled=true;vtReport('جارٍ رفع العينة والتحقق منها…');
-  try{const response=await fetch('/api/voice/reference',{method:'POST',headers:{'Content-Type':'audio/wav','x-nabil-voice-admin':token},body:file});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));vtReport('تم رفع العينة.\nالحجم: '+data.bytes+' بايت\nمعدل العينة: '+data.sample_rate+' Hz');}
-  catch(error){vtReport('فشل رفع العينة: '+error.message)}finally{button.disabled=false}
- });
- vt('voiceStatus').addEventListener('click',async()=>{
-  const button=vt('voiceStatus');button.disabled=true;vtReport('جارٍ فحص حالة العينة…');
-  try{const response=await fetch('/api/voice/status',{cache:'no-store'});const data=await response.json();if(!response.ok)throw new Error('HTTP '+response.status);vtReport('المحرك: '+data.engine+'\nالعينة موجودة وصالحة: '+(data.reference_uploaded?'نعم':'لا')+'\nالحجم: '+data.size_bytes+' بايت\nمعدل العينة: '+(data.sample_rate??'غير متاح')+' Hz\nالنموذج محمّل: '+(data.model_loaded?'نعم':'لا'));}
-  catch(error){vtReport('تعذّر فحص الحالة: '+error.message)}finally{button.disabled=false}
- });
- let vtAudioUrl=null;
- vt('voiceSynthesize').addEventListener('click',async()=>{
-  const text=vt('voiceLongText').value.trim(),button=vt('voiceSynthesize'),audio=vt('voiceTestAudio');
-  if(!text){vtReport('جملة الاختبار فارغة.');return}
-  button.disabled=true;audio.pause();audio.removeAttribute('src');if(vtAudioUrl){URL.revokeObjectURL(vtAudioUrl);vtAudioUrl=null}
-  vtReport('جارٍ توليد عينة واحدة عبر SILMA المحلي…');
-  try{const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.detail||('HTTP '+response.status))}
-   const blob=await response.blob(),type=response.headers.get('content-type')||'غير محدد';if(!type.toLowerCase().includes('audio/wav'))throw new Error('نوع الملف الناتج غير متوقع: '+type);
-   vtAudioUrl=URL.createObjectURL(blob);audio.src=vtAudioUrl;const downloadLink=vt('voiceDownload');downloadLink.href=vtAudioUrl;downloadLink.download='test_nabil.wav';downloadLink.hidden=false;vtReport('نجح توليد عينة WAV واحدة.\\nContent-Type: '+type+'\\nحجم الملف: '+blob.size+' بايت\\nاضغط مطولاً على مشغل الصوت أو افتح قائمة التنزيل لحفظ العينة باسم test_nabil.wav.');await audio.play();
-  }catch(error){vtReport('فشل توليد/تشغيل الصوت: '+error.message)}finally{button.disabled=false}
- });
- window.addEventListener('pagehide',()=>{if(vtAudioUrl)URL.revokeObjectURL(vtAudioUrl)});
 
 })();
 
@@ -1147,7 +1075,9 @@ const $=id=>document.getElementById(id);
 function showLogin(passwordStep){$('loginVeil').hidden=false;$('loginForm').hidden=!!passwordStep;$('pwForm').hidden=!passwordStep;$('regForm').hidden=true}
 function hideLogin(){$('loginVeil').hidden=true}
 function showQuota(q){
- if(!q)return;const box=$('quota');box.hidden=false;
+ if(!q)return;const box=$('quota');let own='';try{own=localStorage.getItem('nabilCodeSession')||''}catch(_){}
+ if(own){box.hidden=true;return}                 // on a code there is no daily number: only «الباقي من رصيدك»
+ box.hidden=false;
  box.classList.toggle('almost',q.warning==='almost');box.classList.toggle('empty',q.warning==='empty');
  $('quotaText').textContent='أسئلة اليوم: '+q.used+' من '+q.total+' — باقي '+q.remaining+' ('+q.percent+'%)';
  $('quotaFill').style.width=Math.min(100,q.percent)+'%';
@@ -1195,4 +1125,5 @@ $('pwForm').addEventListener('submit',async e=>{
  $('pwOld').value=$('pwNew').value='';refreshAccount();
 });
 refreshAccount();
-</script></body></html>
+</script><script src="/static/reading.js?v=4"></script>
+</body></html>

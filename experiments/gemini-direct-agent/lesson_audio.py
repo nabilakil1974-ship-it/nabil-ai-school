@@ -11,6 +11,7 @@ import asyncio
 import hashlib
 import os
 import re
+import time
 from typing import Any, Callable, Dict, List, Optional
 
 from sqlalchemy import Column, DateTime, Integer, LargeBinary, String, Table, UniqueConstraint, select, delete, insert
@@ -89,6 +90,28 @@ async def gemini_pcm(api_key: str, text: str) -> bytes:
     raise RuntimeError("no audio in the answer")
 
 
+OPENROUTER_TTS_MODEL = os.getenv("NABIL_CLASS_TTS_MODEL", "google/gemini-3.8-flash-tts")
+
+
+async def openrouter_pcm(api_key: str, text: str, info: Optional[dict] = None) -> bytes:
+    """The same Gemini voice, paid through OpenRouter (prepaid credit on a key with its own spend limit): 16-bit mono PCM 24 kHz."""
+    import httpx
+    async with httpx.AsyncClient(timeout=40) as c:
+        r = await c.post("https://openrouter.ai/api/v1/audio/speech",
+                         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json",
+                                  "HTTP-Referer": "https://nabil-one-assistant-trial.onrender.com", "X-Title": "NABIL AI"},
+                         json={"model": OPENROUTER_TTS_MODEL, "input": text, "voice": VOICE, "response_format": "pcm"})
+    if r.status_code != 200 or not r.content:
+        raise RuntimeError(f"openrouter tts {r.status_code}: {r.text[:200]}")
+    if info is not None:                                      # the number under which OpenRouter keeps the exact cost of this sound
+        info["gen"] = r.headers.get("x-generation-id", "")
+    data = r.content
+    if data[:4] == b"RIFF":                                   # a WAV wrapper: keep only its PCM samples
+        i = data.find(b"data")
+        data = data[i + 8:] if i > 0 else data[44:]
+    return data
+
+
 def _is_limit(exc: Exception) -> str:
     t = str(exc)
     if "429" in t or "RESOURCE_EXHAUSTED" in t or "quota" in t.lower():
@@ -156,7 +179,7 @@ class LessonAudio:
                         kind = _is_limit(exc)
                         if kind == "minute" and waits < minute_waits:
                             waits += 1
-                            job["message"] = "حدّ Google المجاني بالدقيقة — عم إنطر شوي وكمّل…"
+                            job["message"] = "الحصة المجانية بالدقيقة — عم إنطر شوي وكمّل…"
                             await asyncio.sleep(35)
                             continue
                         if kind:
@@ -175,7 +198,7 @@ class LessonAudio:
             result = "done"
         except LimitReached:
             result = "limit"
-            job["message"] = "وقفت: خلص حدّ Google المجاني لليوم. اللي انعمل محفوظ؛ كبوس «ولّد» بكرا ليكمّل من مطرح ما وقف."
+            job["message"] = "وقفت: خلصت الحصة المجانية لليوم. اللي انعمل محفوظ؛ كبوس «ولّد» بكرا ليكمّل من مطرح ما وقف."
         except Exception as exc:
             job["message"] = "صار خطأ بتوليد الصوت: " + type(exc).__name__ + " — " + str(exc)[:160]
         finally:
@@ -196,7 +219,8 @@ class LessonAudio:
                     script = await get_script(item["id"], lang)
                 except Exception as exc:
                     if _is_limit(exc):
-                        q["message"] = f"وقفت عند الدرس {n}: خلص حدّ Google المجاني لليوم. كبوس الزر بكرا ليكمّل."
+                        q["message"] = f"وقفت عند الدرس {n}: خلصت الحصة المجانية لليوم. بيكمّل لحالو بكرا."
+                        q["limit_at"] = time.time()
                         return
                     q["message"] = f"تخطّيت «{item.get('ar', '')}»: ما قدرت حضّر نصّو."
                     continue
@@ -206,9 +230,11 @@ class LessonAudio:
                     continue
                 r = await self.generate(script, item["id"], lang)
                 if r == "limit":
-                    q["message"] = f"وقفت عند الدرس {n} من {len(lessons)}: خلص حدّ Google المجاني لليوم. اللي انعمل محفوظ؛ كبوس الزر بكرا ليكمّل."
+                    q["message"] = f"وقفت عند الدرس {n} من {len(lessons)}: خلصت الحصة المجانية لليوم. اللي انعمل محفوظ، وبيكمّل لحالو بكرا الصبح."
+                    q["limit_at"] = time.time()
                     return
                 q["done"] = n
-            q["message"] = f"✅ خلص: {len(lessons)} درس صار إلهم صوت Gemini محفوظ."
+            q["message"] = f"✅ خلص: {len(lessons)} درس صار إلهم صوت نبيل محفوظ."
+            q["complete"] = True
         finally:
             q["running"] = False

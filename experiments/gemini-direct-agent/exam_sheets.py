@@ -9,6 +9,7 @@ Everything is drawn by code (SVG), so the reader knows exactly where each bubble
 from __future__ import annotations
 
 import io
+import re
 from typing import Any, Dict, List, Optional
 
 W, H = 1240, 1754
@@ -40,8 +41,14 @@ def qr_svg(data: str, x: int, y: int, size: int) -> str:
     return f'<rect x="{x}" y="{y}" width="{size}" height="{size}" fill="#fff"/><g fill="#000">{rects}</g>'
 
 
-def layout(exam: Dict[str, Any]) -> Dict[str, Any]:
-    """Where every bubble and answer box is, page by page (the same for every student of this exam)."""
+LINE_DY = 62                               # ruled lines of the free sheet
+
+
+def layout(exam: Dict[str, Any], kind: str = "boxes", pages_n: int = 2) -> Dict[str, Any]:
+    """Where every bubble and answer box is, page by page (the same for every student of this exam).
+    kind "lined": ONE answer sheet for everybody, like the official exams — front: name, class, the number grid, the
+    A/B/C/D bubbles, then ruled lines; back (and more pages if asked): ruled lines. The student writes «تمرين 1»,
+    «تمرين 2»… above each answer; each page's ruled area is one region read as a whole."""
     mcq = [q for q in exam["questions"] if q["type"] == "mcq"]
     written = [q for q in exam["questions"] if q["type"] != "mcq"]
     cols = 1 if len(mcq) <= 12 else 2
@@ -54,6 +61,23 @@ def layout(exam: Dict[str, Any]) -> Dict[str, Any]:
         bubbles.append({"qid": q["id"], "label": q["label"], "y": y, "x": [x0 + 70 + k * MCQ_DX for k in range(len(q["options"]))]})
     id_grid = [[{"x": ID_X0 - c * ID_DX, "y": ID_Y0 + d * ID_DY, "digit": d} for d in range(10)] for c in range(3)]  # c=0 units (right)
     top1 = max(ID_Y0 + 10 * ID_DY, (MCQ_Y0 + per_col * MCQ_DY) if mcq else 0) + 40
+    if kind == "lined":
+        # compact top, more lines for the answers: the number as 3 short rows (hundreds / tens / units, 0-9 across),
+        # the A/B/C/D bubbles in two columns beside it
+        id_grid = [[{"x": 150 + d * 46, "y": 330 + (2 - c) * 44, "digit": d} for d in range(10)] for c in range(3)]
+        rows = (len(mcq) + 1) // 2 if mcq else 0
+        bubbles = []
+        for i, q in enumerate(mcq):
+            c, r = i // rows, i % rows
+            x0 = 740 + c * 235
+            bubbles.append({"qid": q["id"], "label": q["label"], "y": 330 + r * 44, "x": [x0 + 50 + k * 46 for k in range(len(q["options"]))]})
+        top1 = max(330 + 3 * 44, 330 + rows * 44) + 20
+        pages = []
+        for n in range(1, max(2, min(4, pages_n)) + 1):
+            y0 = top1 + 40 if n == 1 else 300
+            pages.append({"page": n, "boxes": [{"qid": f"__free{n}", "label": "", "marks": 0, "x": BOX_X0, "y": y0,
+                                                "w": BOX_X1 - BOX_X0, "h": BOX_BOTTOM - y0, "free": True}]})
+        return {"w": W, "h": H, "mcq": bubbles, "id_grid": id_grid, "pages": pages, "kind": "lined"}
     pages: List[Dict[str, Any]] = [{"page": 1, "boxes": []}]
     y, page = top1, pages[0]
     for q in written:
@@ -67,6 +91,28 @@ def layout(exam: Dict[str, Any]) -> Dict[str, Any]:
     return {"w": W, "h": H, "mcq": bubbles, "id_grid": id_grid, "pages": pages}
 
 
+SUBJ_EN = {"الرياضيات": "Mathematics", "الفيزياء": "Physics", "الكيمياء": "Chemistry", "علوم الحياة": "Biology", "العلوم": "Science",
+           "اللغة العربية": "Arabic", "اللغة الفرنسية": "French", "اللغة الإنكليزية": "English", "التاريخ": "History",
+           "الجغرافيا": "Geography", "التربية الوطنية": "Civics", "الاقتصاد": "Economics", "الاجتماع": "Sociology",
+           "الفلسفة": "Philosophy", "المعلوماتية": "Computer science"}
+
+
+def sheet_title(ex: Dict[str, Any]) -> str:
+    """The answer sheet's heading, always in English (clear when printed and copied, whatever the exam's language)."""
+    m = ex.get("meta") or {}
+    subj = SUBJ_EN.get(str(m.get("subject") or ""), str(m.get("subject") or ""))
+    if re.search("[\u0600-\u06ff]", subj):
+        subj = ""
+    klass = str(m.get("klass") or "")
+    klass = "" if re.search("[\u0600-\u06ff]", klass) else klass
+    return " — ".join(x for x in [f"Exam No. {ex['id']}", f"Grade {m.get('grade')}" + (f" ({klass})" if klass else ""), f"{subj} exam" if subj else ""] if x)
+
+
+def _en_label(label: str) -> str:
+    m = re.search(r"\d+", str(label))
+    return f"Exercise {m.group(0)}" if re.search("[\u0600-\u06ff]", str(label)) and m else str(label)
+
+
 def page_svg(exam: Dict[str, Any], lay: Dict[str, Any], student: Optional[Dict[str, Any]], page_no: int) -> str:
     key = student["key"] if student else "blank"
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="210mm" height="297mm" class="sheet">',
@@ -75,33 +121,59 @@ def page_svg(exam: Dict[str, Any], lay: Dict[str, Any], student: Optional[Dict[s
     qx, qy, qs = QR_BOX
     out.append(qr_svg(f"NB1|{exam['id']}|{key}|{page_no}", qx, qy, qs))
     t = 'font-family="Arial, Tahoma, sans-serif"'
-    out.append(f'<text x="{W - 100}" y="140" {t} font-size="{30 if len(exam["title"]) < 34 else 24}" font-weight="700" text-anchor="end" direction="rtl">{_esc(exam["title"])}</text>')
-    out.append(f'<text x="{W - 100}" y="186" {t} font-size="24" text-anchor="end" direction="rtl">ورقة الإجابة — صفحة {page_no} من {len(lay["pages"])}</text>')
+    out.append(f'<text x="{W - 100}" y="140" {t} font-size="{30 if len(exam["title"]) < 34 else 24}" font-weight="700" text-anchor="end">{_esc(exam["title"])}</text>')
+    out.append(f'<text x="{W - 100}" y="186" {t} font-size="24" text-anchor="end">Answer sheet — page {page_no} of {len(lay["pages"])}</text>')
     if student:
-        out.append(f'<text x="{W - 100}" y="240" {t} font-size="30" font-weight="700" text-anchor="end" direction="rtl">الاسم: {_esc(student["name"])}</text>')
-        out.append(f'<text x="{W - 100}" y="286" {t} font-size="28" text-anchor="end" direction="rtl">الصف: {_esc(student.get("klass", ""))} — الرقم: {_esc(student.get("number", ""))}</text>')
+        out.append(f'<text x="{W - 100}" y="240" {t} font-size="30" font-weight="700" text-anchor="end">Name: {_esc(student["name"])}</text>')
+        out.append(f'<text x="{W - 100}" y="286" {t} font-size="28" text-anchor="end">Class: {_esc(student.get("klass", ""))} — No.: {_esc(student.get("number", ""))}</text>')
     else:
-        out.append(f'<text x="{W - 100}" y="240" {t} font-size="28" text-anchor="end" direction="rtl">الاسم: ................................  الصف: ..........</text>')
-    if page_no == 1:
+        out.append(f'<text x="{W - 100}" y="240" {t} font-size="26" text-anchor="end">Name: ..........................  Class: ........  Section: ......  No.: ......</text>')
+    if page_no == 1 and lay.get("kind") == "lined":
+        out.append(f'<text x="640" y="306" {t} font-size="20" text-anchor="end">Your number: fill one circle in each row</text>')
+        for c, name in enumerate(["units", "tens", "hundreds"]):
+            row = lay["id_grid"][c]
+            out.append(f'<text x="{row[-1]["x"] + 34}" y="{row[0]["y"] + 17}" {t} font-size="16" text-anchor="start">{name}</text>')
+            for cell in row:
+                out.append(f'<circle cx="{cell["x"]}" cy="{cell["y"] + 10}" r="{R}" fill="none" stroke="#000" stroke-width="2"/>'
+                           f'<text x="{cell["x"]}" y="{cell["y"] + 17}" {t} font-size="16" text-anchor="middle" fill="#666">{cell["digit"]}</text>')
+        if lay["mcq"]:
+            out.append(f'<text x="{W - 90}" y="306" {t} font-size="20" text-anchor="end">Part 1: fill ONE circle with a pencil</text>')
+        for b in lay["mcq"]:
+            out.append(f'<text x="{b["x"][0] - 32}" y="{b["y"] + 17}" {t} font-size="20" font-weight="700" text-anchor="end">{_esc(b["label"])}</text>')
+            for k, x in enumerate(b["x"]):
+                out.append(f'<circle cx="{x}" cy="{b["y"] + 10}" r="{R}" fill="none" stroke="#000" stroke-width="2"/>'
+                           f'<text x="{x}" y="{b["y"] + 17}" {t} font-size="16" text-anchor="middle" fill="#666">{OPTS[k]}</text>')
+    elif page_no == 1:
         # the number grid (always printed; on a personal sheet the QR already says who the student is)
-        out.append(f'<text x="{ID_X0 - ID_DX}" y="{ID_Y0 - 40}" {t} font-size="22" text-anchor="middle" direction="rtl">رقمك: علّم خانة بكل عمود</text>')
-        for c, name in enumerate(["آحاد", "عشرات", "مئات"]):
+        out.append(f'<text x="{ID_X0 - ID_DX}" y="{ID_Y0 - 40}" {t} font-size="22" text-anchor="middle">Your number: one circle per column</text>')
+        for c, name in enumerate(["units", "tens", "hundreds"]):
             out.append(f'<text x="{ID_X0 - c * ID_DX}" y="{ID_Y0 - 14}" {t} font-size="16" text-anchor="middle">{name}</text>')
             for cell in lay["id_grid"][c]:
                 out.append(f'<circle cx="{cell["x"]}" cy="{cell["y"] + 10}" r="{R}" fill="none" stroke="#000" stroke-width="2"/>'
                            f'<text x="{cell["x"]}" y="{cell["y"] + 17}" {t} font-size="17" text-anchor="middle" fill="#666">{cell["digit"]}</text>')
         if lay["mcq"]:
-            out.append(f'<text x="{lay["mcq"][0]["x"][0] + 60}" y="{MCQ_Y0 - 30}" {t} font-size="22" text-anchor="middle" direction="rtl">القسم الأول: عبّي دائرة واحدة بقلم رصاص</text>')
+            out.append(f'<text x="{lay["mcq"][0]["x"][0] + 60}" y="{MCQ_Y0 - 30}" {t} font-size="22" text-anchor="middle">Part 1: fill ONE circle with a pencil</text>')
         for b in lay["mcq"]:
             out.append(f'<text x="{b["x"][0] - 40}" y="{b["y"] + 17}" {t} font-size="22" font-weight="700" text-anchor="end">{_esc(b["label"])}</text>')
             for k, x in enumerate(b["x"]):
                 out.append(f'<circle cx="{x}" cy="{b["y"] + 10}" r="{R}" fill="none" stroke="#000" stroke-width="2"/>'
                            f'<text x="{x}" y="{b["y"] + 17}" {t} font-size="17" text-anchor="middle" fill="#666">{OPTS[k]}</text>')
     for bx in lay["pages"][page_no - 1]["boxes"]:
-        out.append(f'<text x="{bx["x"] + bx["w"]}" y="{bx["y"] - 10}" {t} font-size="22" font-weight="700" text-anchor="end" direction="rtl">'
-                   f'{_esc(bx["label"])} ({_g(bx["marks"])} علامات)</text>')
+        if bx.get("free"):                                  # ruled lines (light grey: the reader ignores them as ink)
+            out.append(f'<text x="{bx["x"] + bx["w"]}" y="{bx["y"] - 12}" {t} font-size="21" font-weight="700" text-anchor="end">'
+                       + ("Exercises — write “Exercise 1”, “Exercise 2”… above each answer" if page_no == 1 else f"Answers (continued) — page {page_no}") + '</text>')
+            out.append(f'<rect x="{bx["x"]}" y="{bx["y"]}" width="{bx["w"]}" height="{bx["h"]}" fill="none" stroke="#999" stroke-width="2"/>')
+            yy = bx["y"] + LINE_DY
+            while yy < bx["y"] + bx["h"] - 10:
+                out.append(f'<line x1="{bx["x"] + 10}" y1="{yy}" x2="{bx["x"] + bx["w"] - 10}" y2="{yy}" stroke="#cfcfcf" stroke-width="2"/>')
+                yy += LINE_DY
+            continue
+        out.append(f'<text x="{bx["x"] + bx["w"]}" y="{bx["y"] - 10}" {t} font-size="22" font-weight="700" text-anchor="end">'
+                   f'{_esc(_en_label(bx["label"]))} ({_g(bx["marks"])} marks)</text>')
         out.append(f'<rect x="{bx["x"]}" y="{bx["y"]}" width="{bx["w"]}" height="{bx["h"]}" fill="none" stroke="#000" stroke-width="2"/>')
-    out.append(f'<text x="{W / 2}" y="{H - 70}" {t} font-size="16" text-anchor="middle" fill="#666" direction="rtl">لا تكتب خارج المربعات ولا على المربعات السوداء أو الرمز.</text>')
+    foot = ("Print front and back. Do not write on the black squares or the code." if lay.get("kind") == "lined"
+            else "Write only inside the boxes. Do not write on the black squares or the code.")
+    out.append(f'<text x="{W / 2}" y="{H - 70}" {t} font-size="16" text-anchor="middle" fill="#666">{foot}</text>')
     out.append("</svg>")
     return "".join(out)
 
@@ -118,6 +190,17 @@ def sheets_html(exam: Dict[str, Any], lay: Dict[str, Any], students: List[Dict[s
         for p in range(1, len(lay["pages"]) + 1):
             pages.append(page_svg(exam, lay, st, p))
     return PRINT_HEAD.format(title=_esc(exam["title"]) + " — أوراق الإجابة") + "".join(f'<div class="pg">{s}</div>' for s in pages) + PRINT_TAIL
+
+
+def sheets_pdf(exam: Dict[str, Any], lay: Dict[str, Any], students: List[Dict[str, Any]], blanks: int = 0) -> bytes:
+    """The same answer sheets as one A4 PDF (drawn from the same page pictures, so the reading marks stay in place)."""
+    import pymupdf
+    out = pymupdf.open()
+    for st in list(students) + [None] * blanks:
+        for p in range(1, len(lay["pages"]) + 1):
+            d = pymupdf.open(stream=page_svg(exam, lay, st, p).encode(), filetype="svg")
+            out.insert_pdf(pymupdf.open("pdf", d.convert_to_pdf()))
+    return out.tobytes(garbage=3, deflate=True)
 
 
 PRINT_HEAD = """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

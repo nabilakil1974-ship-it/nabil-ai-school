@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<script src="/static/nabil-wallet.js?v=8"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>شغلك جاهز — NABIL AI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#061a33;color:#eef5ff;font:17px/1.75 system-ui,Tahoma,Arial,sans-serif}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:#04142a;border-bottom:1px solid #24507f}header b{flex:1;font-size:18px}header a{color:#04142a;background:#f5b942;border-radius:20px;padding:6px 14px;text-decoration:none;font-weight:700;font-size:15px}
+main{max-width:760px;margin:0 auto;padding:14px}.c{background:#0d2b50;border:1px solid #24507f;border-radius:16px;padding:16px;margin-bottom:14px}h1{font-size:21px;margin:0 0 4px}h2{font-size:19px;margin:0 0 6px}p{margin:4px 0}.m{color:#a9c3e0;font-size:15px}
+textarea{width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:2px solid #4b7fb5;background:#0a1f3a;color:#fff;-webkit-text-fill-color:#fff;font-size:18px}textarea:focus{outline:0;border-color:#f5b942}textarea::placeholder{color:#9db8d6;-webkit-text-fill-color:#9db8d6}
+.ideas{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.ideas button{background:#123a66;border:1px solid #2e6aa8;padding:6px 10px;font-size:14px;font-weight:600;border-radius:999px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 16px;background:#2fb67c;color:#fff;cursor:pointer}button:disabled{opacity:.6}.w{width:100%;margin-top:12px}.o{background:#1d4a7d;padding:7px 14px;font-size:15px;white-space:nowrap}
+.file{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}.file label{background:#1d4a7d;border-radius:12px;padding:10px 14px;cursor:pointer;font-weight:700}.file input{display:none}
+.live{display:flex;gap:10px;align-items:center;margin-top:12px}.dot{width:12px;height:12px;border-radius:50%;background:#2fb67c;flex:none;animation:b 1.2s infinite}@keyframes b{50%{opacity:.25}}
+.it{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #24507f;padding:9px 0}[hidden]{display:none!important}
+img.pv{max-width:100%;border-radius:12px;margin-top:10px}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin:10px 0}.opts button{background:#123a66;border:2px solid #2e6aa8;border-radius:14px;padding:12px 8px;font-size:15px;line-height:1.4;font-weight:700}
+.opts button.on{border-color:#f5b942;background:#2a4f7a}.opts i{display:block;font-style:normal;font-size:28px}
+.slot{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}.slot label{background:#1d4a7d;border-radius:12px;padding:10px 14px;cursor:pointer;font-weight:700}.slot input{display:none}
+.thumb{width:64px;height:64px;object-fit:cover;border-radius:10px;border:2px solid #4b7fb5}
+</style></head>
+<body>
+<header><b>📁 شغلك جاهز</b><a href="/jobs?mode=photo" style="background:#7b5cff;color:#fff">🖼️ تجميل الصور</a><a href="https://nabil-ai-tutor-preview.onrender.com/platform.html">المنصة</a></header>
+<main>
+<section class="c" id="studio" hidden><h1>🖼️ تجميل الصور بالذكاء الاصطناعي</h1>
+<p class="m">اختار شو بدّك نعمل بصورتك، ارفعها، واكبس «يلا». بينخصم من رصيدك حسب الشغل.</p>
+<div class="opts" id="po">
+<button data-k="restore" data-t="لوّن الصورة القديمة وصلّحها: شيل الخدوش والغبار، ووضّحها كأنها متصوّرة اليوم بكاميرا حديثة"><i>🎨</i>لوّن صورة قديمة</button>
+<button data-k="enhance" data-t="حسّن جودة الصورة: وضّحها وكبّر دقتها وصحّح الإضاءة والألوان بشكل طبيعي"><i>✨</i>وضّح وحسّن الجودة</button>
+<button data-k="merge" data-t="ادمج الصورتين بصورة وحدة طبيعية، كأن الأشخاص متصوّرين سوا بنفس المكان"><i>👥</i>ادمج صورتين بصورة وحدة</button>
+<button data-k="bg" data-t="غيّر خلفية الصورة لـ: " data-ask="اكتب الخلفية اللي بدك ياها (مثلاً: بحر وقت الغروب)"><i>🏞️</i>غيّر الخلفية</button>
+<button data-k="cartoon" data-t="حوّل الصورة لرسم كرتوني ملوّن ومرح بأسلوب أفلام الرسوم المتحركة الحديثة"><i>🖌️</i>رسم كرتوني</button>
+<button data-k="anime" data-t="حوّل الصورة لرسم بأسلوب الأنمي الياباني، ألوان زاهية وخطوط ناعمة"><i>🌸</i>أنمي</button>
+<button data-k="paint" data-t="حوّل الصورة للوحة زيتية فنية كلاسيكية"><i>🖼️</i>لوحة زيتية</button>
+<button data-k="cv" data-t="اعمل منها صورة رسمية مرتبة للسيرة الذاتية أو الهوية: خلفية سادة فاتحة، إضاءة استوديو، لبس رسمي مرتب"><i>👔</i>صورة رسمية للـ CV</button>
+<button data-k="remove" data-t="شيل من الصورة: " data-ask="اكتب شو بدك نشيل (مثلاً: الشخص اللي ورا، الكتابة، السلك)"><i>🧽</i>شيل شي من الصورة</button>
+<button data-k="free" data-t="" data-ask="اكتب شو بدك نعمل بالصورة بالتفصيل"><i>✍️</i>تعديل حرّ</button>
+</div>
+<textarea id="pq" rows="2" maxlength="900" placeholder="زيادة اختيارية: أي تفصيل بدك ياه"></textarea>
+<div class="slot"><label for="p1">📷 الصورة</label><input id="p1" type="file" accept="image/*"><img class="thumb" id="t1" hidden alt=""></div>
+<div class="slot" id="s2" hidden><label for="p2">📷 الصورة التانية</label><input id="p2" type="file" accept="image/*"><img class="thumb" id="t2" hidden alt=""></div>
+<button class="w" id="pgo">✨ يلا</button>
+<div id="prun" hidden><div class="live"><i class="dot" id="pdot"></i><p id="pst" role="status"></p></div><img id="ppv" class="pv" hidden alt="النتيجة"><button id="pdl" class="w" hidden>تنزيل الصورة</button></div>
+<p class="m" style="margin-top:12px">بدّك ملفات بدل الصور؟ <a href="/jobs" style="color:#f5b942">📄 Word · Excel · PDF · Google Form</a></p></section>
+<section class="c" id="filesBox"><h1>📄 Word · Excel · PDF · Google Form</h1><p class="m">اعمل أو صلّح ملف Word أو Excel أو PDF، لخّص ملف، اكتب بحث نظري لرسالة ماجستير أو دكتوراه بمراجع حقيقية، أو استبيان / Google Form كامل. اكتب شو بدّك، وارفع ملفك إذا في. بينخصم من رصيدك حسب الشغل.</p>
+<form id="f">
+<textarea id="q" rows="4" maxlength="6000" required minlength="3" placeholder="مثلاً: رتّبلي هالجدول بإكسل واحسبلي المجموع والمعدل لكل تلميذ"></textarea>
+<div class="ideas">
+<button type="button" data-t="اعمللي من هالملف جدول Excel مرتّب بعناوين واضحة">📊 Excel من ملف</button>
+<button type="button" data-t="صحّحلي الأخطاء اللغوية بهالملف ورتّب تنسيقه، ورجّعلي ياه Word">📝 صحّح ورتّب Word</button>
+<button type="button" data-t="اكتبلي الإطار النظري لرسالة ماجستير عن: ">🎓 إطار نظري لرسالة</button>
+<button type="button" data-t="اعمللي استبيان كامل بمقياس أوافق / لا أوافق عن: ">📋 استبيان</button>
+<button type="button" data-t="اعمللي استمارة Google Form كاملة (بملف Word مرتّب جاهز للنقل لـ Google Forms): أقسام، أسئلة أوافق / لا أوافق، وأسئلة مكتوبة، عن: ">🟣 Google Form</button>
+<button type="button" data-t="لخّصلي هالملف PDF بنقاط واضحة بملف Word">📑 لخّص PDF</button>
+</div>
+<div class="file"><label for="fi">📎 ارفع ملف أو صورة</label><input id="fi" type="file" accept=".doc,.docx,.xls,.xlsx,.csv,.pdf,.ppt,.pptx,.txt,image/*"><span id="fn" class="m">ما في ملف (اختياري)</span></div>
+<button class="w" id="go">ابعت الطلب</button></form>
+<div id="run" hidden><div class="live"><i class="dot" id="dot"></i><p id="st" role="status"></p></div><img id="pv" class="pv" hidden alt="النتيجة"><button id="dl" class="w" hidden>تنزيل الملف</button></div></section>
+<section class="c"><h2>شغلك المحفوظ</h2><p class="m">تنزيله من جديد مجاني.</p><div id="lib"><p class="m">…</p></div></section>
+</main>
+<script>
+(function(){
+const $=i=>document.getElementById(i),A='/api/student/code/jobs',K='nabilJob';let cur=null,file=null;
+const S=()=>localStorage.nabilCodeSession||'';
+async function api(p,b){const r=await fetch(A+p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json','x-nabil-code-session':S()},body:b?JSON.stringify(b):undefined,cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(typeof d.detail==='string'?d.detail:(d.detail&&!d.detail.need_approval&&d.detail.message)||'');e.status=r.status;throw e}return d}
+async function blob(id){const r=await fetch(A+'/'+encodeURIComponent(id)+'/download',{headers:{'x-nabil-code-session':S()},cache:'no-store'});if(!r.ok)throw 0;const name=(/filename="([^"]+)"/.exec(r.headers.get('content-disposition')||'')||[])[1]||'NABIL_AI_file';return {b:await r.blob(),name}}
+async function save(id,b){const t=b.textContent;b.disabled=true;b.textContent='عم ينزل…';try{const x=await blob(id);const a=document.createElement('a');a.href=URL.createObjectURL(x.b);a.download=x.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);b.textContent='نزل ✓'}catch(e){b.textContent='ما نزل، جرّب كمان مرة'}finally{b.disabled=false;setTimeout(()=>b.textContent=t,4000)}}
+async function lib(){try{const d=await api(''),L=$('lib');if(!d.items.length){L.innerHTML='<p class="m">ما في شي بعد.</p>';return}L.replaceChildren(...d.items.map(j=>{const i=document.createElement('div'),s=document.createElement('span'),b=document.createElement('button');i.className='it';s.textContent=(j.file||'ملف')+' — '+j.request;b.className='o';b.textContent='تنزيل';b.onclick=()=>save(j.job_id,b);i.append(s,b);return i}))}catch(e){$('lib').innerHTML='<p class="m">'+(S()?'ما قدرنا نفتح شغلك المحفوظ هلّق.':'فعّل كودك لتشوف شغلك.')+'</p>'}}
+function show(on,t){$('run').hidden=false;$('dot').hidden=!on;$('st').textContent=t}
+const clock=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+let lock=null,busy=false;
+async function awake(){if(busy&&!document.hidden&&navigator.wakeLock)try{const l=await navigator.wakeLock.request('screen');if(!busy)l.release();else lock=l}catch(e){}}
+document.addEventListener('visibilitychange',awake);
+async function follow(id){busy=true;awake();$('go').disabled=true;$('dl').hidden=true;$('pv').hidden=true;let miss=0;
+ try{while(true){let d;try{d=await api('/'+encodeURIComponent(id));miss=0}catch(e){if(e.status===404||e.status===401){localStorage.removeItem(K);break}if(++miss>20){show(0,'ما في اتصال. افتح الصفحة كمان شوي؛ شغلك محفوظ وما بينخصم مرتين.');break}await new Promise(r=>setTimeout(r,4000));continue}
+  if(d.status==='completed'){localStorage.removeItem(K);show(0,'جاهز: '+(d.file||'الملف'));cur=id;$('dl').hidden=false;if(d.kind==='photo'){try{const x=await blob(id);$('pv').src=URL.createObjectURL(x.b);$('pv').hidden=false}catch(e){}}if(window.NabilWallet)NabilWallet.refresh();lib();break}
+  if(d.status==='failed'){localStorage.removeItem(K);show(0,d.message);if(window.NabilWallet)NabilWallet.refresh();break}
+  show(1,d.message+' — '+clock(d.seconds||0)+'. خلّي هالصفحة مفتوحة لينزل.');await new Promise(r=>setTimeout(r,3000))}}
+ finally{busy=false;if(lock)lock.release().catch(()=>{});lock=null;$('go').disabled=false}}
+document.querySelectorAll('.ideas button').forEach(b=>b.onclick=()=>{$('q').value=b.dataset.t;$('q').focus()});
+$('fi').onchange=()=>{const f=$('fi').files[0];if(!f){file=null;$('fn').textContent='ما في ملف (اختياري)';return}if(f.size>12*1024*1024){alert('الملف أكبر من 12 ميغا.');$('fi').value='';return}
+ const r=new FileReader();r.onload=()=>{file={file_name:f.name,file_mime:f.type||'application/octet-stream',file_b64:String(r.result)};$('fn').textContent='📎 '+f.name};r.readAsDataURL(f)};
+$('f').onsubmit=async e=>{e.preventDefault();$('go').disabled=true;$('run').hidden=true;try{const d=await api('',Object.assign({request:$('q').value.trim()},file||{}));localStorage.setItem(K,d.job_id);follow(d.job_id)}catch(x){if(x.status!==409&&x.status!==402||x.message)show(0,x.message||'ما في اتصال. جرّب كمان مرة.');$('go').disabled=false}};
+$('dl').onclick=()=>cur&&save(cur,$('dl'));
+try{const q0=new URLSearchParams(location.search).get('q');if(q0)$('q').value=q0.slice(0,6000)}catch(e){}
+
+const PHOTO=new URLSearchParams(location.search).get('mode')==='photo';
+if(PHOTO){$('studio').hidden=false;$('filesBox').hidden=true;document.title='تجميل الصور — NABIL AI'}
+let opt=null,ph1=null,ph2=null;
+document.querySelectorAll('#po button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#po button').forEach(y=>y.classList.remove('on'));b.classList.add('on');opt=b;
+ $('s2').hidden=b.dataset.k!=='merge';$('pq').placeholder=b.dataset.ask||'زيادة اختيارية: أي تفصيل بدك ياه';if(b.dataset.ask)$('pq').focus()});
+function readImg(inp,thumb,set){inp.onchange=()=>{const f=inp.files[0];if(!f)return;if(f.size>12*1024*1024){alert('الصورة أكبر من 12 ميغا.');inp.value='';return}
+ const r=new FileReader();r.onload=()=>{set({name:f.name,mime:f.type||'image/jpeg',b64:String(r.result)});thumb.src=String(r.result);thumb.hidden=false};r.readAsDataURL(f)}}
+readImg($('p1'),$('t1'),v=>ph1=v);readImg($('p2'),$('t2'),v=>ph2=v);
+function pshow(on,t){$('prun').hidden=false;$('pdot').hidden=!on;$('pst').textContent=t}
+async function pfollow(id){$('pgo').disabled=true;$('pdl').hidden=true;$('ppv').hidden=true;
+ try{for(let miss=0;;){let d;try{d=await api('/'+encodeURIComponent(id));miss=0}catch(e){if(++miss>20){pshow(0,'ما في اتصال. افتح الصفحة كمان شوي.');break}await new Promise(r=>setTimeout(r,4000));continue}
+  if(d.status==='completed'){localStorage.removeItem(K);pshow(0,'جاهزة ✓');try{const x=await blob(id);$('ppv').src=URL.createObjectURL(x.b);$('ppv').hidden=false}catch(e){}$('pdl').hidden=false;$('pdl').onclick=()=>save(id,$('pdl'));if(window.NabilWallet)NabilWallet.refresh();lib();break}
+  if(d.status==='failed'){localStorage.removeItem(K);pshow(0,d.message);if(window.NabilWallet)NabilWallet.refresh();break}
+  pshow(1,d.message+' — '+clock(d.seconds||0));await new Promise(r=>setTimeout(r,3000))}}finally{$('pgo').disabled=false}}
+$('pgo').onclick=async()=>{if(!opt){pshow(0,'اختار شو بدّك نعمل بالصورة أول شي 👆');return}if(!ph1){pshow(0,'ارفع الصورة أول شي 📷');return}
+ if(opt.dataset.k==='merge'&&!ph2){pshow(0,'ارفع الصورة التانية كمان 📷');return}
+ const extra=$('pq').value.trim();if(opt.dataset.ask&&!extra){pshow(0,opt.dataset.ask);$('pq').focus();return}
+ const body={request:((opt.dataset.t||'')+' '+extra).trim()||'حسّن الصورة',mode:'photo',file_name:ph1.name,file_mime:ph1.mime,file_b64:ph1.b64};
+ if(opt.dataset.k==='merge'&&ph2){body.file2_mime=ph2.mime;body.file2_b64=ph2.b64}
+ $('pgo').disabled=true;try{const d=await api('',body);localStorage.setItem(K,d.job_id);pfollow(d.job_id)}catch(x){if(x.status!==409&&x.status!==402||x.message)pshow(0,x.message||'ما في اتصال. جرّب كمان مرة.');$('pgo').disabled=false}};
+lib();if(localStorage.getItem(K))(PHOTO?pfollow:follow)(localStorage.getItem(K));
+})();
+</script></body></html>

@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+<script src="/static/nabil-wallet.js?v=8"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -30,9 +31,15 @@ td input{width:62px;min-height:34px;padding:2px 4px;text-align:center}.rv{backgr
 </head>
 <body>
 <h1>🎓 الأستاذ نبيل — مسابقات الأستاذ</h1>
+<div class="box" id="codeBox">
+ <h2>🔐 تفعيل الدخول إلى المسابقات</h2>
+ <p class="msg">أدخل نفس كود اشتراكك في NABIL AI. ما في كود جديد للمسابقات؛ رح نستخدم المفتاح والرصيد المرتبطين بكودك نفسه.</p>
+ <div class="grid"><input id="activationCode" type="text" autocomplete="off" placeholder="NBL-XXXX-XXXX" aria-label="كود اشتراك NABIL AI"><button class="main" id="activateCode">تفعيل الكود نفسه</button></div>
+ <div class="msg" id="activationMsg" aria-live="polite"></div>
+</div>
 </div>
 <div id="app">
- <div class="big"><button class="main" id="goMake">📝 اعمل لي مسابقة</button><button class="main" id="goGrade">✅ صلّح مسابقة</button></div>
+ <div class="big"><button class="main" id="goMake">📝 اعمل لي مسابقة</button><button class="main" id="goGrade">✅ صلّح مسابقة</button><button class="main" id="goExt">📥 مسابقة خارجية</button></div>
 
  <div class="box" id="make" hidden>
   <h2>📝 مسابقة جديدة</h2>
@@ -45,6 +52,8 @@ td input{width:62px;min-height:34px;padding:2px 4px;text-align:center}.rv{backgr
    <div><label for="klass">الشعبة</label><input id="klass" placeholder="مثلاً: التاسع أ"></div>
   </div>
   <label>الدروس (اختار واحد أو أكتر)</label><div class="lessons" id="lessons"></div>
+  <label for="sheet">ورقة الإجابة</label>
+  <select id="sheet"><option value="lined0">أسطر للكل — عدد الصفحات حسب طول المسابقة (تلقائي)</option><option value="lined">ورقة أسطر للكل — صفحتين (وجه وقفا)</option><option value="lined3">أسطر للكل — 3 صفحات</option><option value="lined4">ورقتين أسطر للكل — 4 صفحات</option><option value="boxes">ورقة لكل طالب، مربّع لكل تمرين</option></select>
   <label for="custom">درس مش بالقائمة؟ اكتب اسمو أو موضوعو (سطر لكل درس)</label>
   <textarea id="custom" style="min-height:64px" placeholder="مثلاً: قانون نيوتن الثاني&#10;الطاقة الحركية"></textarea>
   <label for="studs">الطلاب — كل سطر: الرقم والاسم (مثلاً: 15 محمد عمر). فيك تتركها فاضية وتزيدها بعدين.</label>
@@ -63,6 +72,24 @@ td input{width:62px;min-height:34px;padding:2px 4px;text-align:center}.rv{backgr
   <div id="res"></div>
  </div>
 
+ <div class="box" id="extBox" hidden>
+  <h2>📥 مسابقة خارجية</h2>
+  <p class="msg">ارفع مسابقتك (PDF أو Word أو صورة) مع أسس التصحيح. نبيل بيقراهن متل ما كتبتهن، بيعطيهن رقم بـ«مسابقاتي»، بيطلّعلك أوراق الإجابة، وبيصحّح متل مسابقاتو. بينفع كمان لمسابقة من نبيل عدّلتها بالوورد.</p>
+  <div class="grid">
+   <div><label for="xgrade">الصف</label><select id="xgrade"></select></div>
+   <div><label for="xsubject">المادة</label><select id="xsubject"></select></div>
+   <div><label for="xlng">لغة المسابقة</label><select id="xlng"><option value="ar">عربي</option><option value="en">English</option><option value="fr">Français</option></select></div>
+   <div><label for="xklass">الشعبة</label><input id="xklass" placeholder="مثلاً: 7B"></div>
+  </div>
+  <label for="xpaper">ملف المسابقة (الأسئلة) — من التلفون فيك تختار كذا صورة، صفحة بصفحة بالترتيب</label><input id="xpaper" type="file" multiple accept="application/pdf,image/*,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+  <label for="xscheme">ملف أسس التصحيح (إلزامي — لازم ترفعه مع المسابقة)</label><input id="xscheme" type="file" required accept="application/pdf,image/*,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+  <label for="xsheet">ورقة الإجابة</label>
+  <select id="xsheet"><option value="lined0">أسطر للكل — عدد الصفحات حسب طول المسابقة (تلقائي)</option><option value="lined">صفحتين</option><option value="lined3">3 صفحات</option><option value="lined4">4 صفحات</option><option value="boxes">ورقة لكل طالب، مربّع لكل تمرين</option></select>
+  <label for="xstuds">الطلاب (اختياري) — كل سطر: الرقم والاسم</label><textarea id="xstuds"></textarea>
+  <div style="margin-top:10px"><button class="main" id="doExt">اقرا المسابقة وجهّزها</button></div>
+  <div class="msg" id="xm" aria-live="polite"></div>
+ </div>
+
  <div class="box"><h2>📚 مسابقاتي</h2><div id="list" class="msg">…</div></div>
 </div>
 <script>
@@ -72,29 +99,65 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const SUBJ = {math:'رياضيات', mathematics:'رياضيات', physics:'فيزياء', chemistry:'كيمياء', biology:'علوم حياة', science:'علوم', arabic:'لغة عربية', french:'لغة فرنسية', english:'لغة إنكليزية', history:'تاريخ', geography:'جغرافيا', civics:'تربية وطنية', economics:'اقتصاد', sociology:'اجتماع', philosophy:'فلسفة', it:'معلوماتية'};
 let tok = ''; try { sessionStorage.removeItem('nabil.admin'); } catch (e) {}
 const am = location.hash.match(/admin=([^&]+)/); if (am) tok = decodeURIComponent(am[1]);
+// The platform opens this page with the already-activated customer's session; keep it in this tab only.
+const qp = new URLSearchParams(location.search);
+let codeSession = qp.get('code_session') || qp.get('session') || '';
+try { if (codeSession) sessionStorage.setItem('nabil.code.session', codeSession); else codeSession = sessionStorage.getItem('nabil.code.session') || ''; } catch (e) {}
+if (qp.has('code_session') || qp.has('session')) history.replaceState(null, '', location.pathname + location.hash);
 // no code: this device's own key; it sees only the exams made on it
 let dev = ''; try { dev = localStorage.getItem('nabil.teacher') || ''; } catch (e) {}
 if (!/^[a-f0-9]{32}$/.test(dev)) { dev = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('nabil.teacher', dev); } catch (e) {} }
 let LIB = [];
+async function activateCode() {
+  const code = $('activationCode').value.trim();
+  const m = $('activationMsg');
+  if (!code) { m.textContent = 'اكتب كود اشتراكك أولاً.'; return; }
+  m.textContent = 'عم نتحقق من الكود…';
+  try {
+    const r = await fetch('/api/student/code/activate', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({code})});
+    const j = await r.json();
+    if (!r.ok || !j.session) throw new Error((j && j.detail) || 'الكود غير صالح.');
+    codeSession = j.session;
+    try { sessionStorage.setItem('nabil.code.session', codeSession); } catch (e) {}
+    $('activationCode').value = '';
+    m.textContent = '✅ تم تفعيل كودك نفسه. عم نفتح خدمات المسابقات…';
+    m.className = 'msg ok';
+    await loadList();
+  } catch (e) { m.textContent = e.message || 'تعذّر التفعيل. جرّب مرة ثانية.'; m.className = 'msg no'; }
+}
+$('activateCode').onclick = activateCode;
+$('activationCode').addEventListener('keydown', e => { if (e.key === 'Enter') activateCode(); });
 async function call(path, body, raw) {
-  const o = {method: (body || raw) ? 'POST' : 'GET', headers: tok ? {'X-Nabil-Admin': tok} : {'X-Nabil-Teacher': dev}};
+  const headers = tok ? {'X-Nabil-Admin': tok} : {'X-Nabil-Teacher': dev};
+   if (codeSession) headers['X-Nabil-Code-Session'] = codeSession;
+   const o = {method: (body || raw) ? 'POST' : 'GET', headers};
   if (raw) { o.body = raw.data; o.headers['Content-Type'] = raw.type || 'application/octet-stream'; o.headers['X-File-Name'] = encodeURIComponent(raw.name || 'scan.pdf'); }
   else if (body) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
-  const r = await fetch(path, o); let j = null; try { j = await r.json(); } catch (e) {}
-  if (!r.ok) { const d = j && j.detail; throw new Error(r.status === 403 && path.startsWith('/api/exams') && !body ? 'الرمز غلط.' : (typeof d === 'string' ? d : (d && d.message) || 'صار خطأ.')); }
+  let r; try { r = await fetch(path, o); } catch (e) { throw new Error('ما في اتصال بالمنصة هلّق. تأكد من الإنترنت وجرّب كمان مرة.'); }
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    const d = j && j.detail;
+    if (typeof d === 'string') throw new Error(d);
+    if (d && d.message) throw new Error(d.message);
+    // no explanation from the platform: usually the service restarting after an update (Render), or busy
+    if ([502, 503, 504].includes(r.status)) throw new Error(`المنصة عم تتحدّث أو مشغولة هلّق (رمز ${r.status}). جرّب بعد دقيقة.`);
+    throw new Error(`صار خطأ بالمنصة (رمز ${r.status}). جرّب كمان مرة، وإذا تكرّر صوّرلي الشاشة.`);
+  }
   return j;
 }
-const links = ex => `<div class="links"><a href="${ex.links.paper}" target="_blank" rel="noopener">🖨 الأسئلة</a><a href="${ex.links.scheme}" target="_blank" rel="noopener">🖨 أسس التصحيح</a><a href="${ex.links.sheets}" target="_blank" rel="noopener">🖨 أوراق الإجابة${ex.students && ex.students.length ? ' (' + ex.students.length + ')' : ''}</a>${ex.links.word ? `<a href="${ex.links.word}">📄 الأسئلة Word (للتعديل)</a><a href="${ex.links.word_scheme}">📄 أسس التصحيح Word</a>` : ''}</div>`;
+const links = ex => `<div class="links"><a href="${ex.links.paper}" target="_blank" rel="noopener">🖨 الأسئلة</a><a href="${ex.links.scheme}" target="_blank" rel="noopener">🖨 أسس التصحيح</a><a href="${ex.links.sheets}" target="_blank" rel="noopener">🖨 أوراق الإجابة${ex.students && ex.students.length ? ' (' + ex.students.length + ')' : ''}</a>${ex.links.word ? `<a href="${ex.links.word}">📄 الأسئلة Word (للتعديل)</a><a href="${ex.links.word_scheme}">📄 أسس التصحيح Word</a>` : ''}${ex.links.sheets_pdf ? `<a href="${ex.links.sheets_pdf}" style="background:#1f8f4e;color:#fff;font-weight:700">📄 ${(ex.layout && ex.layout.kind === 'lined') ? 'ورقة الإجابة الموحّدة PDF — نزّلها وابعتها للمدرسة' : 'أوراق الإجابة PDF'}</a>` : ''}</div>`;
 async function loadList() {
   const r = await call('/api/exams');
   $('list').innerHTML = r.exams.length ? r.exams.map(e => `<div class="ex"><b>مسابقة رقم ${e.id}</b> — ${esc(e.meta.subject)} — الصف ${esc(e.meta.grade)} ${esc(e.meta.klass || '')} · ${esc((e.meta.lessons || []).join('، '))}<br><small>${e.students} طالب · ${e.graded ? 'مصحّحة' : 'لسّا ما تصحّحت'}</small> <button data-id="${e.id}" class="open">فتح</button><div class="more"></div></div>`).join('') : 'ما في مسابقات بعد.';
   $('gex').innerHTML = r.exams.map(e => `<option value="${e.id}">رقم ${e.id} — ${esc(e.meta.subject)} — الصف ${esc(e.meta.grade)} ${esc(e.meta.klass || '')}</option>`).join('');
 }
 $('list').onclick = async e => {
+  const d = e.target.closest('button.del');
+  if (d) { if (!confirm('أكيد بدّك تحذف المسابقة رقم ' + d.dataset.id + '؟ ما بترجع.')) return; try { await call('/api/exams/' + d.dataset.id + '/delete', {}); loadList(); } catch (err) { alert(err.message); } return; }
   const b = e.target.closest('button.open'); if (!b) return;
   const box = b.parentElement.querySelector('.more');
   const ex = await call('/api/exams/' + b.dataset.id);
-  box.innerHTML = links(ex) + `<label>الطلاب (كل سطر رقم واسم)</label><textarea>${esc(ex.students.map(s => s.number + ' ' + s.name).join('\n'))}</textarea><button class="save">حفظ الطلاب</button><span class="msg"></span>`;
+  box.innerHTML = links(ex) + `<label>الطلاب (كل سطر رقم واسم)</label><textarea>${esc(ex.students.map(s => s.number + ' ' + s.name).join('\n'))}</textarea><button class="save">حفظ الطلاب</button><span class="msg"></span><div style="margin-top:28px;padding-top:14px;border-top:1px dashed #c0392b;text-align:left"><button data-id="${ex.id}" class="del" style="background:#c0392b;color:#fff">🗑 احذف هالمسابقة</button></div>`;
   box.querySelector('.save').onclick = async () => { const m = box.querySelector('.msg'); try { await call('/api/exams/' + ex.id + '/students', {text: box.querySelector('textarea').value, klass: ex.meta.klass || ''}); m.textContent = '✅ انحفظ'; loadList(); } catch (err) { m.textContent = err.message; } };
 };
 async function start() {
@@ -114,14 +177,39 @@ function fillLessons() {
   $('lessons').innerHTML = ls.map(x => `<label><input type="checkbox" value="${esc(x.id)}"> ${esc(x.ar)}${x.en && x.en !== x.ar ? ' — ' + esc(x.en) : ''}${x.track ? ' (' + esc(x.track) + ')' : ''}</label>`).join('') || '<div class="msg">ما في دروس لهالمادة بالمكتبة — اكتب اسم الدرس تحت.</div>';
 }
 $('grade').onchange = fillSubjects; $('subject').onchange = fillLessons;
-$('goMake').onclick = () => { $('make').hidden = false; $('gradeBox').hidden = true; $('make').scrollIntoView({behavior: 'smooth'}); };
-$('goGrade').onclick = () => { $('gradeBox').hidden = false; $('make').hidden = true; $('gradeBox').scrollIntoView({behavior: 'smooth'}); };
+$('goMake').onclick = () => { $('make').hidden = false; $('gradeBox').hidden = true; $('extBox').hidden = true; $('make').scrollIntoView({behavior: 'smooth'}); };
+$('goGrade').onclick = () => { $('gradeBox').hidden = false; $('make').hidden = true; $('extBox').hidden = true; $('gradeBox').scrollIntoView({behavior: 'smooth'}); };
+$('goExt').onclick = () => { $('extBox').hidden = false; $('make').hidden = true; $('gradeBox').hidden = true;
+  $('xgrade').innerHTML = Array.from({length: 12}, (_, i) => `<option value="${i + 1}">الصف ${i + 1}</option>`).join(''); $('xgrade').value = $('grade').value || 9;
+  $('xsubject').innerHTML = Object.keys(SUBJ).filter(k => k !== 'mathematics').map(s => `<option value="${s}">${SUBJ[s]}</option>`).join('');
+  $('extBox').scrollIntoView({behavior: 'smooth'}); };
+const b64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',').pop()); r.onerror = no; r.readAsDataURL(f); });
+$('doExt').onclick = async () => {
+  const all = [...$('xpaper').files], p = all[0], s = $('xscheme').files[0], m = $('xm');
+  if (all.length > 12) { m.className = 'msg no'; m.textContent = 'أكتر شي 12 صورة.'; return; }
+  if (!p) { m.className = 'msg no'; m.textContent = 'اختار ملف المسابقة.'; return; }
+  if (!s) { m.className = 'msg no'; m.textContent = 'ارفع ملف أسس التصحيح أيضاً؛ ما رح أؤلف سلماً بديلاً.'; return; }
+  if (p.size > 25e6 || (s && s.size > 25e6)) { m.className = 'msg no'; m.textContent = 'الملف كبير كتير (أكتر من 25 ميغا).'; return; }
+  m.className = 'msg'; m.textContent = 'عم إقرا المسابقة وأسس التصحيح… (دقيقة أو دقيقتين)'; $('doExt').disabled = true;
+  try {
+    const body = {grade: +$('xgrade').value, subject: $('xsubject').value, language: $('xlng').value, klass: $('xklass').value, students: $('xstuds').value,
+      sheet: $('xsheet').value === 'boxes' ? 'boxes' : 'lined', sheet_pages: ({lined0: 0, lined: 2, lined3: 3, lined4: 4})[$('xsheet').value] ?? 0,
+      paper_name: p.name, paper_type: p.type, paper_b64: await b64(p)};
+    if (all.length > 1) body.more_pages = await Promise.all(all.slice(1).map(async f => ({name: f.name, type: f.type, b64: await b64(f)})));
+    if (s) Object.assign(body, {scheme_name: s.name, scheme_type: s.type, scheme_b64: await b64(s)});
+    const ex = await call('/api/exams/import', body);
+    const nq = ex.exam.questions.length, tot = ex.meta.total;
+    m.className = 'msg ok'; m.innerHTML = `✅ انحفظت: <b>مسابقة رقم ${ex.id}</b> — قريت ${nq} سؤال، المجموع ${tot}.` + (ex.meta.scheme_by_nabil ? ' <b>(أسس التصحيح كتبها نبيل — راجعها من «🖨 أسس التصحيح»)</b>' : '') + ' راجع «🖨 الأسئلة» إنو قراها صح، وبعدين نزّل أوراق الإجابة.' + links(ex);
+    loadList();
+  } catch (e) { m.className = 'msg no'; m.textContent = e.message; }
+  $('doExt').disabled = false;
+};
 $('doMake').onclick = async () => {
   const ids = [...$('lessons').querySelectorAll('input:checked')].map(i => i.value), m = $('mm');
   if (!ids.length && !$('custom').value.trim()) { m.textContent = 'اختار درس من القائمة أو اكتب اسم الدرس.'; m.className = 'msg no'; return; }
   m.className = 'msg'; m.textContent = 'عم حضّر المسابقة وأسس التصحيح… (دقيقة تقريباً)'; $('doMake').disabled = true;
   try {
-    const ex = await call('/api/exams', {grade: +$('grade').value, subject: $('subject').value, lesson_ids: ids, custom_lessons: $('custom').value, duration: +$('dur').value || 60, difficulty: $('diff').value, language: $('lng').value, klass: $('klass').value, students: $('studs').value});
+    const ex = await call('/api/exams', {grade: +$('grade').value, subject: $('subject').value, lesson_ids: ids, custom_lessons: $('custom').value, sheet: $('sheet').value === 'boxes' ? 'boxes' : 'lined', sheet_pages: ({lined0: 0, lined: 2, lined3: 3, lined4: 4})[$('sheet').value] ?? 2, duration: +$('dur').value || 60, difficulty: $('diff').value, language: $('lng').value, klass: $('klass').value, students: $('studs').value});
     m.className = 'msg ok'; m.innerHTML = `✅ جاهزة: <b>مسابقة رقم ${ex.id}</b> — ${ex.exam.questions.length} سؤال، المجموع 20.` + links(ex);
     loadList();
   } catch (e) { m.className = 'msg no'; m.textContent = e.message; }

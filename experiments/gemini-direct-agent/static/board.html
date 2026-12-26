@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+<script src="/static/nabil-wallet.js?v=8"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>الأستاذ نبيل — الحصة على اللوح</title>
@@ -70,6 +71,7 @@ header h1{font-size:18px;margin:0;flex:1 1 200px}
  <button id="lost" type="button" disabled>🤔 ما فهمت</button>
  <button id="next" type="button" disabled>⏭ التالي</button>
  <button id="video" type="button" disabled>🎬 إنتاج فيديو للدرس</button>
+ <button id="vtrial" type="button" disabled title="أول 4 خطوات، بتنرفع على القناة بعنوان «تجربة»">🎬 تجربة قصيرة</button>
 </div>
 <div id="watch" hidden style="margin:8px 10px;background:var(--card);border-radius:12px;padding:10px 12px"><b>📺 شاهد فيديو الدرس</b><div id="wbody" style="margin-top:6px"></div></div>
 <div id="vbox" hidden style="margin:8px 10px;background:var(--card);border-radius:12px;padding:10px 12px">
@@ -167,12 +169,19 @@ function fillPick() {
 async function loadLibrary() {
   try { LIB = (await api('/api/library')).lessons || []; } catch (e) { status.textContent = 'ما قدرت إفتح المكتبة: ' + e.message; return; }
   fillPick();
+  // a lesson link (…/board?lesson=G12-CHE-LS-008): the lesson is ready, the student only presses «ابدأ الدرس»
+  const want = new URLSearchParams(location.search).get('lesson');
+  const it0 = want && LIB.find(x => x.id === want);
+  if (it0) { $('grade').value = it0.grade; fillPick(); $('subject').value = it0.subject; fillPick(); $('lesson').value = it0.id;
+    status.textContent = '📘 ' + it0.ar + ' — كبوس «ابدأ الدرس» والأستاذ نبيل بيشرحلك ياه على اللوح.'; return; }
   try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved) { const it = LIB.find(x => x.id === saved.id); if (it) { $('grade').value = it.grade; fillPick(); $('subject').value = it.subject; fillPick(); $('lesson').value = it.id; $('blang').value = saved.lang || 'en'; status.textContent = 'آخر درس: ' + it.ar + ' — كبوس «ابدأ الدرس» لتكمّل من وين وقفت.'; } } } catch (e) {}
 }
 $('grade').onchange = $('subject').onchange = fillPick;
 
 // ---------- board drawing ----------
 function tex(t) {
+  // chemistry (and any formula without LaTeX commands, like CH3-COOH or R-CO-R'): upright letters, not maths italics
+  if (S && /chem/i.test(S.subject || S.lesson_id || '') && !/\\[a-zA-Z]/.test(t)) t = '\\mathrm{' + t.replace(/ /g, '\\ ') + '}';
   try { return katex.renderToString(t, {throwOnError: false, displayMode: true}); }
   catch (e) {   // KaTeX not loaded yet: still readable — subscripts, superscripts, arrows
     return esc(t).replace(/_\{([^}]*)\}|_(\w)/g, (m, a, b) => '<sub>' + (a || b) + '</sub>').replace(/\^\{([^}]*)\}|\^(\w)/g, (m, a, b) => '<sup>' + (a || b) + '</sup>')
@@ -258,7 +267,7 @@ function finish() {
 // ---------- the student's turn: check question ----------
 function askCheck(sec, chk) {
   const id = 'c' + sec;
-  board.insertAdjacentHTML('beforeend', `<div class="card check" data-sec="${sec}"><b>✍️ دورك:</b> ${esc(chk.question)}<form class="row" id="${id}"><input aria-label="جوابك" autocomplete="off" placeholder="جوابك…"><button class="main" type="submit">صحّح</button><button type="button" class="skip">كمّل</button></form><div class="fb" aria-live="polite"></div></div>`);
+  board.insertAdjacentHTML('beforeend', `<div class="card check" data-sec="${sec}"><b>✍️ دورك:</b> ${esc(chk.question)}<form class="row" id="${id}"><input aria-label="جوابك" autocomplete="off" placeholder="جوابك…"><button class="main" type="submit">صحّح</button><button type="button" class="skip">كمّل</button></form><div class="wait" style="margin-top:6px;color:#ffd866;font-weight:700">🤔 نبيل عم ينطر جوابك — اكتب جوابك وكبوس «صحّح»، أو كبوس «كمّل» ليكمّل الدرس.</div><div class="fb" aria-live="polite"></div></div>`);
   bottom(); sayBox.textContent = chk.question;
   speak(chk.question, run);
   const f = $(id), fb = f.parentElement.querySelector('.fb');
@@ -283,7 +292,7 @@ $('start').onclick = async () => {
   hush(); controls(false); board.innerHTML = ''; status.textContent = 'عم حضّر الدرس بأسلوبي… (أوّل مرة بياخد شوي، بعدها بيكون جاهز لكل الطلاب)';
   try {
     const r = await api('/api/teach/start', {lesson_id: id, board_lang: lang, request_id: rid()});
-    S = r.script; $('video').disabled = false; watchVideo(S.lesson_id); let n = 0; S.sections.forEach(sec => sec.steps.forEach((st, i) => { st._o = i; st._id = n++; st._g = 1; })); LA = {hit: 0, miss: 0};
+    S = r.script; $('video').disabled = false; $('vtrial').disabled = false; watchVideo(S.lesson_id); let n = 0; S.sections.forEach(sec => sec.steps.forEach((st, i) => { st._o = i; st._id = n++; st._g = 1; })); LA = {hit: 0, miss: 0};
     status.textContent = (S.lesson_title && S.lesson_title.ar || '') + (S.from_library ? '' : ' — المكتبة فيها عنوان الدرس فقط، فشرحتو حسب المنهج.');
     let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
     pos = saved && saved.id === id && saved.lang === lang && saved.sec < S.sections.length ? {sec: saved.sec, step: 0, cur: 0} : {sec: 0, step: 0, cur: 0};
@@ -315,7 +324,8 @@ function context() {
   if (!S) return '';
   const st = steps(pos.sec)[pos.cur] || {};
   const bt = (st.board || []).map(i => i.text || i.latex || ('[' + (i.caption || 'figure') + ']')).join(' | ');
-  return `درس: ${S.title} — القسم: ${S.sections[pos.sec] ? S.sections[pos.sec].heading : ''} — على اللوح: ${bt} — قال نبيل: ${st.say || ''}`.slice(0, 1900);
+  return (`درس: ${S.title} — القسم: ${S.sections[pos.sec] ? S.sections[pos.sec].heading : ''} — على اللوح: ${bt} — قال نبيل: ${st.say || ''}`
+    + (st.why ? ` — [ملاحظة الأستاذ المخفية عن هالخطوة: ${st.why}]` : '')).slice(0, 1900);
 }
 async function ask(text) {
   text = String(text || '').trim(); if (!text) return;
@@ -326,7 +336,14 @@ async function ask(text) {
   board.appendChild(card); bottom();
   const out = card.querySelector('.ans'); let full = '';
   const my = run; let spoken = 0, queue = Promise.resolve();
-  try {
+  // «ليش؟ / من وين؟» about the current step: Nabil answers from the hidden note written with the lesson — instantly, no new
+  // question to Gemini (free, and it does not use the pupil's daily questions)
+  const stNow = S ? (steps(pos.sec)[pos.cur] || {}) : {};
+  if (stNow.why && text.length < 80 && /(^|\s)(ليش|ليه|لماذا|من وين|منين|كيف طلع|كيف جبت|why|how come|where does|pourquoi|d'où)/i.test(text)) {
+    full = stNow.why; out.textContent = full; bottom();
+    history.push({role: 'user', text}, {role: 'model', text: full});
+    await speak(full, my);
+  } else try {
     const r = await fetch('/api/chat/stream', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({message: text, history: history.slice(-8), lesson_context: context(), request_id: rid()})});
     if (!r.ok) { let d = null; try { d = (await r.json()).detail; } catch (e) {} throw new Error((d && (d.message || d)) || 'تعذّر الرد الآن.'); }
@@ -397,28 +414,31 @@ async function ytPoll(job) {
 }
 
 // «إنتاج فيديو للدرس»: this lesson (its board and the Gemini voice saved for each step) becomes one MP4
-$('video').onclick = async () => {
+async function makeVideo(trial) {
   if (!S) return;
-  $('video').disabled = true; $('vbox').hidden = false; $('vout').innerHTML = ''; $('vmsg').textContent = 'عم بلّش الفيديو…';
+  $('video').disabled = true; $('vtrial').disabled = true; $('vbox').hidden = false; $('vout').innerHTML = '';
+  $('vmsg').textContent = trial ? 'تجربة قصيرة: أول 4 خطوات…' : 'عم بلّش الفيديو…';
   let job;
-  try { job = (await api('/api/lesson-video', {lesson_id: S.lesson_id, board_lang: S.board_lang})).job; }
-  catch (e) { $('vmsg').textContent = e.message; $('video').disabled = false; return; }
+  try { job = (await api('/api/lesson-video', {lesson_id: S.lesson_id, board_lang: S.board_lang, trial_steps: trial ? 4 : 0})).job; }
+  catch (e) { $('vmsg').textContent = e.message; $('video').disabled = false; $('vtrial').disabled = false; return; }
   const poll = async () => {
     let j; try { j = await api('/api/lesson-video/' + job); } catch (e) { $('vmsg').textContent = e.message; $('video').disabled = false; return; }
     $('vmsg').textContent = (j.message || '…') + (j.progress ? ` (${Math.round(j.progress)}%)` : '');
     $('vbar').style.width = (j.progress || 0) + '%';
     if (j.status === 'done') {
       const u = '/api/lesson-video/' + job + '/file', m = Math.round((j.check && j.check.duration || 0) / 60 * 10) / 10;
-      $('vmsg').textContent = `✅ الفيديو جاهز — ${m} دقيقة، بصوت نبيل الحالي.`;
+      $('vmsg').textContent = `✅ الفيديو جاهز — ${m} دقيقة، ` + (j.voice === 'rami' ? 'بصوت رامي (الحصة المجانية لصوت نبيل خلصت لليوم).' : j.voice === 'mixed' ? `بصوت نبيل، و${j.rami_steps} خطوات بصوت رامي.` : 'بصوت نبيل.');
       $('vout').innerHTML = `<video src="${u}" controls playsinline style="width:100%;border-radius:10px;background:#000"></video>
         <div class="row" style="margin-top:8px"><a class="main" href="${u}?download=1" download style="display:inline-block;padding:10px 14px;border-radius:10px;background:#1f6feb;color:#fff;text-decoration:none">⬇ نزّل MP4</a></div>`;
-      $('video').disabled = false; ytPoll(job); return;
+      $('video').disabled = false; $('vtrial').disabled = false; ytPoll(job); return;
     }
-    if (j.status === 'failed') { $('video').disabled = false; return; }
+    if (j.status === 'failed') { $('video').disabled = false; $('vtrial').disabled = false; return; }
     setTimeout(poll, 3000);
   };
   poll();
-};
+}
+$('video').onclick = () => makeVideo(false);
+$('vtrial').onclick = () => makeVideo(true);
 
 if (synth) synth.onvoiceschanged = () => {};
 loadLibrary();
