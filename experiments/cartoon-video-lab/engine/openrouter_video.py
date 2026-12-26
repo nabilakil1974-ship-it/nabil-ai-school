@@ -63,13 +63,38 @@ def _duration(model: dict[str, Any], target: float) -> int:
 
 def _price(model: dict[str, Any]) -> float:
     skus = model.get("pricing_skus") or {}
-    for name in ("duration_seconds_with_audio", "duration_seconds_without_audio"):
+    preferred = "duration_seconds_with_audio" if _supports_audio(model) else "duration_seconds_without_audio"
+    for name in (preferred, "duration_seconds_without_audio", "duration_seconds_with_audio"):
         try:
             if skus.get(name) is not None:
                 return float(skus[name])
         except (TypeError, ValueError):
             pass
     return float("inf")
+
+
+def estimate_video_request(models: list[dict[str, Any]], seconds: int, requested: str = "") -> dict[str, Any]:
+    model = choose_model(models, requested)
+    durations = sorted(int(x) for x in model.get("supported_durations", []) if 0 < int(x) <= 10)
+    if not durations:
+        raise RuntimeError("Selected video model has no supported clip duration at or below 10 seconds")
+    clip_duration = max(durations)
+    clip_count = max(1, (int(seconds) + clip_duration - 1) // clip_duration)
+    price_per_second = _price(model)
+    if price_per_second == float("inf"):
+        raise RuntimeError("Selected model does not publish a usable per-second price; refusing unpriced generation")
+    estimated_seconds = clip_count * clip_duration
+    return {
+        "model": model.get("id"),
+        "model_name": model.get("name"),
+        "clip_duration_seconds": clip_duration,
+        "clip_count": clip_count,
+        "estimated_output_seconds": estimated_seconds,
+        "price_per_second_usd": price_per_second,
+        "estimated_cost_usd": round(estimated_seconds * price_per_second, 4),
+        "native_audio": _supports_audio(model),
+        "aspect_ratio": "9:16",
+    }
 
 
 def choose_model(models: list[dict[str, Any]], requested: str = "") -> dict[str, Any]:
@@ -87,7 +112,7 @@ def choose_model(models: list[dict[str, Any]], requested: str = "") -> dict[str,
 
 
 async def make_story(client: httpx.AsyncClient, key: str, origin: str, story_model: str,
-                     prompt: str, seconds: int, audience: str) -> dict[str, Any]:
+                     prompt: str, seconds: int, audience: str, scene_count: int) -> dict[str, Any]:
     schema = {
         "title": "عنوان",
         "characters": [{"name": "اسم", "description": "ثابت بصريًا: العمر التقريبي كشخصية خيالية، الألوان، الملابس، الملامح"}],
@@ -105,7 +130,7 @@ async def make_story(client: httpx.AsyncClient, key: str, origin: str, story_mod
         "أنت مخرج أفلام رسوم متحركة محترف وكاتب قصص. اكتب قصة عربية متماسكة ذات بداية ومشكلة وذروة وحل وخاتمة. "
         "أعد JSON صالحًا فقط وفق الهيكل المطلوب. اجعل الشخصيات ثابتة بصريًا، وكرر وصفها حرفيًا داخل كل visual_prompt. "
         "اكتب الحوار والتعليق بالعربية، واجعل المشاهد قابلة للتوليد كنص إلى فيديو، وكل مشهد 4 إلى 10 ثوانٍ. "
-        "قسّم القصة إلى عدد مشاهد يكفي للمدة المطلوبة، ولا تضع نصوصًا مكتوبة داخل الصورة."
+        f"قسّم القصة إلى {scene_count} مشاهد بالضبط، ولا تضع نصوصًا مكتوبة داخل الصورة."
     )
     user = f"المدة النهائية المطلوبة: {seconds} ثانية. الجمهور: {audience}. فكرة المستخدم: {prompt}\nJSON schema: {json.dumps(schema, ensure_ascii=False)}"
     response = await client.post(
@@ -221,14 +246,17 @@ async def _generate_clip(client: httpx.AsyncClient, key: str, origin: str, model
 
 
 async def build_openrouter_film(job_id: str, req: Any, jobs: dict[str, Any], root: Path,
-                                output_dir: str) -> None:
+                                output_dir: str, approved_max_cost: float) -> None:
     key, origin, story_model = settings()
     model_override = os.getenv("NABIL_VIDEO_MODEL", "").strip()
     async with httpx.AsyncClient(timeout=180, follow_redirects=False) as client:
         jobs[job_id].update(status="connecting to OpenRouter", progress=3)
         models = await discover_models(client, origin)
-        model = choose_model(models, model_override)
-        story = await make_story(client, key, origin, story_model, req.prompt, req.seconds, req.audience)
+        estimate = estimate_video_request(models, req.seconds, model_override)
+        if estimate["estimated_cost_usd"] > approved_max_cost:
+            raise RuntimeError("Estimated provider cost exceeds the user's approved spending ceiling")
+        model = next(item for item in models if item.get("id") == estimate["model"])
+        story = await make_story(client, key, origin, story_model, req.prompt, req.seconds, req.audience, estimate["clip_count"])
         out = root / output_dir / job_id
         out.mkdir(parents=True, exist_ok=True)
         (out / "story.json").write_text(json.dumps(story, ensure_ascii=False, indent=2), "utf-8")
@@ -240,6 +268,8 @@ async def build_openrouter_film(job_id: str, req: Any, jobs: dict[str, Any], roo
         # Keep scene count bounded; each provider call is billable.
         if len(scenes) > 18:
             raise RuntimeError("Story director returned too many scenes (maximum 18 billable clips)")
+        if len(scenes) != estimate["clip_count"]:
+            raise RuntimeError("Story director did not return the approved number of billable scenes; no video jobs were submitted")
         target_per_scene = req.seconds / len(scenes)
         clip_paths: list[Path] = []
         clip_metadata: list[dict[str, Any]] = []
@@ -261,6 +291,9 @@ async def build_openrouter_film(job_id: str, req: Any, jobs: dict[str, Any], roo
             )
             clip_paths.append(clip)
             clip_metadata.append(metadata)
+            actual_cost = sum(float(item["cost"]) for item in clip_metadata if item.get("cost") is not None)
+            if actual_cost > approved_max_cost:
+                raise RuntimeError("Provider-reported spend exceeded the approved ceiling; remaining scene jobs were stopped")
             caption = str(scene.get("narration") or "").strip()
             dialogue = scene.get("dialogue") or []
             if dialogue:
@@ -324,6 +357,7 @@ async def build_openrouter_film(job_id: str, req: Any, jobs: dict[str, Any], roo
             "model": model["id"],
             "clip_count": len(clip_paths),
             "estimated_or_reported_cost_usd": sum(float(item["cost"]) for item in clip_metadata if item.get("cost") is not None),
+            "approved_max_cost_usd": approved_max_cost,
         }, ensure_ascii=False, indent=2), "utf-8")
         jobs[job_id].update(
             status="complete",
@@ -349,3 +383,10 @@ async def list_public_models() -> list[dict[str, Any]]:
         "audio": _supports_audio(model),
         "starting_price_per_second": _price(model) if _price(model) != float("inf") else None,
     } for model in models]
+
+
+async def estimate_from_api(seconds: int) -> dict[str, Any]:
+    _, origin, _ = settings()
+    async with httpx.AsyncClient(timeout=60) as client:
+        models = await discover_models(client, origin)
+    return estimate_video_request(models, seconds, os.getenv("NABIL_VIDEO_MODEL", "").strip())
