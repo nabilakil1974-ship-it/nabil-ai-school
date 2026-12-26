@@ -93,6 +93,8 @@ async def comfy_image(scene: dict, character_bible: str, dest: Path, cfg: dict, 
     workflow[pnode]["inputs"]["text"] = cfg.get("active_style", "cinematic 3D cartoon, warm expressive characters, rich lighting") + ", " + character_bible + ", " + scene["visual_prompt"] + ", no subtitles, no watermark"
     if snode and snode in workflow: workflow[snode]["inputs"]["seed"] = seed
     reference_node = str(cfg.get("comfyui_reference_node") or "")
+    if reference_image and (not reference_node or reference_node not in workflow):
+        raise RuntimeError("Configured character reference workflow is missing its LoadImage node")
     async with httpx.AsyncClient(timeout=300) as client:
         if reference_image and reference_node and reference_node in workflow:
             with reference_image.open("rb") as handle:
