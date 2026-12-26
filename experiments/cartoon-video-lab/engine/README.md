@@ -6,8 +6,9 @@ This is an independent, no-paid-API engine. It does not touch the student platfo
 - Ollama: local story director (install a multilingual model such as qwen2.5:7b or another Arabic-capable model).
 - ComfyUI: local image generation server and a user-provided API workflow JSON. No hosted generation API is called.
 - edge-tts: network TTS client using Microsoft's public speech endpoint; it is free to use but is not an offline model and availability/terms can change.
-- FFmpeg: MP4 assembly, motion, audio mix, and subtitles.
+- FFmpeg/FFprobe: MP4 assembly, scene motion, audio mix, subtitles, and final technical QA.
 - FastAPI: local orchestration API.
+- media_pipeline.py: stable Arabic voice assignment per character, separate narrator/dialogue speech synthesis, optional ComfyUI image-to-video workflow adapter, and MP4 QA.
 
 ## Start
 1. Install Python 3.11+, FFmpeg, Ollama, and (optionally) ComfyUI.
@@ -21,5 +22,19 @@ The engine creates a job folder under `outputs/` and returns its status. When Co
 ## Important limits
 - "Free" means free/open-source software and local execution; a capable GPU/computer and electricity are still needed for high-quality image generation.
 - edge-tts requires internet access and uses an external speech service; it is not guaranteed permanent or offline. Disable it to use a silent render.
-- This initial engine makes cinematic motion from scene images (camera moves, transitions, sound design, captions). It does not claim full character animation, frame-accurate lip-sync, or text-to-video generation.
+- Without a configured ComfyUI image-to-video workflow, scenes still use camera motion on generated still images; that is not character animation. Actual motion requires a compatible local ComfyUI I2V workflow/model and GPU.
+- Narrator and character dialogue are synthesized as separate Arabic voice segments. Edge TTS remains online, not offline, and voice availability can change.
+- Frame-accurate lip-sync, automatic music/SFX generation, and full soundtrack direction are not yet complete.
 - Never put student API keys or paid platform credentials here.
+
+
+## Optional image-to-video setup
+
+The default workflow only creates scene images. To generate actual moving clips, configure a compatible ComfyUI API-format image-to-video workflow in config.json:
+
+- comfyui_video_workflow: path to the API workflow JSON
+- comfyui_video_image_node: node ID for the LoadImage input
+- comfyui_video_prompt_node: optional text prompt node ID
+- comfyui_video_seed_node: optional seed node ID
+
+Node graphs differ between Wan, LTX, and other video models, so no incompatible workflow is assumed or bundled. See INTEGRATION_NOTES.md for the upstream project evaluation and exact limitations.
