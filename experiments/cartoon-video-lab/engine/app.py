@@ -173,7 +173,10 @@ async def build(job_id: str, req: GenerateRequest):
         scene_audio,captions=await render_scene_voice(scene,out,i,voice_map,narrator_voice,cfg.get("tts_enabled",True),dur)
         if scene_audio: audio.append(scene_audio)
         for start,end,speaker,line in captions:
-            subtitles.append((elapsed+start,min(elapsed+end,elapsed+dur),speaker+": "+line))
+            clipped_start=min(start,dur)
+            clipped_end=min(end,dur)
+            if clipped_end>clipped_start:
+                subtitles.append((elapsed+clipped_start,elapsed+clipped_end,speaker+": "+line))
         elapsed += dur
     JOBS[job_id]["render_warnings"]=render_warnings
     if cfg.get("tts_enabled",True) and not subtitles:
