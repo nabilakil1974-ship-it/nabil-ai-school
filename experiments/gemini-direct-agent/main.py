@@ -1428,6 +1428,11 @@ async def privacy_page():
     return FileResponse(ROOT / "static" / "privacy.html")
 
 
+@app.get("/terms")
+async def terms_page():
+    return FileResponse(ROOT / "static" / "terms.html")
+
+
 @app.get("/voice-lessons")
 async def voice_lessons_page():
     return FileResponse(ROOT / "static" / "voice-lessons.html")
