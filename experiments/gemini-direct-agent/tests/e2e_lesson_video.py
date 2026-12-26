@@ -23,12 +23,13 @@ async def fake_json(system, prompt):
     prompts.append(prompt); return json.dumps(RAW), 9000, 3000
 main._gemini_json = fake_json
 voiced = []
-async def local_voice(key, text):        # stands in for Gemini TTS in this sandbox: real Arabic speech, 24 kHz mono PCM
+async def local_voice(text, voice=None):        # deterministic offline stand-in for edge-TTS; production uses tts.synth(..., "hamed")
+    assert voice == "hamed", f"expected platform Arabic voice, got {voice!r}"
     voiced.append(text)
     wav = subprocess.run(["espeak-ng", "-v", "ar", "-s", "150", "--stdout", text], capture_output=True, check=True).stdout
-    return subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-f", "s16le", "-ac", "1", "-ar", "24000", "pipe:1"],
+    return subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-codec:a", "libmp3lame", "-b:a", "96k", "-f", "mp3", "pipe:1"],
                           input=wav, capture_output=True, check=True).stdout
-lesson_audio.gemini_pcm = local_voice
+main.tts.synth = local_voice
 srv = uvicorn.Server(uvicorn.Config(main.app, host="127.0.0.1", port=8773, log_level="warning"))
 threading.Thread(target=srv.run, daemon=True).start(); time.sleep(2.5)
 from playwright.sync_api import sync_playwright
@@ -60,16 +61,9 @@ with sync_playwright() as p:
     pg.wait_for_function("document.querySelector('#vmsg').innerText.includes('✅') || document.querySelector('#vmsg').innerText.includes('ما قدرت')", timeout=int(os.getenv('VT','900000')), polling=2000)
     msg = pg.inner_text("#vmsg"); print("   status:", msg)
     check("✅" in msg, "production status shown until the video is ready")
-    check(len(voiced) == 12, f"each of the 12 steps voiced once ({len(voiced)} voice calls)")
+    check(len(voiced) == 12, f"each of the 12 steps synthesized once with the platform voice ({len(voiced)} voice calls)")
     check(pg.locator("#vout video").count() == 1, "the video can be watched on the lesson screen")
-    pg.wait_for_function("(document.getElementById('ytline')||{}).innerText && document.getElementById('ytline').innerText.includes('✅')", timeout=60000)
-    yl = pg.inner_text("#ytline"); print("   youtube:", yl)
-    check(len(FY.uploads) == 1 and "الكيمياء — الثالث ثانوي علوم الحياة — المجموعات الوظيفية" in FY.uploads[0]["snippet"]["title"],
-          "the finished MP4 is uploaded to the channel by itself, titled from the lesson's data: " + FY.uploads[0]["snippet"]["title"])
-    check(set(FY.playlists) == {"الكيمياء — NABIL AI", "الثالث ثانوي — NABIL AI", "الثالث ثانوي علوم الحياة — NABIL AI"} and len(FY.items) == 3,
-          "and put in its subject, grade and track playlists (created when missing)")
-    check("youtube.com/watch?v=VID1" in pg.inner_html("#ytline") and "خاص" in yl, "the lesson screen shows the YouTube link (and says YouTube keeps it private until Google's approval)")
-    check(pg.locator("#wbody iframe").count() == 1 and "/embed/VID1" in pg.get_attribute("#wbody iframe", "src"), "«شاهد فيديو الدرس» now plays it from YouTube inside the lesson")
+    check(len(FY.uploads) == 0, "video generation does not publish to YouTube")
     with pg.expect_download() as d:
         pg.click("#vout a[download]")
     path = "/tmp/nabil-functional-groups.mp4"; d.value.save_as(path)
