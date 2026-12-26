@@ -83,7 +83,7 @@ async def comfy_image(scene: dict, character_bible: str, dest: Path, cfg: dict, 
     workflow = json.loads(path.read_text("utf-8"))
     pnode, snode = str(cfg.get("comfyui_prompt_node","")), str(cfg.get("comfyui_seed_node",""))
     if not pnode or pnode not in workflow: return False
-    workflow[pnode]["inputs"]["text"] = cfg.get("active_style", cfg["style"]) + ", " + character_bible + ", " + scene["visual_prompt"] + ", no subtitles, no watermark"
+    workflow[pnode]["inputs"]["text"] = cfg.get("active_style", "cinematic 3D cartoon, warm expressive characters, rich lighting") + ", " + character_bible + ", " + scene["visual_prompt"] + ", no subtitles, no watermark"
     if snode and snode in workflow: workflow[snode]["inputs"]["seed"] = seed
     async with httpx.AsyncClient(timeout=300) as client:
         q = (await client.post(cfg["comfyui_url"].rstrip("/")+"/prompt", json={"prompt":workflow})).json()
